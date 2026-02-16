@@ -466,6 +466,13 @@ int TIFFReadScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
 
     if (!TIFFCheckRead(tif, 0))
         return (-1);
+
+    if (tif->tif_dir.td_stripsperimage == 0)
+    {
+        TIFFErrorExtR(tif, "TIFFReadScanline", "Zero strips per image");
+        return (-1);
+    }
+
     if ((e = TIFFSeek(tif, row, sample)) != 0)
     {
         /*
