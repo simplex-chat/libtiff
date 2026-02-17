@@ -4409,6 +4409,13 @@ int TIFFReadDirectory(TIFF *tif)
     /* free any old stuff and reinit */
     TIFFFreeDirectory(tif);
     TIFFDefaultDirectory(tif);
+    /*
+     * Reset some tif->xy parameters which are updated after second pass,
+     * in case TIFFReadDirectory() is left with error before by "goto bad" to
+     * avoid subsequent faults by buffer-overrun. E.g. fix of issue #777.
+     */
+    tif->tif_scanlinesize = 0;
+    tif->tif_tilesize = 0;
 
     /* After setup a fresh directory indicate that now active IFD is also
      * present on file, even if its entries could not be read successfully
