@@ -51,6 +51,13 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
     int status, imagegrew = 0;
     uint32_t strip;
 
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return (-1);
+    }
+
     if (!WRITECHECKSTRIPS(tif, module))
         return (-1);
     /*
@@ -219,6 +226,13 @@ tmsize_t TIFFWriteEncodedStrip(TIFF *tif, uint32_t strip, void *data,
     TIFFDirectory *td = &tif->tif_dir;
     uint16_t sample;
 
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)-1);
+    }
+
     if (!WRITECHECKSTRIPS(tif, module))
         return ((tmsize_t)-1);
     /*
@@ -330,6 +344,13 @@ tmsize_t TIFFWriteRawStrip(TIFF *tif, uint32_t strip, void *data, tmsize_t cc)
     static const char module[] = "TIFFWriteRawStrip";
     TIFFDirectory *td = &tif->tif_dir;
 
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)-1);
+    }
+
     if (!WRITECHECKSTRIPS(tif, module))
         return ((tmsize_t)-1);
     /*
@@ -387,6 +408,13 @@ tmsize_t TIFFWriteRawStrip(TIFF *tif, uint32_t strip, void *data, tmsize_t cc)
 tmsize_t TIFFWriteTile(TIFF *tif, void *buf, uint32_t x, uint32_t y, uint32_t z,
                        uint16_t s)
 {
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFWriteTile",
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)-1);
+    }
+
     if (!TIFFCheckTile(tif, x, y, z, s))
         return ((tmsize_t)(-1));
     /*
@@ -417,6 +445,13 @@ tmsize_t TIFFWriteEncodedTile(TIFF *tif, uint32_t tile, void *data, tmsize_t cc)
     TIFFDirectory *td;
     uint16_t sample;
     uint32_t howmany32;
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)-1);
+    }
 
     if (!WRITECHECKTILES(tif, module))
         return ((tmsize_t)(-1));
@@ -533,6 +568,13 @@ tmsize_t TIFFWriteEncodedTile(TIFF *tif, uint32_t tile, void *data, tmsize_t cc)
 tmsize_t TIFFWriteRawTile(TIFF *tif, uint32_t tile, void *data, tmsize_t cc)
 {
     static const char module[] = "TIFFWriteRawTile";
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)-1);
+    }
 
     if (!WRITECHECKTILES(tif, module))
         return ((tmsize_t)(-1));

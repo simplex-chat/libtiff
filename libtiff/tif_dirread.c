@@ -4333,6 +4333,8 @@ int TIFFReadDirectory(TIFF *tif)
     int bitspersample_read = FALSE;
     int color_channels;
 
+    tif->tif_flags &= ~TIFF_IFD_VALID;
+
     if (tif->tif_nextdiroff == 0)
     {
         /* In this special case, tif_diroff needs also to be set to 0.
@@ -5290,6 +5292,9 @@ int TIFFReadDirectory(TIFF *tif)
             return (0);
         }
     }
+
+    tif->tif_flags |= TIFF_IFD_VALID;
+
     return (1);
 bad:
     if (dir)
