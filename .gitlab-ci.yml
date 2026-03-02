@@ -148,6 +148,24 @@ windows-vs2026-debug:
   script:
     - powershell build/gitlab-ci.ps1 Ninja Debug
 
+windows-vs2026-arm64-release:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  tags: [windows, docker]
+  image: registry.gitlab.com/codelibre/containers/vs2026-libtiff:latest
+  script:
+    - powershell build/gitlab-ci.ps1 Ninja Release arm64
+
+windows-vs2026-arm64-debug:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  tags: [windows, docker]
+  image: registry.gitlab.com/codelibre/containers/vs2026-libtiff:latest
+  script:
+    - powershell build/gitlab-ci.ps1 Ninja Debug arm64
+
 windows-vs2022-release:
   stage: build
   rules:

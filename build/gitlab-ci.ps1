@@ -2,9 +2,10 @@
 # Used by GitLab CI for VS2026 and VS2022 builds
 #
 # Usage: pwsh build/gitlab-ci.ps1 <generator> <build_type> [static]
-#   generator:  CMake generator (e.g., "Ninja", "Visual Studio 17 2022")
-#   build_type: Release or Debug
-#   static:     Optional, use "static" for static library build
+#   generator:    CMake generator (e.g., "Ninja", "Visual Studio 17 2022")
+#   build_type:   Release or Debug
+#   static:       Optional, use "static" for static library build
+#   Architecture: x64, arm64
 
 param(
     [Parameter(Mandatory=$true, Position=0)]
@@ -15,7 +16,10 @@ param(
     [string]$BuildType,
 
     [Parameter(Position=2)]
-    [string]$LinkType = ""
+    [string]$LinkType = "",
+
+    [Parameter(Position=3)]
+    [string]$Architecture = "x64"
 )
 
 $ErrorActionPreference = "Stop"
@@ -85,9 +89,9 @@ function Initialize-Vcpkg {
 
         # Determine triplet based on LinkType
         if ($LinkType.ToLower() -eq "static") {
-            $triplet = "x64-windows-static"
+            $triplet = "$Architecture-windows-static"
         } else {
-            $triplet = "x64-windows"
+            $triplet = "$Architecture-windows"
         }
 
         Write-Host "Installing vcpkg packages for triplet: $triplet"
@@ -108,6 +112,17 @@ function Initialize-Vcpkg {
 
 function Initialize-VisualStudio {
     Write-Header "Initializing Visual Studio Environment"
+
+    if ($Architecture.ToLower() -eq "arm64") {
+        Write-Host "Activating ARM64 cross-compiler toolchain"
+        $cmdOutput = & cmd.exe /c "call `"$env:VCVARSALL`" x64_arm64 && set" 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "vcvarsall.bat x64_arm64 failed" }
+        $cmdOutput | Select-String '^([^=]+)=(.*)$' -AllMatches | ForEach-Object {
+            foreach ($m in $_.Matches) {
+                Set-Item -Path "Env:$($m.Groups[1].Value)" -Value $m.Groups[2].Value
+            }
+        }
+    }
 
     # Verify compiler is available
     $clPath = Get-Command cl.exe -ErrorAction SilentlyContinue
@@ -141,13 +156,17 @@ function Invoke-CMakeConfigure {
             "-Dcxx-compat-warnings=ON"
         )
 
+    if ($Architecture.ToLower() -eq "arm64") {
+        $cmakeArgs += "-DCMAKE_SYSTEM_PROCESSOR=ARM64"
+    }
+
         # Add vcpkg toolchain if available
         if (Test-Path $VcpkgToolchain) {
             # Determine triplet based on LinkType
             if ($LinkType.ToLower() -eq "static") {
-                $vcpkgTriplet = "x64-windows-static"
+                $vcpkgTriplet = "$Architecture-windows-static"
             } else {
-                $vcpkgTriplet = "x64-windows"
+                $vcpkgTriplet = "$Architecture-windows"
             }
             Write-Host "Using vcpkg toolchain: $VcpkgToolchain (triplet: $vcpkgTriplet)"
             $cmakeArgs += "-DCMAKE_TOOLCHAIN_FILE=$VcpkgToolchain"
@@ -319,7 +338,9 @@ Initialize-VisualStudio
 Invoke-CMakeConfigure
 Invoke-CMakeBuild
 Invoke-CMakeInstall
-Invoke-CTest
+if ($Architecture.ToLower() -ne "arm64") {
+    Invoke-CTest
+}
 Invoke-TestProjectBuild
 
 Write-Header "Build Completed Successfully"
