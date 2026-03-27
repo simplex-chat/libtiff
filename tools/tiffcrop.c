@@ -8726,12 +8726,10 @@ static int processCropSelections(struct image_data *image,
 
     if (crop->img_mode == COMPOSITE_IMAGES)
     {
-        uint64_t rowsize, total_size;
-
-        rowsize =
+        uint64_t rowsize =
             ((uint64_t)crop->combined_width * image->bps * image->spp + 7) / 8;
 
-        total_size = rowsize * crop->combined_length;
+        uint64_t total_size = rowsize * crop->combined_length;
 
         if (total_size > TIFF_TMSIZE_T_MAX)
         {
