@@ -3097,10 +3097,8 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
         if (t2p->pdf_sample & T2P_SAMPLE_YCBCR_TO_RGB)
         {
 
-            tmsize_t raster_size;
-
             /* Safe computation of width * height */
-            raster_size =
+            tmsize_t raster_size =
                 TIFFSafeMultiply(tmsize_t, t2p->tiff_width, t2p->tiff_length);
 
             /* Safe computation of * 4 (RGBA) */
