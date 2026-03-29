@@ -1441,6 +1441,11 @@ static int TIFFStartStrip(TIFF *tif, uint32_t strip)
             return (0);
         tif->tif_flags |= TIFF_CODERSETUP;
     }
+    if (td->td_stripsperimage == 0)
+    {
+        TIFFErrorExtR(tif, "TIFFStartStrip", "Zero strips per image");
+        return 0;
+    }
     tif->tif_curstrip = strip;
     tif->tif_row = (strip % td->td_stripsperimage) * td->td_rowsperstrip;
     tif->tif_flags &= ~TIFF_BUF4WRITE;
