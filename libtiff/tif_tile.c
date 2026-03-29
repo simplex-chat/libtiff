@@ -193,9 +193,14 @@ uint64_t TIFFVTileSize64(TIFF *tif, uint32_t nrows)
         td->td_tiledepth == 0)
         return (0);
     if ((td->td_planarconfig == PLANARCONFIG_CONTIG) &&
-        (td->td_photometric == PHOTOMETRIC_YCBCR) &&
-        (td->td_samplesperpixel == 3) && (!isUpSampled(tif)))
+        (td->td_photometric == PHOTOMETRIC_YCBCR) && (!isUpSampled(tif)))
     {
+        if (td->td_samplesperpixel != 3)
+        {
+            TIFFErrorExtR(tif, module,
+                          "Invalid td_samplesperpixel value");
+            return 0;
+        }
         /*
          * Packed YCbCr data contain one Cb+Cr for every
          * HorizontalSampling*VerticalSampling Y values.

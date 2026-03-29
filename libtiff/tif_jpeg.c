@@ -1407,7 +1407,17 @@ int TIFFJPEGIsFullStripRequired(TIFF *tif)
         sp->cinfo.d.out_color_space = JCS_UNKNOWN;
         if (td->td_planarconfig == PLANARCONFIG_CONTIG &&
             (sp->h_sampling != 1 || sp->v_sampling != 1))
+        {
+            if (sp->cinfo.d.num_components < 3)
+            {
+                TIFFErrorExtR(tif, module,
+                              "JPEG stream has %d component(s), but "
+                              "YCbCr subsampling requires at least 3",
+                              sp->cinfo.d.num_components);
+                return (0);
+            }
             downsampled_output = TRUE;
+        }
         /* XXX what about up-sampling? */
     }
     if (downsampled_output)
@@ -1665,7 +1675,15 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
     {
 
         /* Cb,Cr both have sampling factors 1, so this is correct */
-        JDIMENSION clumps_per_line = sp->cinfo.d.comp_info[1].downsampled_width;
+        JDIMENSION clumps_per_line;
+        if (sp->cinfo.d.num_components < 2)
+        {
+            TIFFErrorExtR(tif, "JPEGDecodeRaw",
+                          "Insufficient JPEG components (%d) for raw decode",
+                          sp->cinfo.d.num_components);
+            return 0;
+        }
+        clumps_per_line = sp->cinfo.d.comp_info[1].downsampled_width;
         int samples_per_clump = sp->samplesperclump;
 
 #if defined(JPEG_LIB_MK1_OR_12BIT)
@@ -1719,6 +1737,19 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                     JDIMENSION nclump;
 #if defined(JPEG_LIB_MK1_OR_12BIT)
                     TIFF_JSAMPLE *outptr = (TIFF_JSAMPLE *)tmpbuf + clumpoffset;
+                    if ((tmsize_t)(sp->cinfo.d.output_width *
+                                   sp->cinfo.d.num_components) <
+                        (tmsize_t)(clumpoffset +
+                                   (tmsize_t)samples_per_clump *
+                                       (clumps_per_line - 1) +
+                                   hsamp))
+                    {
+                        TIFFErrorExtR(
+                            tif, "JPEGDecodeRaw",
+                            "temporary buffer not large enough for all data, "
+                            "possible subsampling issue");
+                        goto error;
+                    }
 #else
                     TIFF_JSAMPLE *outptr = (TIFF_JSAMPLE *)buf + clumpoffset;
                     if (cc < (tmsize_t)(clumpoffset +
