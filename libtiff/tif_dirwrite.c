@@ -237,6 +237,13 @@ static int TIFFLinkDirectory(TIFF *);
  */
 int TIFFWriteDirectory(TIFF *tif)
 {
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFWriteDirectory",
+                      "Attempt to use TIFF handle with invalid directory");
+        return (0);
+    }
+
     return TIFFWriteDirectorySec(tif, TRUE, TRUE, NULL);
 }
 

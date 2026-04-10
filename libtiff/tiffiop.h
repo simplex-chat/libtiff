@@ -154,6 +154,7 @@ struct tiff
     0x8000000U /* set when lazy/ondemand loading of strip/tile                 \
                   offset/bytecount values has been requested on opening ('O'   \
                   flag) */
+#define TIFF_IFD_VALID 0x10000000U /* directory successfully parsed */
 
     uint64_t tif_diroff;     /* file offset of current directory */
     uint64_t tif_nextdiroff; /* file offset of following directory */
@@ -265,6 +266,11 @@ struct tiff
     tmsize_t tif_cur_cumulated_mem_alloc; /* in bytes */
     int tif_warn_about_unknown_tags;
 };
+
+static inline int _TIFFIsIFDValid(TIFF *tif)
+{
+    return (tif->tif_flags & TIFF_IFD_VALID) != 0;
+}
 
 struct TIFFOpenOptions
 {

@@ -472,6 +472,13 @@ int TIFFReadScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
 {
     int e;
 
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFReadScanline",
+                      "Attempt to use TIFF handle with invalid directory");
+        return (-1);
+    }
+
     if (!TIFFCheckRead(tif, 0))
         return (-1);
     if ((e = TIFFSeek(tif, row, sample)) != 0)
@@ -555,6 +562,13 @@ tmsize_t TIFFReadEncodedStrip(TIFF *tif, uint32_t strip, void *buf,
     TIFFDirectory *td = &tif->tif_dir;
     tmsize_t stripsize;
     uint16_t plane;
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)(-1));
+    }
 
     stripsize = TIFFReadEncodedStripGetStripSize(tif, strip, &plane);
     if (stripsize == ((tmsize_t)(-1)))
@@ -738,6 +752,13 @@ tmsize_t TIFFReadRawStrip(TIFF *tif, uint32_t strip, void *buf, tmsize_t size)
     TIFFDirectory *td = &tif->tif_dir;
     uint64_t bytecount64;
     tmsize_t bytecountm;
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)(-1));
+    }
 
     if (!TIFFCheckRead(tif, 0))
         return ((tmsize_t)(-1));
@@ -958,6 +979,13 @@ int TIFFFillStrip(TIFF *tif, uint32_t strip)
 tmsize_t TIFFReadTile(TIFF *tif, void *buf, uint32_t x, uint32_t y, uint32_t z,
                       uint16_t s)
 {
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFReadTile",
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)(-1));
+    }
+
     if (!TIFFCheckRead(tif, 1) || !TIFFCheckTile(tif, x, y, z, s))
         return ((tmsize_t)(-1));
     return (TIFFReadEncodedTile(tif, TIFFComputeTile(tif, x, y, z, s), buf,
@@ -973,6 +1001,13 @@ tmsize_t TIFFReadEncodedTile(TIFF *tif, uint32_t tile, void *buf, tmsize_t size)
     static const char module[] = "TIFFReadEncodedTile";
     TIFFDirectory *td = &tif->tif_dir;
     tmsize_t tilesize = tif->tif_tilesize;
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)(-1));
+    }
 
     if (!TIFFCheckRead(tif, 1))
         return ((tmsize_t)(-1));
@@ -1197,6 +1232,13 @@ tmsize_t TIFFReadRawTile(TIFF *tif, uint32_t tile, void *buf, tmsize_t size)
     TIFFDirectory *td = &tif->tif_dir;
     uint64_t bytecount64;
     tmsize_t bytecountm;
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return ((tmsize_t)(-1));
+    }
 
     if (!TIFFCheckRead(tif, 1))
         return ((tmsize_t)(-1));
@@ -1569,6 +1611,13 @@ int TIFFReadFromUserBuffer(TIFF *tif, uint32_t strile, void *inbuf,
     uint32_t old_tif_flags = tif->tif_flags;
     tmsize_t old_rawdatasize = tif->tif_rawdatasize;
     void *old_rawdata = tif->tif_rawdata;
+
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Attempt to use TIFF handle with invalid directory");
+        return 0;
+    }
 
     if (tif->tif_mode == O_WRONLY)
     {

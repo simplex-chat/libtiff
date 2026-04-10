@@ -658,6 +658,13 @@ int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth, uint32_t rheight,
 int TIFFReadRGBAImage(TIFF *tif, uint32_t rwidth, uint32_t rheight,
                       uint32_t *raster, int stop)
 {
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFReadRGBAImage",
+                      "Attempt to use TIFF handle with invalid directory");
+        return 0;
+    }
+
     return TIFFReadRGBAImageOriented(tif, rwidth, rheight, raster,
                                      ORIENTATION_BOTLEFT, stop);
 }
@@ -3416,6 +3423,12 @@ static int BuildMapBitdepth16To8(TIFFRGBAImage *img)
 int TIFFReadRGBAStrip(TIFF *tif, uint32_t row, uint32_t *raster)
 
 {
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFReadRGBAStrip",
+                      "Attempt to use TIFF handle with invalid directory");
+        return 0;
+    }
     return TIFFReadRGBAStripExt(tif, row, raster, 0);
 }
 
@@ -3491,6 +3504,13 @@ int TIFFReadRGBAStripExt(TIFF *tif, uint32_t row, uint32_t *raster,
 int TIFFReadRGBATile(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster)
 
 {
+    if (!_TIFFIsIFDValid(tif))
+    {
+        TIFFErrorExtR(tif, "TIFFReadRGBATile",
+                      "Attempt to use TIFF handle with invalid directory");
+        return 0;
+    }
+
     return TIFFReadRGBATileExt(tif, col, row, raster, 0);
 }
 
