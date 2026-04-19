@@ -41,6 +41,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Maximum reasonable value for SamplesPerPixel */
+#define TIFF_MAX_SAMPLES_PER_PIXEL 32
+
 #define FAILED_FII ((uint32_t)-1)
 
 #ifdef HAVE_IEEEFP
@@ -5049,6 +5052,14 @@ int TIFFReadDirectory(TIFF *tif)
     }
 
     /*
+    /* Validate SamplesPerPixel to prevent memory exhaustion attacks */
+    if (tif->tif_dir.td_samplesperpixel > TIFF_MAX_SAMPLES_PER_PIXEL)
+    {
+        TIFFErrorExtR(tif, module,
+                      "SamplesPerPixel value %u exceeds maximum allowed (%u)",
+                      tif->tif_dir.td_samplesperpixel, TIFF_MAX_SAMPLES_PER_PIXEL);
+        return 0;
+    }
      * Make sure all non-color channels are extrasamples.
      * If it's not the case, define them as such.
      */

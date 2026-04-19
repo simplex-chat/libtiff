@@ -30,6 +30,9 @@
 #include <limits.h>
 #include <stdio.h>
 
+/* Maximum allocation size to prevent OOM attacks (256 MB) */
+#define TIFF_MAX_ALLOC_SIZE (256ULL * 1024 * 1024)
+
 int TIFFFillStrip(TIFF *tif, uint32_t strip);
 int TIFFFillTile(TIFF *tif, uint32_t tile);
 static int TIFFStartStrip(TIFF *tif, uint32_t strip);
@@ -618,6 +621,14 @@ tmsize_t _TIFFReadEncodedStripAndAllocBuffer(TIFF *tif, uint32_t strip,
     if (!TIFFFillStrip(tif, strip))
         return ((tmsize_t)(-1));
 
+    /* Sanity check to prevent excessive memory allocation */
+    if ((uint64_t)bufsizetoalloc > TIFF_MAX_ALLOC_SIZE)
+    {
+        TIFFErrorExtR(tif, TIFFFileName(tif),
+                      "Requested allocation size %lld exceeds safety limit",
+                      (long long)bufsizetoalloc);
+        return ((tmsize_t)(-1));
+    }
     *buf = _TIFFmallocExt(tif, bufsizetoalloc);
     if (*buf == NULL)
     {
