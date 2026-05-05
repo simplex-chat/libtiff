@@ -34,6 +34,7 @@
  */
 
 #include <assert.h>
+#include <stdbool.h> /* used for boolean true and false */
 #include <stdio.h>
 #include <stdlib.h> /* necessary for linux compiler */
 #include <string.h>
@@ -58,11 +59,6 @@
         necessary when test is initiated manually for debugging.
 */
 #define GOTOFAILURE goto failure;
-#endif
-
-#ifndef TRUE /* necessary for linux compiler */
-#define TRUE 1
-#define FALSE 0
 #endif
 
 const char *openModeStrings[] = {"wl", "wb", "w8l", "w8b"};
@@ -96,8 +92,7 @@ const char *openModeText[] = {"non-BigTIFF and LE", "non-BigTIFF and BE",
  * For is_corrupted = TRUE a corrupted IFD (missing image width tag) is
  * generated. */
 #define SPP 3
-static int write_data_to_current_directory(TIFF *tif, int i,
-                                           uint8_t is_corrupted)
+static int write_data_to_current_directory(TIFF *tif, int i, bool is_corrupted)
 {
     const uint16_t width = 1;
     const uint16_t length = 1;
@@ -541,7 +536,7 @@ static int test_write_link_loop(unsigned int openMode)
         }
         for (int k = 0; k <= i; k++)
         {
-            if (write_data_to_current_directory(tif, k, FALSE))
+            if (write_data_to_current_directory(tif, k, false))
                 goto failure;
             TIFFWriteDirectory_M(tif, filename, __LINE__);
             TIFFSetDirectory_M(tif, (tdir_t)k, filename, __LINE__);
