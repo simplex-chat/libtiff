@@ -821,6 +821,12 @@ int TIFFFillStrip(TIFF *tif, uint32_t strip)
                 /* times the uncompressed size plus some margin */
                 /* 10 and 4096 are just values that could be adjusted. */
                 /* Hopefully they are safe enough for all codecs */
+                /* What happens next will depend on whether only the bytecount
+                 */
+                /* was corrupted to a large value but the strip/tile data is */
+                /* fine. In that situation most codecs should work fine and */
+                /* only used part of the tile/strip data. If the strip/tile */
+                /* data is corrupted too, then codecs will later error out. */
                 uint64_t newbytecount = (uint64_t)stripsize * 10 + 4096;
                 TIFFWarningExtR(tif, module,
                                 "Too large strip byte count %" PRIu64
@@ -1296,6 +1302,12 @@ int TIFFFillTile(TIFF *tif, uint32_t tile)
                 /* times the uncompressed size plus some margin */
                 /* 10 and 4096 are just values that could be adjusted. */
                 /* Hopefully they are safe enough for all codecs */
+                /* What happens next will depend on whether only the bytecount
+                 */
+                /* was corrupted to a large value but the strip/tile data is */
+                /* fine. In that situation most codecs should work fine and */
+                /* only used part of the tile/strip data. If the strip/tile */
+                /* data is corrupted too, then codecs will later error out. */
                 uint64_t newbytecount = (uint64_t)tilesize * 10 + 4096;
                 TIFFErrorExtR(tif, module,
                               "Too large tile byte count %" PRIu64
