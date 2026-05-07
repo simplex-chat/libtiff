@@ -1309,10 +1309,10 @@ int TIFFFillTile(TIFF *tif, uint32_t tile)
                 /* only used part of the tile/strip data. If the strip/tile */
                 /* data is corrupted too, then codecs will later error out. */
                 uint64_t newbytecount = (uint64_t)tilesize * 10 + 4096;
-                TIFFErrorExtR(tif, module,
-                              "Too large tile byte count %" PRIu64
-                              ", tile %" PRIu32 ". Limiting to %" PRIu64,
-                              bytecount, tile, newbytecount);
+                TIFFWarningExtR(tif, module,
+                                "Too large tile byte count %" PRIu64
+                                ", tile %" PRIu32 ". Limiting to %" PRIu64,
+                                bytecount, tile, newbytecount);
                 bytecount = newbytecount;
             }
             else if (tilesize > 100 * 1024 * 1024)
