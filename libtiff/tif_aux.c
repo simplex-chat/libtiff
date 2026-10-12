@@ -58,10 +58,6 @@ uint64_t _TIFFMultiply64(TIFF *tif, uint64_t first, uint64_t second,
     return first * second;
 }
 
-/* Parse a decimal unsigned 32-bit integer from a string, with full error
- * checking. Unlike atoi(), which cannot report errors and has undefined
- * behavior on overflow, this returns default_value when str is NULL or
- * empty, contains non-decimal characters, or exceeds max_value. */
 uint32_t _TIFFParseUInt32(const char *str, uint32_t default_value,
                           uint32_t max_value)
 {
