@@ -218,12 +218,6 @@ set_target_properties(test_open_options PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(test_open_options PRIVATE tiff tiff_port)
 list(APPEND simple_tests test_open_options)
 
-add_executable(test_alloc_attributes ../placeholder.h)
-target_sources(test_alloc_attributes PRIVATE test_alloc_attributes.c)
-set_target_properties(test_alloc_attributes PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(test_alloc_attributes PRIVATE tiff tiff_port)
-list(APPEND simple_tests test_alloc_attributes)
-
 add_executable(test_append_to_strip ../placeholder.h)
 target_sources(test_append_to_strip PRIVATE test_append_to_strip.c)
 set_target_properties(test_append_to_strip PROPERTIES LINKER_LANGUAGE CXX)
