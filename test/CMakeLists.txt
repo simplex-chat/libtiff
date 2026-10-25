@@ -252,6 +252,12 @@ target_link_libraries(test_RGBAImage PRIVATE tiff tiff_port)
 target_compile_definitions(test_RGBAImage PRIVATE SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\")
 list(APPEND simple_tests test_RGBAImage)
 
+add_executable(test_ojpeg_short_scanlines ../placeholder.h)
+target_sources(test_ojpeg_short_scanlines PRIVATE test_ojpeg_short_scanlines.c)
+set_target_properties(test_ojpeg_short_scanlines PROPERTIES LINKER_LANGUAGE CXX)
+target_link_libraries(test_ojpeg_short_scanlines PRIVATE tiff tiff_port)
+list(APPEND simple_tests test_ojpeg_short_scanlines)
+
 # Apply C++ compatibility mode to all test targets if enabled
 foreach(target ${simple_tests})
   tiff_target_compile_as_cxx(${target})
