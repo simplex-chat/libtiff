@@ -838,9 +838,25 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
                 ret = 0;
                 break;
             }
-            pos = (((uint32_t)row + (uint32_t)img->row_offset) % th) *
-                      TIFFTileRowSize(tif) +
-                  ((tmsize_t)fromskew * img->samplesperpixel);
+            /* The put routines read from buf + pos inside the tile buffer
+             * of size bufsize. Compute pos in 64-bit so that 32-bit builds
+             * cannot wrap this arithmetic; the check below then keeps pos
+             * inside the buffer. */
+            uint32_t trow =
+                ((uint32_t)row + (uint32_t)img->row_offset) % th;
+            tmsize_t trowsize = TIFFTileRowSize(tif);
+            uint64_t pos64 =
+                ((uint64_t)trow * (uint64_t)trowsize) +
+                ((uint64_t)(uint32_t)fromskew *
+                 (uint64_t)img->samplesperpixel);
+            if (trowsize < 0 || pos64 > (uint64_t)bufsize)
+            {
+                TIFFErrorExtR(tif, TIFFFileName(tif),
+                              "Integer overflow in gtTileContig");
+                ret = 0;
+                break;
+            }
+            pos = (tmsize_t)pos64;
             if (tocol + this_tw > wmin)
             {
                 /*
@@ -1082,9 +1098,19 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
 
             /* For SEPARATE the pos-offset is per sample and should not be
              * multiplied by img->samplesperpixel. */
-            pos = (tmsize_t)((uint32_t)((int32_t)row + img->row_offset) % th) *
-                      TIFFTileRowSize(tif) +
-                  (tmsize_t)fromskew;
+            /* Same 64-bit safety net as in gtTileContig(). */
+            uint32_t trow = (uint32_t)((int32_t)row + img->row_offset) % th;
+            tmsize_t trowsize = TIFFTileRowSize(tif);
+            uint64_t pos64 =
+                ((uint64_t)trow * (uint64_t)trowsize) + (uint64_t)fromskew;
+            if (trowsize < 0 || pos64 > (uint64_t)bufsize)
+            {
+                TIFFErrorExtR(tif, TIFFFileName(tif),
+                              "Integer overflow in gtTileSeparate");
+                ret = 0;
+                break;
+            }
+            pos = (tmsize_t)pos64;
             if (tocol + this_tw > wmin)
             {
                 /*
