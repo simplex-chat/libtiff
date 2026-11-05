@@ -238,6 +238,16 @@ target_link_libraries(test_RGBAImage PRIVATE tiff tiff_port)
 target_compile_definitions(test_RGBAImage PRIVATE SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\")
 list(APPEND simple_tests test_RGBAImage)
 
+if(tiff-tools)
+  add_executable(test_tiffmedian_samples ../placeholder.h)
+  target_sources(test_tiffmedian_samples PRIVATE test_tiffmedian_samples.c)
+  set_target_properties(test_tiffmedian_samples PROPERTIES LINKER_LANGUAGE CXX)
+  target_link_libraries(test_tiffmedian_samples PRIVATE tiff tiff_port)
+  target_compile_definitions(test_tiffmedian_samples
+                             PRIVATE TIFFMEDIAN_PATH="$<TARGET_FILE:tiffmedian>")
+  list(APPEND simple_tests test_tiffmedian_samples)
+endif()
+
 # Apply C++ compatibility mode to all test targets if enabled
 foreach(target ${simple_tests})
   tiff_target_compile_as_cxx(${target})
