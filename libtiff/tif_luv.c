@@ -391,12 +391,23 @@ static int LogLuvDecode32(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
  */
 static int LogLuvDecodeStrip(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
 {
+    static const char module[] = "LogLuvDecodeStrip";
     tmsize_t rowlen = TIFFScanlineSize(tif);
 
     if (rowlen == 0)
         return 0;
 
-    assert(cc % rowlen == 0);
+    /* cc is signed: if it is not a whole number of rows, cc -= rowlen drives it
+     * negative and "while (cc)" never terminates, writing rowlen-strided rows
+     * past the caller's buffer.  Reject the case instead of asserting it away
+     * under NDEBUG -- cf. PredictorDecodeTile's "occ0%rowsize != 0" check. */
+    if (cc % rowlen != 0)
+    {
+        TIFFErrorExtR(tif, module, "Fractional strip data (%" TIFF_SSIZE_FORMAT
+                                   " bytes, %" TIFF_SSIZE_FORMAT " per row)",
+                      cc, rowlen);
+        return 0;
+    }
     while (cc && (*tif->tif_decoderow)(tif, bp, rowlen, s))
     {
         bp += rowlen;
@@ -412,12 +423,21 @@ static int LogLuvDecodeStrip(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
  */
 static int LogLuvDecodeTile(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
 {
+    static const char module[] = "LogLuvDecodeTile";
     tmsize_t rowlen = TIFFTileRowSize(tif);
 
     if (rowlen == 0)
         return 0;
 
-    assert(cc % rowlen == 0);
+    /* Same signed-cc hazard as LogLuvDecodeStrip: a non-row-multiple cc drives
+     * cc negative and the loop writes past the buffer. */
+    if (cc % rowlen != 0)
+    {
+        TIFFErrorExtR(tif, module, "Fractional tile data (%" TIFF_SSIZE_FORMAT
+                                   " bytes, %" TIFF_SSIZE_FORMAT " per row)",
+                      cc, rowlen);
+        return 0;
+    }
     while (cc && (*tif->tif_decoderow)(tif, bp, rowlen, s))
     {
         bp += rowlen;
@@ -708,12 +728,19 @@ static int LogLuvEncode32(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
  */
 static int LogLuvEncodeStrip(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
 {
+    static const char module[] = "LogLuvEncodeStrip";
     tmsize_t rowlen = TIFFScanlineSize(tif);
 
     if (rowlen == 0)
         return 0;
 
-    assert(cc % rowlen == 0);
+    if (cc % rowlen != 0)
+    {
+        TIFFErrorExtR(tif, module, "Fractional strip data (%" TIFF_SSIZE_FORMAT
+                                   " bytes, %" TIFF_SSIZE_FORMAT " per row)",
+                      cc, rowlen);
+        return 0;
+    }
     while (cc && (*tif->tif_encoderow)(tif, bp, rowlen, s) == 1)
     {
         bp += rowlen;
@@ -728,12 +755,19 @@ static int LogLuvEncodeStrip(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
  */
 static int LogLuvEncodeTile(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
 {
+    static const char module[] = "LogLuvEncodeTile";
     tmsize_t rowlen = TIFFTileRowSize(tif);
 
     if (rowlen == 0)
         return 0;
 
-    assert(cc % rowlen == 0);
+    if (cc % rowlen != 0)
+    {
+        TIFFErrorExtR(tif, module, "Fractional tile data (%" TIFF_SSIZE_FORMAT
+                                   " bytes, %" TIFF_SSIZE_FORMAT " per row)",
+                      cc, rowlen);
+        return 0;
+    }
     while (cc && (*tif->tif_encoderow)(tif, bp, rowlen, s) == 1)
     {
         bp += rowlen;
