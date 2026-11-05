@@ -1162,6 +1162,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     int32_t fromskew, toskew;
     int ret = 1, flip;
     tmsize_t maxstripsize;
+    tmsize_t size_to_read;
 
     /* If the raster is smaller than the image,
      * or if there is a col_offset, adapt the samples to be copied per row. */
@@ -1231,10 +1232,11 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
             nrowsub += subsamplingver - nrowsub % subsamplingver;
         temp =
             (uint32_t)((int32_t)row + img->row_offset) % rowsperstrip + nrowsub;
-        if (scanline > 0 && temp > (size_t)(TIFF_TMSIZE_T_MAX / scanline))
+        size_to_read = TIFFVStripSize(tif, temp);
+        if (size_to_read <= 0)
         {
             TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "Integer overflow in gtStripContig");
+                          "Invalid strip read size in gtStripContig");
             return 0;
         }
         if (_TIFFReadEncodedStripAndAllocBuffer(
@@ -1242,8 +1244,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
                 TIFFComputeStrip(tif,
                                  (uint32_t)((int32_t)row + img->row_offset), 0),
                 (void **)(&buf), maxstripsize,
-                (tmsize_t)((size_t)temp * (size_t)scanline)) ==
-                (tmsize_t)(-1) &&
+                size_to_read) == (tmsize_t)(-1) &&
             (buf == NULL || img->stoponerr))
         {
             ret = 0;
