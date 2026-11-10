@@ -2448,8 +2448,15 @@ static int TIFFWriteDirectoryTagCheckedShortArray(TIFF *tif, uint32_t *ndir,
                                                   uint16_t tag, uint32_t count,
                                                   uint16_t *value)
 {
+    static const char module[] = "TIFFWriteDirectoryTagCheckedShortArray";
     if (count > UINT32_MAX / 2)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Tag data size %" PRIu32 " exceeds maximum of %" PRIu32
+                      " bytes",
+                      count, UINT32_MAX / 2);
         return (0);
+    }
     if (dir == NULL) /* Just evaluate IFD data size and increment ndir. */
     {
         EvaluateIFDdatasizeWrite(tif, count, 2, ndir);
@@ -2466,8 +2473,15 @@ static int TIFFWriteDirectoryTagCheckedSshortArray(TIFF *tif, uint32_t *ndir,
                                                    uint16_t tag, uint32_t count,
                                                    int16_t *value)
 {
+    static const char module[] = "TIFFWriteDirectoryTagCheckedSshortArray";
     if (count > UINT32_MAX / 2)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Tag data size %" PRIu32 " exceeds maximum of %" PRIu32
+                      " bytes",
+                      count, UINT32_MAX / 2);
         return (0);
+    }
     if (dir == NULL) /* Just evaluate IFD data size and increment ndir. */
     {
         EvaluateIFDdatasizeWrite(tif, count, 2, ndir);
@@ -2632,7 +2646,13 @@ static int TIFFWriteDirectoryTagCheckedRationalArray(TIFF *tif, uint32_t *ndir,
     uint32_t nc;
     int o;
     if (count > UINT32_MAX / 8)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Tag data size %" PRIu32 " exceeds maximum of %" PRIu32
+                      " entries",
+                      count, UINT32_MAX / 8);
         return (0);
+    }
     if (dir == NULL) /* Just evaluate IFD data size and increment ndir. */
     {
         EvaluateIFDdatasizeWrite(tif, count * 2, sizeof(uint32_t), ndir);
@@ -2670,7 +2690,13 @@ static int TIFFWriteDirectoryTagCheckedSrationalArray(TIFF *tif, uint32_t *ndir,
     uint32_t nc;
     int o;
     if (count > UINT32_MAX / 8)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Tag data size %" PRIu32 " exceeds maximum of %" PRIu32
+                      " entries",
+                      count, UINT32_MAX / 8);
         return (0);
+    }
     if (dir == NULL) /* Just evaluate IFD data size and increment ndir. */
     {
         EvaluateIFDdatasizeWrite(tif, count * 2, sizeof(int32_t), ndir);
@@ -2709,7 +2735,13 @@ TIFFWriteDirectoryTagCheckedRationalDoubleArray(TIFF *tif, uint32_t *ndir,
     uint32_t nc;
     int o;
     if (count > UINT32_MAX / 8)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Tag data size %" PRIu32 " exceeds maximum of %" PRIu32
+                      " entries",
+                      count, UINT32_MAX / 8);
         return (0);
+    }
     if (dir == NULL) /* Just evaluate IFD data size and increment ndir. */
     {
         EvaluateIFDdatasizeWrite(tif, count * 2, sizeof(uint32_t), ndir);
@@ -2746,7 +2778,13 @@ static int TIFFWriteDirectoryTagCheckedSrationalDoubleArray(
     uint32_t nc;
     int o;
     if (count > UINT32_MAX / 8)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Tag data size %" PRIu32 " exceeds maximum of %" PRIu32
+                      " entries",
+                      count, UINT32_MAX / 8);
         return (0);
+    }
     if (dir == NULL) /* Just evaluate IFD data size and increment ndir. */
     {
         EvaluateIFDdatasizeWrite(tif, count * 2, sizeof(int32_t), ndir);
