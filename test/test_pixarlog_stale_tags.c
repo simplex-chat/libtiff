@@ -14,16 +14,24 @@
  *   cmap-bps4: ColorMap with BPS=4, expected to be dropped
  */
 
-#include "tiffio.h"
+#include "tif_config.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "tiffio.h"
+
+#ifdef HAVE_UNISTD_H
 #include <unistd.h>
+#endif
 
 static const char *fname = "test_pixarlog_stale_tags.tif";
 
+/* Return 0 on success, 1 on failure. */
 static int test_pixarlog_lowbps(int use_colormap, uint16_t bps)
 {
+    const char *tag_name = use_colormap ? "cmap" : "tf";
     TIFF *tif = TIFFOpen(fname, "w");
     if (!tif)
         return 1;
@@ -66,6 +74,11 @@ static int test_pixarlog_lowbps(int use_colormap, uint16_t bps)
     tmsize_t sz = TIFFStripSize(tif);
     unsigned char *buf =
         (unsigned char *)calloc(1, (size_t)(sz > 0 ? sz : 1));
+    if (!buf)
+    {
+        TIFFClose(tif);
+        return 1;
+    }
     TIFFWriteEncodedStrip(tif, 0, buf, sz);
     free(buf);
 
@@ -77,7 +90,7 @@ static int test_pixarlog_lowbps(int use_colormap, uint16_t bps)
         fprintf(stderr,
                 "  %s-bps%u: TIFFWriteDirectory failed (expected on master "
                 "without fix)\n",
-                use_colormap ? "cmap" : "tf", bps);
+                tag_name, bps);
         return 1;
     }
 
@@ -98,7 +111,7 @@ static int test_pixarlog_lowbps(int use_colormap, uint16_t bps)
     {
         fprintf(stderr, "  %s-bps%u: expected BPS=8 after PixarLogClose, got "
                         "%u\n",
-                use_colormap ? "cmap" : "tf", bps, out_bps);
+                tag_name, bps, out_bps);
         return 1;
     }
     if (has_table)
@@ -106,7 +119,7 @@ static int test_pixarlog_lowbps(int use_colormap, uint16_t bps)
         fprintf(stderr,
                 "  %s-bps%u: table should have been dropped (BPS changed from "
                 "%u to 8)\n",
-                use_colormap ? "cmap" : "tf", bps, bps);
+                tag_name, bps, bps);
         return 1;
     }
     return 0;
@@ -114,6 +127,28 @@ static int test_pixarlog_lowbps(int use_colormap, uint16_t bps)
 
 int main(void)
 {
+    /* Runtime check: skip when PixarLog support was not compiled in. */
+    {
+        TIFF *tif = TIFFOpen(fname, "w");
+        if (!tif)
+        {
+            fprintf(stderr, "Cannot create temporary file\n");
+            return 1;
+        }
+        TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 1);
+        TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 1);
+        TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 1);
+        TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8);
+        int ok = TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_PIXARLOG);
+        TIFFClose(tif);
+        unlink(fname);
+        if (!ok)
+        {
+            fprintf(stderr, "PixarLog compression not supported; skipping\n");
+            return 77;
+        }
+    }
+
     int failures = 0;
     struct
     {
