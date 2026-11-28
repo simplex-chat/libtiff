@@ -1668,12 +1668,15 @@ static void PixarLogClose(TIFF *tif)
 
     if (sp->state & PLSTATE_INIT)
     {
-        /* Invalidate tags whose allocation size depends on BitsPerSample
-         * before we change its value.  See bugzilla 2604: if BPS < 8 and
-         * a TransferFunction is set, increasing BPS to 8 causes an OOB
-         * read in the directory writer (1<<8 entries from a 1<<old_bps
-         * allocation).  We cannot use TIFFSetField() here because
-         * OkToChangeTag() blocks BPS changes after TIFF_BEENWRITING. */
+        /* Invalidate BPS-dependent tags before changing BitsPerSample.
+         * ColorMap and TransferFunction have 1<<BPS entries per plane;
+         * increasing BPS to 8 causes an OOB read in the directory writer
+         * (see bugzilla 2604).  SMin/SMaxSampleValue are double arrays
+         * sized by SamplesPerPixel, not BPS, but are invalidated because
+         * the codec also forces SampleFormat to UINT and stores 8-bit
+         * data, so the old extrema no longer describe the samples.
+         * We cannot use TIFFSetField() here because OkToChangeTag()
+         * blocks BPS changes after TIFF_BEENWRITING. */
         if (td->td_bitspersample != 8)
         {
             for (int i = 0; i < 3; i++)
