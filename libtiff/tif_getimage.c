@@ -447,7 +447,7 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
     TIFFGetFieldDefaulted(tif, TIFFTAG_SAMPLESPERPIXEL, &img->samplesperpixel);
     TIFFGetFieldDefaulted(tif, TIFFTAG_EXTRASAMPLES, &extrasamples,
                           &sampleinfo);
-    if (extrasamples >= 1)
+    if (extrasamples >= 1 && sampleinfo != NULL)
     {
         switch (sampleinfo[0])
         {
