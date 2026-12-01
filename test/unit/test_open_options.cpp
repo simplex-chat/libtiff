@@ -15,6 +15,7 @@
  * (doc/functions/TIFFOpenOptions.rst) nor tiffio.h documents it as safe.
  */
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -1210,3 +1211,622 @@ TEST(OpenOptionsMemLimits, LimitsStopDirectoryTraversalWithoutLeaks)
     }
     (void)std::remove(filename);
 }
+
+/* ===================================================================== */
+/* ported from test/test_codec_mem_limits.c                              */
+/*                                                                       */
+/* The open-options memory limits also apply to the allocations made by  */
+/* third-party codec libraries: zlib for Deflate (ZIP), PixarLog and     */
+/* LERC (when LERC compresses with zlib), and liblzma for LZMA (issue    */
+/* #956).                                                                */
+/*                                                                       */
+/* For each codec, generous limits must leave the decoded pixels (and,   */
+/* except for LERC, the encoded bytes) unchanged; a tight single-        */
+/* allocation limit must make the codec fail cleanly with the open-      */
+/* options diagnostic, for the directions and backends each test         */
+/* selects; success must be monotonic in the sampled limits; and eight   */
+/* directories must read within the sampled one-directory cumulated      */
+/* budget plus a fixed margin.  Handles opened with a positive cumulated */
+/* limit must close with no tracked allocation left (no TIFFCleanup()    */
+/* diagnostic).                                                          */
+/*                                                                       */
+/* PixarLog tracks the direction its zlib stream was set up for (#987;   */
+/* its transitions are tested in test_codec_pixarlog.cpp).  Here,        */
+/* decoding through an "r+" handle, retrying encoder setup after a       */
+/* failed predictor check, and a failed decoder-to-encoder switch are    */
+/* checked to leave nothing charged to the cumulated total at close.     */
+/* LZMA is also checked with a preset 9 (64 MiB dictionary) stream,      */
+/* LZMAPRESET re-initialisation, and a directory appended through an     */
+/* "r+" handle.                                                          */
+/* ===================================================================== */
+
+namespace
+{
+
+constexpr uint32_t kCodecWidth = 64;
+constexpr uint32_t kCodecHeight = 64;
+constexpr tmsize_t kCodecImageBytes =
+    static_cast<tmsize_t>(kCodecWidth) * kCodecHeight;
+constexpr tmsize_t kGenerous = 256 * 1024 * 1024;
+
+/* The diagnostic reported when an allocation exceeds an open-options
+ * limit. */
+constexpr const char *kLimitDiag = "defined in open options";
+
+/* The module of the diagnostic TIFFCleanup() reports when allocations are
+ * still charged to the cumulated total when the handle is freed. */
+constexpr const char *kCleanupDiag = "TIFFCleanup";
+
+std::vector<uint8_t> patternPixels()
+{
+    std::vector<uint8_t> pixels(static_cast<size_t>(kCodecImageBytes));
+    for (uint32_t y = 0; y < kCodecHeight; y++)
+    {
+        for (uint32_t x = 0; x < kCodecWidth; x++)
+        {
+            pixels[y * kCodecWidth + x] =
+                static_cast<uint8_t>((x * 7 + y * 13) & 0xFF);
+        }
+    }
+    return pixels;
+}
+
+/* Single and cumulated limits for one open; zero disables a limit. */
+struct Limits
+{
+    tmsize_t single;
+    tmsize_t cumulated;
+};
+
+void applyLimits(ErrorCapture &capture, Limits limits)
+{
+    TIFFOpenOptionsSetMaxSingleMemAlloc(capture.options(), limits.single);
+    TIFFOpenOptionsSetMaxCumulatedMemAlloc(capture.options(), limits.cumulated);
+}
+
+/* Set the fields of a single-strip 8-bit greyscale image.  Deflate is
+ * forced onto the zlib sub-codec, so that zlib does the work even when
+ * libdeflate is also built in, and LERC onto its Deflate additional
+ * compression (which LERC performs with libdeflate instead of zlib when
+ * libdeflate is built in).  Returns false if any field is rejected. */
+bool setFields(TIFF *tif, uint16_t compression)
+{
+    if (!TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kCodecWidth) ||
+        !TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kCodecHeight) ||
+        !TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8) ||
+        !TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 1) ||
+        !TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK) ||
+        !TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG) ||
+        !TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, kCodecHeight) ||
+        !TIFFSetField(tif, TIFFTAG_COMPRESSION, compression))
+    {
+        return false;
+    }
+    if (compression == COMPRESSION_ADOBE_DEFLATE)
+    {
+        return TIFFSetField(tif, TIFFTAG_DEFLATE_SUBCODEC,
+                            DEFLATE_SUBCODEC_ZLIB) == 1;
+    }
+    if (compression == COMPRESSION_LERC)
+    {
+        return TIFFSetField(tif, TIFFTAG_LERC_ADD_COMPRESSION,
+                            LERC_ADD_COMPRESSION_DEFLATE) == 1;
+    }
+    return true;
+}
+
+/* Write ndirs copies of pixels as one strip each.  Returns false if the
+ * open, a field, the strip or a directory write fails. */
+bool writeImage(MemoryTiff &mem, uint16_t compression,
+                const std::vector<uint8_t> &pixels, int ndirs,
+                ErrorCapture &capture)
+{
+    TIFF *tif = mem.open("w", capture.options());
+    if (!tif)
+    {
+        return false;
+    }
+    bool ok = true;
+    for (int d = 0; d < ndirs && ok; d++)
+    {
+        ok = setFields(tif, compression) &&
+             TIFFWriteEncodedStrip(tif, 0, const_cast<uint8_t *>(pixels.data()),
+                                   kCodecImageBytes) == kCodecImageBytes &&
+             TIFFWriteDirectory(tif) == 1;
+    }
+    TIFFClose(tif);
+    return ok;
+}
+
+bool writeImage(MemoryTiff &mem, uint16_t compression,
+                const std::vector<uint8_t> &pixels, int ndirs, Limits limits)
+{
+    ErrorCapture capture;
+    applyLimits(capture, limits);
+    const bool ok = writeImage(mem, compression, pixels, ndirs, capture);
+    EXPECT_FALSE(capture.errorsContain(kCleanupDiag))
+        << "write left allocations charged, single " << limits.single
+        << " cumulated " << limits.cumulated;
+    return ok;
+}
+
+/* For a Deflate directory being read, select the zlib sub-codec, which
+ * would otherwise default to libdeflate when that is built in.  Returns
+ * false if the sub-codec is rejected. */
+bool forceZlibForRead(TIFF *tif)
+{
+    uint16_t compression = 0;
+    if (TIFFGetField(tif, TIFFTAG_COMPRESSION, &compression) &&
+        compression == COMPRESSION_ADOBE_DEFLATE)
+    {
+        return TIFFSetField(tif, TIFFTAG_DEFLATE_SUBCODEC,
+                            DEFLATE_SUBCODEC_ZLIB) == 1;
+    }
+    return true;
+}
+
+/* Read the strip of each of the first ndirs directories into out.
+ * Returns false if the open, a directory read or a strip read fails. */
+bool readImage(MemoryTiff &mem, std::vector<uint8_t> &out, int ndirs,
+               ErrorCapture &capture)
+{
+    out.assign(static_cast<size_t>(kCodecImageBytes), 0);
+    TIFF *tif = mem.open("r", capture.options());
+    if (!tif)
+    {
+        return false;
+    }
+    bool ok = true;
+    for (int d = 0; d < ndirs && ok; d++)
+    {
+        if (d > 0 && !TIFFReadDirectory(tif))
+        {
+            ok = false;
+            break;
+        }
+        std::fill(out.begin(), out.end(), 0);
+        ok = forceZlibForRead(tif) &&
+             TIFFReadEncodedStrip(tif, 0, out.data(), kCodecImageBytes) ==
+                 kCodecImageBytes;
+    }
+    TIFFClose(tif);
+    return ok;
+}
+
+bool readImage(MemoryTiff &mem, std::vector<uint8_t> &out, int ndirs,
+               Limits limits)
+{
+    ErrorCapture capture;
+    applyLimits(capture, limits);
+    const bool ok = readImage(mem, out, ndirs, capture);
+    EXPECT_FALSE(capture.errorsContain(kCleanupDiag))
+        << "read left allocations charged, single " << limits.single
+        << " cumulated " << limits.cumulated;
+    return ok;
+}
+
+/* Whether this build's Deflate codec offers the libdeflate sub-codec, in
+ * which case LERC compresses with libdeflate rather than zlib. */
+bool haveLibdeflate()
+{
+    MemoryTiff mem;
+    ErrorCapture capture;
+    TIFF *tif = mem.open("w", capture.options());
+    if (!tif)
+    {
+        return false;
+    }
+    const bool supported =
+        TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_ADOBE_DEFLATE) &&
+        TIFFSetField(tif, TIFFTAG_DEFLATE_SUBCODEC,
+                     DEFLATE_SUBCODEC_LIBDEFLATE);
+    TIFFClose(tif);
+    return supported;
+}
+
+struct CodecCase
+{
+    uint16_t compression;
+    /* A single-allocation limit the encoder must exceed, if checked. */
+    bool expectEncodeReject;
+    tmsize_t tightEncodeSingle;
+    /* A single-allocation limit the decoder must exceed, if checked. */
+    bool expectDecodeReject;
+    tmsize_t tightDecodeSingle;
+};
+
+/* Run every limit check for one codec. */
+void checkCodecLimits(const CodecCase &c)
+{
+    const std::vector<uint8_t> src = patternPixels();
+
+    /* Generous or disabled limits leave the output unchanged. */
+    MemoryTiff unlimited;
+    {
+        ErrorCapture capture;
+        const bool wrote =
+            writeImage(unlimited, c.compression, src, 1, capture);
+        if (c.compression == COMPRESSION_LERC && !wrote &&
+            capture.errorsContain("LERC strip encoding is not implemented"))
+        {
+            GTEST_SKIP() << "LERC encoding not available (read-only build)";
+        }
+        ASSERT_TRUE(wrote) << "unlimited write";
+    }
+    MemoryTiff generous;
+    ASSERT_TRUE(writeImage(generous, c.compression, src, 1,
+                           Limits{kGenerous, kGenerous}))
+        << "generous write";
+    /* External liblerc bit-stuffing can leave trailing padding bytes that
+     * vary across heap allocations, so the encoded bytes are compared for
+     * the deterministic C codecs only, and the decoded pixels for all. */
+    if (c.compression != COMPRESSION_LERC)
+    {
+        EXPECT_EQ(unlimited.data(), generous.data())
+            << "encoded bytes differ with generous limits";
+    }
+    std::vector<uint8_t> dec1;
+    std::vector<uint8_t> dec2;
+    ASSERT_TRUE(readImage(unlimited, dec1, 1, Limits{0, 0}));
+    ASSERT_TRUE(readImage(generous, dec2, 1, Limits{kGenerous, kGenerous}));
+    EXPECT_EQ(dec1, src);
+    EXPECT_EQ(dec2, src);
+
+    /* A tight single-allocation limit rejects the codec allocation
+     * cleanly, with the open-options diagnostic. */
+    if (c.expectEncodeReject)
+    {
+        SCOPED_TRACE("tight single limit, encode");
+        MemoryTiff tmp;
+        ErrorCapture capture;
+        applyLimits(capture, Limits{c.tightEncodeSingle, 0});
+        EXPECT_FALSE(writeImage(tmp, c.compression, src, 1, capture));
+        EXPECT_TRUE(capture.errorsContain(kLimitDiag));
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag));
+    }
+    if (c.expectDecodeReject)
+    {
+        SCOPED_TRACE("tight single limit, decode");
+        ErrorCapture capture;
+        applyLimits(capture, Limits{c.tightDecodeSingle, 0});
+        EXPECT_FALSE(readImage(unlimited, dec2, 1, capture));
+        EXPECT_TRUE(capture.errorsContain(kLimitDiag));
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag));
+    }
+
+    /* Success is monotonic in the single (mode 0) and cumulated (mode 1)
+     * limits, for both reading and writing. */
+    static const tmsize_t sweepLimits[] = {1024,
+                                           4096,
+                                           16384,
+                                           32768,
+                                           61440,
+                                           65536,
+                                           98304,
+                                           131072,
+                                           262144,
+                                           524288,
+                                           1048576,
+                                           4 * 1024 * 1024,
+                                           16 * 1024 * 1024,
+                                           64 * 1024 * 1024,
+                                           256 * 1024 * 1024};
+    for (int mode = 0; mode < 2; mode++)
+    {
+        bool readSucceeded = false;
+        bool writeSucceeded = false;
+        tmsize_t minReadCumulated = 0;
+
+        for (const tmsize_t lim : sweepLimits)
+        {
+            const Limits limits{mode == 0 ? lim : 0, mode == 1 ? lim : 0};
+            MemoryTiff tmp;
+            if (writeImage(tmp, c.compression, src, 1, limits))
+            {
+                writeSucceeded = true;
+            }
+            else
+            {
+                ASSERT_FALSE(writeSucceeded) << "write non-monotonic at mode "
+                                             << mode << " limit " << lim;
+            }
+
+            if (readImage(unlimited, dec2, 1, limits))
+            {
+                ASSERT_EQ(dec2, dec1)
+                    << "pixel mismatch at mode " << mode << " limit " << lim;
+                if (mode == 1 && minReadCumulated == 0)
+                {
+                    minReadCumulated = lim;
+                }
+                readSucceeded = true;
+            }
+            else
+            {
+                ASSERT_FALSE(readSucceeded) << "read non-monotonic at mode "
+                                            << mode << " limit " << lim;
+            }
+        }
+        ASSERT_TRUE(readSucceeded) << "read never succeeded, mode " << mode;
+        ASSERT_TRUE(writeSucceeded) << "write never succeeded, mode " << mode;
+
+        /* Reading eight directories fits in the smallest sampled cumulated
+         * limit that sufficed for one, plus a fixed 64 KiB margin.  This
+         * does not show exactly when each directory's allocations are
+         * released; a tracked charge still left at close is reported by
+         * the TIFFCleanup() check in readImage(), which applies because the
+         * cumulated limit is positive here. */
+        if (mode == 1 && minReadCumulated > 0)
+        {
+            MemoryTiff multi;
+            ASSERT_TRUE(writeImage(multi, c.compression, src, 8, Limits{0, 0}));
+            EXPECT_TRUE(
+                readImage(multi, dec2, 8, Limits{0, minReadCumulated + 65536}))
+                << "multi-directory read failed at cumulated limit "
+                << minReadCumulated + 65536;
+        }
+    }
+}
+
+TEST(OpenOptionsCodecMemLimits, ZipZlib)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_ADOBE_DEFLATE))
+    {
+        GTEST_SKIP() << "Deflate codec not configured";
+    }
+    checkCodecLimits({COMPRESSION_ADOBE_DEFLATE, true, 61440, false, 0});
+}
+
+TEST(OpenOptionsCodecMemLimits, PixarLog)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_PIXARLOG))
+    {
+        GTEST_SKIP() << "PixarLog codec not configured";
+    }
+    /* 61440 sits above PixarLog's ~53.3 KiB (54,602-byte) FromLT2 table
+     * and below zlib's 64 KiB deflate internal buffers. */
+    checkCodecLimits({COMPRESSION_PIXARLOG, true, 61440, false, 0});
+}
+
+TEST(OpenOptionsCodecMemLimits, PixarLogUpdateHandleReleasesDecoderOnClose)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_PIXARLOG))
+    {
+        GTEST_SKIP() << "PixarLog codec not configured";
+    }
+    /* Decoding through an "r+" handle initialises an inflate stream; the
+     * codec cleanup must end it as such, so that nothing stays charged to
+     * the cumulated total when the handle is closed. */
+    const std::vector<uint8_t> src = patternPixels();
+    MemoryTiff mem;
+    ASSERT_TRUE(writeImage(mem, COMPRESSION_PIXARLOG, src, 1, Limits{0, 0}));
+
+    ErrorCapture capture;
+    applyLimits(capture, Limits{0, kGenerous});
+    TIFF *tif = mem.open("r+", capture.options());
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint8_t> dec(static_cast<size_t>(kCodecImageBytes), 0);
+    const tmsize_t n =
+        TIFFReadEncodedStrip(tif, 0, dec.data(), kCodecImageBytes);
+    TIFFClose(tif);
+    EXPECT_EQ(n, kCodecImageBytes);
+    EXPECT_EQ(dec, src);
+    EXPECT_FALSE(capture.errorsContain(kCleanupDiag))
+        << "codec allocations still charged after TIFFClose()";
+}
+
+TEST(OpenOptionsCodecMemLimits, PixarLogEncoderSetupRetryKeepsOneStream)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_PIXARLOG))
+    {
+        GTEST_SKIP() << "PixarLog codec not configured";
+    }
+    /* The predictor wrapper runs the codec's encoder setup before its own
+     * validation.  A floating point predictor on unsigned 8-bit samples
+     * fails that validation, so each strip write retries the setup; the
+     * retry must not initialise a second deflate stream, which cleanup
+     * could not release. */
+    const std::vector<uint8_t> src = patternPixels();
+    MemoryTiff mem;
+    ErrorCapture capture;
+    applyLimits(capture, Limits{0, kGenerous});
+    TIFF *tif = mem.open("w", capture.options());
+    ASSERT_NE(tif, nullptr);
+    const bool fieldsSet =
+        setFields(tif, COMPRESSION_PIXARLOG) &&
+        TIFFSetField(tif, TIFFTAG_PREDICTOR, PREDICTOR_FLOATINGPOINT) == 1;
+    tmsize_t first = 0;
+    tmsize_t second = 0;
+    if (fieldsSet)
+    {
+        first = TIFFWriteEncodedStrip(tif, 0, const_cast<uint8_t *>(src.data()),
+                                      kCodecImageBytes);
+        second = TIFFWriteEncodedStrip(
+            tif, 0, const_cast<uint8_t *>(src.data()), kCodecImageBytes);
+    }
+    TIFFClose(tif);
+    ASSERT_TRUE(fieldsSet);
+    EXPECT_EQ(first, static_cast<tmsize_t>(-1));
+    EXPECT_EQ(second, static_cast<tmsize_t>(-1));
+    EXPECT_TRUE(capture.errorsContain("Floating point \"Predictor\""));
+    EXPECT_FALSE(capture.errorsContain(kCleanupDiag))
+        << "codec allocations still charged after TIFFClose()";
+}
+
+TEST(OpenOptionsCodecMemLimits, PixarLogFailedEncoderSwitchKeepsStagingOwned)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_PIXARLOG))
+    {
+        GTEST_SKIP() << "PixarLog codec not configured";
+    }
+    /* On an "r+" handle with an invalid predictor, a strip read sets up the
+     * decoder (inflate stream and code staging) and then fails the
+     * predictor check, so a following strip write sets up the encoder on
+     * the same codec state, and a further read sets up the decoder again.
+     * Under a cumulated limit at which deflateInit() fails, the decoder's
+     * staging must not be overwritten without being freed: nothing may be
+     * left charged at close.  Scan limits until one has let the decoder set
+     * up (the predictor check was reached) but not the encoder. */
+    const std::vector<uint8_t> src = patternPixels();
+    MemoryTiff original;
+    ASSERT_TRUE(
+        writeImage(original, COMPRESSION_PIXARLOG, src, 1, Limits{0, 0}));
+
+    bool sawEncoderSetupFailure = false;
+    for (tmsize_t limit = 16384;
+         limit <= 1024 * 1024 && !sawEncoderSetupFailure; limit += 4096)
+    {
+        MemoryTiff mem;
+        mem.data() = original.data();
+        ErrorCapture capture;
+        applyLimits(capture, Limits{0, limit});
+        TIFF *tif = mem.open("r+", capture.options());
+        if (!tif)
+        {
+            continue;
+        }
+        std::vector<uint8_t> buf(static_cast<size_t>(kCodecImageBytes), 0);
+        if (TIFFSetField(tif, TIFFTAG_PREDICTOR, PREDICTOR_FLOATINGPOINT) == 1)
+        {
+            (void)TIFFReadEncodedStrip(tif, 0, buf.data(), kCodecImageBytes);
+            (void)TIFFWriteEncodedStrip(tif, 0, buf.data(), kCodecImageBytes);
+            (void)TIFFReadEncodedStrip(tif, 0, buf.data(), kCodecImageBytes);
+        }
+        TIFFClose(tif);
+        sawEncoderSetupFailure =
+            capture.errorsContain("Floating point \"Predictor\"") &&
+            capture.errorsContain("PixarLogSetupEncode");
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag))
+            << "codec allocations still charged after TIFFClose(), limit "
+            << limit;
+    }
+    EXPECT_TRUE(sawEncoderSetupFailure);
+}
+
+TEST(OpenOptionsCodecMemLimits, LercDeflate)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LERC))
+    {
+        GTEST_SKIP() << "LERC codec not configured";
+    }
+    /* LERC compresses with zlib only when libdeflate is not built in, so
+     * the tight encode limit is only checked in that configuration. */
+    checkCodecLimits({COMPRESSION_LERC, !haveLibdeflate(), 61440, false, 0});
+}
+
+TEST(OpenOptionsCodecMemLimits, Lzma)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZMA))
+    {
+        GTEST_SKIP() << "LZMA codec not configured";
+    }
+    /* The default LZMA preset uses an 8 MiB dictionary (~9 MiB decode,
+     * ~94 MiB encode), so a 1 MiB single-allocation limit must reject
+     * both. */
+    checkCodecLimits({COMPRESSION_LZMA, true, 1024 * 1024, true, 1024 * 1024});
+}
+
+TEST(OpenOptionsCodecMemLimits, LzmaPreset9DictionaryIsLimited)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZMA))
+    {
+        GTEST_SKIP() << "LZMA codec not configured";
+    }
+    /* A small preset 9 stream (64 MiB dictionary) must be rejected under
+     * tight single and cumulated limits, and decode under generous
+     * ones. */
+    const std::vector<uint8_t> src = patternPixels();
+    MemoryTiff mem;
+    {
+        TIFF *tif = mem.open("w");
+        ASSERT_NE(tif, nullptr);
+        const bool ok =
+            setFields(tif, COMPRESSION_LZMA) &&
+            TIFFSetField(tif, TIFFTAG_LZMAPRESET, 9) == 1 &&
+            TIFFWriteEncodedStrip(tif, 0, const_cast<uint8_t *>(src.data()),
+                                  kCodecImageBytes) == kCodecImageBytes &&
+            TIFFWriteDirectory(tif) == 1;
+        TIFFClose(tif);
+        ASSERT_TRUE(ok);
+    }
+
+    std::vector<uint8_t> dec;
+    {
+        ErrorCapture capture;
+        applyLimits(capture, Limits{4 * 1024 * 1024, 0});
+        EXPECT_FALSE(readImage(mem, dec, 1, capture));
+        EXPECT_TRUE(capture.errorsContain(kLimitDiag));
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag));
+    }
+    {
+        ErrorCapture capture;
+        applyLimits(capture, Limits{0, 4 * 1024 * 1024});
+        EXPECT_FALSE(readImage(mem, dec, 1, capture));
+        EXPECT_TRUE(capture.errorsContain(kLimitDiag));
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag));
+    }
+    EXPECT_TRUE(
+        readImage(mem, dec, 1, Limits{128 * 1024 * 1024, 128 * 1024 * 1024}));
+    EXPECT_EQ(dec, src);
+}
+
+TEST(OpenOptionsCodecMemLimits, LzmaPresetChangeAndAppendKeepAccounting)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZMA))
+    {
+        GTEST_SKIP() << "LZMA codec not configured";
+    }
+    /* Change TIFFTAG_LZMAPRESET while the encoder is active, then, through
+     * an "r+" handle, decode the first directory and append a second one,
+     * all under a cumulated limit, with nothing left charged at each close.
+     * TIFFSetDirectory() and TIFFWriteDirectory() replace the codec
+     * instance between the decode and the encode, so this covers reusing
+     * one handle across directories, not a live decoder-to-encoder
+     * transition of one codec instance. */
+    constexpr tmsize_t kLimit = 128 * 1024 * 1024;
+    const std::vector<uint8_t> src = patternPixels();
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        applyLimits(capture, Limits{0, kLimit});
+        TIFF *tif = mem.open("w", capture.options());
+        ASSERT_NE(tif, nullptr);
+        const bool ok =
+            setFields(tif, COMPRESSION_LZMA) &&
+            TIFFSetField(tif, TIFFTAG_LZMAPRESET, 1) == 1 &&
+            TIFFWriteEncodedStrip(tif, 0, const_cast<uint8_t *>(src.data()),
+                                  kCodecImageBytes) == kCodecImageBytes &&
+            TIFFSetField(tif, TIFFTAG_LZMAPRESET, 2) == 1 &&
+            TIFFWriteDirectory(tif) == 1;
+        TIFFClose(tif);
+        ASSERT_TRUE(ok) << "write and preset change";
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag));
+    }
+    {
+        ErrorCapture capture;
+        applyLimits(capture, Limits{0, kLimit});
+        TIFF *tif = mem.open("r+", capture.options());
+        ASSERT_NE(tif, nullptr);
+        std::vector<uint8_t> dec(static_cast<size_t>(kCodecImageBytes), 0);
+        const bool decoded =
+            TIFFReadEncodedStrip(tif, 0, dec.data(), kCodecImageBytes) ==
+                kCodecImageBytes &&
+            dec == src;
+        const bool appended =
+            decoded && TIFFSetDirectory(tif, 0) == 1 &&
+            TIFFWriteDirectory(tif) == 1 && setFields(tif, COMPRESSION_LZMA) &&
+            TIFFSetField(tif, TIFFTAG_LZMAPRESET, 1) == 1 &&
+            TIFFWriteEncodedStrip(tif, 0, const_cast<uint8_t *>(src.data()),
+                                  kCodecImageBytes) == kCodecImageBytes &&
+            TIFFWriteDirectory(tif) == 1;
+        TIFFClose(tif);
+        ASSERT_TRUE(decoded) << "r+ decode";
+        ASSERT_TRUE(appended) << "r+ append directory";
+        EXPECT_FALSE(capture.errorsContain(kCleanupDiag));
+    }
+    std::vector<uint8_t> dec;
+    EXPECT_TRUE(readImage(mem, dec, 2, Limits{0, kLimit}));
+    EXPECT_EQ(dec, src);
+}
+
+} // namespace

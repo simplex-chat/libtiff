@@ -70,6 +70,8 @@ set(DOXYGEN_PREDEFINED "TIFF_ATTRIBUTE(x)=" "TIFF_GCC_DEPRECATED="
     # definitions.
     "TIFF_ATTRIBUTE_MALLOC=" "TIFF_ATTRIBUTE_ALLOC_SIZE(n)="
     "TIFF_ATTRIBUTE_ALLOC_SIZE2(n,m)=" "TIFF_ATTRIBUTE_DEALLOC(f,n)="
+    # Liblzma calling-convention qualifier on custom allocator callbacks.
+    "LZMA_API_CALL="
     # Include optional JBIG source contracts even without the dependency.
     "JBIG_SUPPORT=1"
     # Expose the IJG 9d compatibility helper independently of host headers.

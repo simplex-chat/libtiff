@@ -515,9 +515,9 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
         int zlib_ret;
 
         memset(&strm, 0, sizeof(strm));
-        strm.zalloc = NULL;
-        strm.zfree = NULL;
-        strm.opaque = NULL;
+        strm.zalloc = _TIFFZlibAlloc;
+        strm.zfree = _TIFFZlibFree;
+        strm.opaque = tif;
         zlib_ret = inflateInit(&strm);
         if (zlib_ret != Z_OK)
         {
@@ -1539,9 +1539,9 @@ static int LERCPostEncode(TIFF *tif)
         }
 
         memset(&strm, 0, sizeof(strm));
-        strm.zalloc = NULL;
-        strm.zfree = NULL;
-        strm.opaque = NULL;
+        strm.zalloc = _TIFFZlibAlloc;
+        strm.zfree = _TIFFZlibFree;
+        strm.opaque = tif;
         zlib_ret = deflateInit(&strm, cappedQuality);
         if (zlib_ret != Z_OK)
         {
