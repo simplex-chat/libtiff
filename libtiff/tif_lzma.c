@@ -314,34 +314,10 @@ static int LZMADecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
 
     do
     {
-        /*
-         * Save the current stream state to properly recover from the
-         * decoding errors later.
-         */
-        const uint8_t *next_in = sp->stream.next_in;
-        size_t avail_in = sp->stream.avail_in;
-
         lzma_ret ret = lzma_code(&sp->stream, LZMA_RUN);
         if (ret == LZMA_STREAM_END)
         {
             break;
-        }
-        if (ret == LZMA_MEMLIMIT_ERROR)
-        {
-            lzma_ret r =
-                lzma_stream_decoder(&sp->stream, lzma_memusage(&sp->stream), 0);
-            if (r != LZMA_OK)
-            {
-                sp->read_error = 1;
-                memset(op, 0, (size_t)occ);
-                TIFFErrorExtR(tif, module,
-                              "Error initializing the stream decoder, %s",
-                              LZMAStrerror(r));
-                break;
-            }
-            sp->stream.next_in = next_in;
-            sp->stream.avail_in = avail_in;
-            continue;
         }
         if (ret != LZMA_OK)
         {
