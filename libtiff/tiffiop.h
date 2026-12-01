@@ -2766,6 +2766,60 @@ extern "C"
         TIFF_ATTRIBUTE_ALLOC_SIZE(3) TIFF_ATTRIBUTE_DEALLOC(_TIFFfreeExt, 2);
 
     /**
+     * @brief Allocate checked codec storage under a handle's allocation policy.
+     * @ingroup libtiff_private_memory
+     *
+     * Rejects zero operands without diagnostics, checks nmemb * size against
+     * TIFF_TMSIZE_T_MAX (emitting an error through module on overflow), and
+     * delegates to _TIFFmallocExt(). Returned blocks are uninitialised and must
+     * be released with _TIFFfreeExt() using the same handle.
+     *
+     * @param[in,out] tif Live accounting handle, or NULL for untracked
+     * allocation.
+     * @param[in] nmemb Requested element count.
+     * @param[in] size Requested bytes per element.
+     * @param[in] module Non-NULL borrowed module name for overflow diagnostics.
+     * @return An owned block for _TIFFfreeExt(tif, ...), or NULL on zero size,
+     * overflow, policy limit rejection, or allocator failure.
+     */
+    extern void *_TIFFCodecMallocExt(TIFF *tif, size_t nmemb, size_t size,
+                                     const char *module) TIFF_ATTRIBUTE_MALLOC
+        TIFF_ATTRIBUTE_ALLOC_SIZE2(2, 3)
+            TIFF_ATTRIBUTE_DEALLOC(_TIFFfreeExt, 2);
+
+    /**
+     * @brief Allocate zlib internal storage through handle Ext allocation.
+     * @ingroup libtiff_private_memory
+     *
+     * Matches zlib's alloc_func signature and delegates to
+     * _TIFFCodecMallocExt() with opaque interpreted as TIFF *. Memory is not
+     * zeroed; release the returned block with _TIFFZlibFree().
+     *
+     * @param[in,out] opaque Borrowed live TIFF handle supplied as zlib
+     * allocator context.
+     * @param[in] items Requested object count.
+     * @param[in] size Requested bytes per object.
+     * @return An owned dependency allocation, or NULL on zero size, overflow,
+     * policy limit rejection, or allocator failure.
+     */
+    extern void *_TIFFZlibAlloc(void *opaque, unsigned int items,
+                                unsigned int size);
+
+    /**
+     * @brief Release zlib storage through the matching handle Ext allocator.
+     * @ingroup libtiff_private_memory
+     *
+     * Matches zlib's free_func signature and delegates to _TIFFfreeExt().
+     * Consumes ptr and invalidates all views of it; NULL storage is allowed.
+     *
+     * @param[in,out] opaque Borrowed live TIFF handle supplied as zlib
+     * allocator context.
+     * @param[in] ptr Allocation from _TIFFZlibAlloc(), or NULL; consumed by
+     * free.
+     */
+    extern void _TIFFZlibFree(void *opaque, void *ptr);
+
+    /**
      * @brief Allocate a checked array with an allocation-failure diagnostic.
      * @ingroup libtiff_private_memory
      *
