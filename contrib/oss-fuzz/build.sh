@@ -52,6 +52,11 @@ popd
 
 if [ "$ARCHITECTURE" != "i386" ]; then
     apt-get install -y liblzma-dev
+    # Enable the WebP, ZStandard and LERC codecs in the fuzz build so the
+    # fuzzers exercise tif_webp.c, tif_zstd.c and tif_lerc.c too. Kept
+    # alongside the liblzma-dev guard for i386 parity. The extra -l flags
+    # below resolve the references that libtiff.a pulls in.
+    apt-get install -y libwebp-dev libzstd-dev liblerc-dev
 fi
 
 # Build libdeflate, if the project Dockerfile fetched it
@@ -82,8 +87,12 @@ for fuzzer in $(ls $SRC/libtiff/contrib/oss-fuzz/*fuzzer.cc); do
     else
         $CXX $CXXFLAGS -std=c++17 -I$WORK/include \
             $SRC/libtiff/contrib/oss-fuzz/$name.cc -o $OUT/$name \
+    else
+        $CXX $CXXFLAGS -std=c++17 -I$WORK/include \
+            $SRC/libtiff/contrib/oss-fuzz/$name.cc -o $OUT/$name \
             $LIB_FUZZING_ENGINE $WORK/lib/libtiffxx.a $WORK/lib/libtiff.a $extra_libs $WORK/lib/libz.a $WORK/lib/libjpeg.a \
-            $WORK/lib/libjbig.a $WORK/lib/libjbig85.a -Wl,-Bstatic -llzma -Wl,-Bdynamic
+            $WORK/lib/libjbig.a $WORK/lib/libjbig85.a -Wl,-Bstatic -llzma -Wl,-Bdynamic \
+            -lwebp -lzstd -lLerc
     fi
 done
 
