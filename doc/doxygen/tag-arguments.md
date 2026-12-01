@@ -42,7 +42,7 @@ pointers identify writable non-NULL output slots. Returned arrays are read-only.
 | XRESOLUTION, YRESOLUTION, XPOSITION, YPOSITION | double | float* | Resolution rejects negative/NaN; conversion clamps finite range |
 | PAGENUMBER, HALFTONEHINTS, YCBCRSUBSAMPLING | u16, u16 | uint16_t*, uint16_t* | Two independent scalar arguments, not one array |
 | COLORMAP | uint16_t*, uint16_t*, uint16_t* | const uint16_t**, const uint16_t**, const uint16_t** | Three non-NULL arrays, each 2^BitsPerSample entries; setter requires BitsPerSample < 32 and rejects a NULL array, keeping the old value; see BitsPerSample changes below |
-| EXTRASAMPLES | u16 count, uint16_t* | uint16_t* count, const uint16_t** | Count no greater than SamplesPerPixel; nonempty setter array must be non-NULL; code 999 may be changed in caller storage |
+| EXTRASAMPLES | u16 count, uint16_t* | uint16_t* count, const uint16_t** | Count no greater than SamplesPerPixel; nonempty setter array must be non-NULL; code 999 is stored as unassociated alpha without changing caller storage |
 | SUBIFD | u16 count, uint64_t* | uint16_t* count, const uint64_t** | Count offsets; nesting while already writing SubIFDs is rejected |
 | TRANSFERFUNCTION | One or three uint16_t* | Three const uint16_t** | Non-NULL arrays of 2^BitsPerSample entries; setter consumes three arrays when SamplesPerPixel minus ExtraSamples > 1, else one, and rejects a NULL curve, keeping the old value; see default exception and BitsPerSample changes below |
 | REFERENCEBLACKWHITE | float* | const float** | Six floats |

@@ -38,8 +38,8 @@ read-only, and copy them if needed across value replacement, unsetting, director
 changes, codec reinitialisation, or handle cleanup. Input arrays and strings
 are normally copied by core setters; do not pass a pointer into the old owned
 value being replaced, because copy helpers free the old allocation first.
-ExtraSamples is a specific exception to input constness: value 999 is repaired
-in the caller's array before copying it.
+ExtraSamples converts the Corel value 999 to unassociated alpha in its own copy;
+the caller's array is not modified.
 
 ## Mutation and failure
 
