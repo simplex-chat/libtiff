@@ -1760,22 +1760,23 @@ static int LERCVSetField(TIFF *tif, uint32_t tag, va_list ap)
 #ifdef ZSTD_SUPPORT
         case TIFFTAG_ZSTD_LEVEL:
         {
-            sp->zstd_compress_level = (int)va_arg(ap, int);
-            if (sp->zstd_compress_level <= 0 ||
-                sp->zstd_compress_level > ZSTD_maxCLevel())
+            int level = (int)va_arg(ap, int);
+            if (level <= 0 || level > ZSTD_maxCLevel())
             {
-                TIFFWarningExtR(tif, module,
-                                "ZSTD_LEVEL should be between 1 and %d",
-                                ZSTD_maxCLevel());
+                TIFFErrorExtR(tif, module,
+                              "ZSTD_LEVEL should be between 1 and %d",
+                              ZSTD_maxCLevel());
+                return 0;
             }
+            sp->zstd_compress_level = level;
             return 1;
         }
 #endif
         case TIFFTAG_ZIPQUALITY:
         {
-            sp->zipquality = (int)va_arg(ap, int);
-            if (sp->zipquality < Z_DEFAULT_COMPRESSION ||
-                sp->zipquality > LIBDEFLATE_MAX_COMPRESSION_LEVEL)
+            int quality = (int)va_arg(ap, int);
+            if (quality < Z_DEFAULT_COMPRESSION ||
+                quality > LIBDEFLATE_MAX_COMPRESSION_LEVEL)
             {
                 TIFFErrorExtR(
                     tif, module,
@@ -1783,6 +1784,7 @@ static int LERCVSetField(TIFF *tif, uint32_t tag, va_list ap)
                     LIBDEFLATE_MAX_COMPRESSION_LEVEL);
                 return 0;
             }
+            sp->zipquality = quality;
 
 #if LIBDEFLATE_SUPPORT
             if (sp->libdeflate_enc)
