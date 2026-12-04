@@ -4791,15 +4791,13 @@ static int extractContigSamplesShifted24bits(uint8_t *in, uint8_t *out,
             matchbits = maskbits << (32 - src_bit - bps);
             if (little_endian)
             {
-                buff1 = (((uint32_t)src[0] << 24) |
-                         ((uint32_t)src[1] << 16) | ((uint32_t)src[2] << 8) |
-                         src[3]);
+                buff1 = (((uint32_t)src[0] << 24) | ((uint32_t)src[1] << 16) |
+                         ((uint32_t)src[2] << 8) | src[3]);
             }
             else
             {
-                buff1 = (((uint32_t)src[3] << 24) |
-                         ((uint32_t)src[2] << 16) | ((uint32_t)src[1] << 8) |
-                         src[0]);
+                buff1 = (((uint32_t)src[3] << 24) | ((uint32_t)src[2] << 16) |
+                         ((uint32_t)src[1] << 8) | src[0]);
             }
 
             if ((col == start) && (sindex == sample))
@@ -4928,16 +4926,16 @@ static int extractContigSamplesShifted32bits(uint8_t *in, uint8_t *out,
             matchbits = maskbits << (64 - src_bit - bps);
             if (little_endian)
             {
-                longbuff1 = (((uint32_t)src[0] << 24) |
-                             ((uint32_t)src[1] << 16) | ((uint32_t)src[2] << 8) |
-                             src[3]);
+                longbuff1 =
+                    (((uint32_t)src[0] << 24) | ((uint32_t)src[1] << 16) |
+                     ((uint32_t)src[2] << 8) | src[3]);
                 longbuff2 = longbuff1;
             }
             else
             {
-                longbuff1 = (((uint32_t)src[3] << 24) |
-                             ((uint32_t)src[2] << 16) | ((uint32_t)src[1] << 8) |
-                             src[0]);
+                longbuff1 =
+                    (((uint32_t)src[3] << 24) | ((uint32_t)src[2] << 16) |
+                     ((uint32_t)src[1] << 8) | src[0]);
                 longbuff2 = longbuff1;
             }
 
@@ -6489,15 +6487,15 @@ static int combineSeparateTileSamples24bits(uint8_t *in[], uint8_t *out,
                 }
                 if (little_endian)
                 {
-                    buff1 = (((uint32_t)src[0] << 24) |
-                             ((uint32_t)src[1] << 16) | ((uint32_t)src[2] << 8) |
-                             src[3]);
+                    buff1 =
+                        (((uint32_t)src[0] << 24) | ((uint32_t)src[1] << 16) |
+                         ((uint32_t)src[2] << 8) | src[3]);
                 }
                 else
                 {
-                    buff1 = (((uint32_t)src[3] << 24) |
-                             ((uint32_t)src[2] << 16) | ((uint32_t)src[1] << 8) |
-                             src[0]);
+                    buff1 =
+                        (((uint32_t)src[3] << 24) | ((uint32_t)src[2] << 16) |
+                         ((uint32_t)src[1] << 8) | src[0]);
                 }
                 buff1 = (buff1 & matchbits) << (src_bit);
 
@@ -6663,16 +6661,16 @@ static int combineSeparateTileSamples32bits(uint8_t *in[], uint8_t *out,
                 }
                 if (little_endian)
                 {
-                    longbuff1 = (((uint32_t)src[0] << 24) |
-                                 ((uint32_t)src[1] << 16) | ((uint32_t)src[2] << 8) |
-                                 src[3]);
+                    longbuff1 =
+                        (((uint32_t)src[0] << 24) | ((uint32_t)src[1] << 16) |
+                         ((uint32_t)src[2] << 8) | src[3]);
                     longbuff2 = longbuff1;
                 }
                 else
                 {
-                    longbuff1 = (((uint32_t)src[3] << 24) |
-                                 ((uint32_t)src[2] << 16) | ((uint32_t)src[1] << 8) |
-                                 src[0]);
+                    longbuff1 =
+                        (((uint32_t)src[3] << 24) | ((uint32_t)src[2] << 16) |
+                         ((uint32_t)src[1] << 8) | src[0]);
                     longbuff2 = longbuff1;
                 }
 
@@ -12667,15 +12665,13 @@ static int reverseSamples24bits(uint16_t spp, uint16_t bps, uint32_t width,
             match_bits = mask_bits << (32 - high_bit - bps);
             if (little_endian)
             {
-                buff1 = (((uint32_t)src[0] << 24) |
-                         ((uint32_t)src[1] << 16) | ((uint32_t)src[2] << 8) |
-                         src[3]);
+                buff1 = (((uint32_t)src[0] << 24) | ((uint32_t)src[1] << 16) |
+                         ((uint32_t)src[2] << 8) | src[3]);
             }
             else
             {
-                buff1 = (((uint32_t)src[3] << 24) |
-                         ((uint32_t)src[2] << 16) | ((uint32_t)src[1] << 8) |
-                         src[0]);
+                buff1 = (((uint32_t)src[3] << 24) | ((uint32_t)src[2] << 16) |
+                         ((uint32_t)src[1] << 8) | src[0]);
             }
             buff1 = (buff1 & match_bits) << (high_bit);
 
