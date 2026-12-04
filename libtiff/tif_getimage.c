@@ -521,12 +521,15 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
 
             /* copy the colormaps so we can modify them */
             n_color = tif->tif_dir.td_colormap_count;
-            img->redcmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
-            img->greencmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
-            img->bluecmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
+            img->redcmap = (uint16_t *)_TIFFCheckMalloc(
+                tif, (tmsize_t)n_color, (tmsize_t)sizeof(uint16_t),
+                "colormap copy");
+            img->greencmap = (uint16_t *)_TIFFCheckMalloc(
+                tif, (tmsize_t)n_color, (tmsize_t)sizeof(uint16_t),
+                "colormap copy");
+            img->bluecmap = (uint16_t *)_TIFFCheckMalloc(
+                tif, (tmsize_t)n_color, (tmsize_t)sizeof(uint16_t),
+                "colormap copy");
             if (!img->redcmap || !img->greencmap || !img->bluecmap)
             {
                 snprintf(emsg, EMSG_BUF_SIZE,
@@ -4549,10 +4552,17 @@ static int initYCbCrConversion(TIFFRGBAImage *img)
 
     if (img->ycbcr == NULL)
     {
-        img->ycbcr = (TIFFYCbCrToRGB *)_TIFFmallocExt(
-            img->tif, TIFFroundup_32(sizeof(TIFFYCbCrToRGB), sizeof(long)) +
-                          4 * 256 * sizeof(TIFFRGBValue) +
-                          2 * 256 * sizeof(int) + 3 * 256 * sizeof(int32_t));
+        const tmsize_t ycbcr_size = _TIFFAddSSize(
+            img->tif,
+            (tmsize_t)TIFFroundup_32(sizeof(TIFFYCbCrToRGB), sizeof(long)),
+            (tmsize_t)(4 * 256 * sizeof(TIFFRGBValue) + 2 * 256 * sizeof(int) +
+                       3 * 256 * sizeof(int32_t)),
+            module);
+        if (ycbcr_size == 0)
+        {
+            return 0;
+        }
+        img->ycbcr = (TIFFYCbCrToRGB *)_TIFFmallocExt(img->tif, ycbcr_size);
         if (img->ycbcr == NULL)
         {
             TIFFErrorExtR(img->tif, module,
@@ -4602,10 +4612,9 @@ static int initYCbCrConversion(TIFFRGBAImage *img)
  * to zero or is NaN (TIFF_FLOAT_EQ is an exact test; x is not checked).
  * Converts it to XYZ with Y=100, allocates/reuses reader-owned state and
  * initialises the sRGB display tables. Getters/diagnostics can invoke
- * callbacks; no pixel I/O. The current colour initialiser always returns
- * zero, so its negative-status cleanup branch is dormant; if reached, it
- * would free img->cielab without clearing it, and TIFFRGBAImageEnd() would
- * then free it again. State is otherwise released by End.
+ * callbacks; no pixel I/O. If the colour initialiser returns a negative
+ * status, img->cielab is freed and cleared to NULL so TIFFRGBAImageEnd()
+ * cannot double-free it. State is otherwise released by End.
  *
  * @param[in,out] img Non-NULL caller-owned RGBA state; its borrowed handle
  * must remain live.
@@ -4647,6 +4656,7 @@ static tileContigRoutine initCIELabConversion(TIFFRGBAImage *img)
         TIFFErrorExtR(img->tif, module,
                       "Failed to initialize CIE L*a*b*->RGB conversion state.");
         _TIFFfreeExt(img->tif, img->cielab);
+        img->cielab = NULL;
         return NULL;
     }
 
@@ -4694,10 +4704,18 @@ static int makebwmap(TIFFRGBAImage *img)
         nsamples = 1;
     }
 
-    img->BWmap = (uint32_t **)_TIFFmallocExt(
-        img->tif,
-        (tmsize_t)((size_t)256 * sizeof(uint32_t *) +
-                   ((size_t)256 * (size_t)nsamples * sizeof(uint32_t))));
+    const tmsize_t entries =
+        _TIFFMultiplySSize(img->tif, 256, (tmsize_t)nsamples, "makebwmap");
+    const tmsize_t table_bytes = _TIFFMultiplySSize(
+        img->tif, entries, (tmsize_t)sizeof(uint32_t), "makebwmap");
+    const tmsize_t total_bytes =
+        table_bytes != 0
+            ? _TIFFAddSSize(img->tif, (tmsize_t)(256 * sizeof(uint32_t *)),
+                            table_bytes, "makebwmap")
+            : 0;
+    img->BWmap = total_bytes != 0
+                     ? (uint32_t **)_TIFFmallocExt(img->tif, total_bytes)
+                     : NULL;
     if (img->BWmap == NULL)
     {
         TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
@@ -4777,8 +4795,9 @@ static int setupMap(TIFFRGBAImage *img)
         range = 255;
     }
 
-    img->Map = (TIFFRGBValue *)_TIFFmallocExt(
-        img->tif, (tmsize_t)((size_t)(range + 1) * sizeof(TIFFRGBValue)));
+    img->Map = (TIFFRGBValue *)_TIFFCheckMalloc(img->tif, (tmsize_t)range + 1,
+                                                (tmsize_t)sizeof(TIFFRGBValue),
+                                                "photometric conversion table");
     if (img->Map == NULL)
     {
         TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
@@ -4907,10 +4926,18 @@ static int makecmap(TIFFRGBAImage *img)
     uint32_t *p;
     int i;
 
-    img->PALmap = (uint32_t **)_TIFFmallocExt(
-        img->tif,
-        (tmsize_t)((size_t)256 * sizeof(uint32_t *) +
-                   ((size_t)256 * (size_t)nsamples * sizeof(uint32_t))));
+    const tmsize_t entries =
+        _TIFFMultiplySSize(img->tif, 256, (tmsize_t)nsamples, "makecmap");
+    const tmsize_t table_bytes = _TIFFMultiplySSize(
+        img->tif, entries, (tmsize_t)sizeof(uint32_t), "makecmap");
+    const tmsize_t total_bytes =
+        table_bytes != 0
+            ? _TIFFAddSSize(img->tif, (tmsize_t)(256 * sizeof(uint32_t *)),
+                            table_bytes, "makecmap")
+            : 0;
+    img->PALmap = total_bytes != 0
+                      ? (uint32_t **)_TIFFmallocExt(img->tif, total_bytes)
+                      : NULL;
     if (img->PALmap == NULL)
     {
         TIFFErrorExtR(img->tif, TIFFFileName(img->tif),

@@ -512,6 +512,85 @@ static void PredictorAccumulate64NativeUnaligned(uint8_t *current,
 }
 
 /**
+ * @brief Subtract two unaligned native-order 16-bit samples modulo their width.
+ * @ingroup libtiff_private_predictor
+ *
+ * Uses fixed-size memcpy to load/store without typed alignment
+ * requirements. Reads previous before overwriting current, permitting
+ * identical slots. No bounds checks, allocation, I/O, diagnostics, handle
+ * changes or ownership effects.
+ *
+ * @param[in,out] current Writable byte storage for one native-order sample,
+ * unaligned allowed.
+ * @param[in] previous Readable byte storage for one same-width native-order
+ * sample, unaligned allowed.
+ */
+TIFF_NOSANITIZE_UNSIGNED_INT_OVERFLOW
+static void PredictorDifference16NativeUnaligned(uint8_t *current,
+                                                 const uint8_t *previous)
+{
+    uint16_t thisval;
+    uint16_t prevval;
+    memcpy(&thisval, current, sizeof(thisval));
+    memcpy(&prevval, previous, sizeof(prevval));
+    thisval =
+        (uint16_t)(((unsigned int)thisval - (unsigned int)prevval) & 0xffff);
+    memcpy(current, &thisval, sizeof(thisval));
+}
+
+/**
+ * @brief Subtract two unaligned native-order 32-bit samples modulo their width.
+ * @ingroup libtiff_private_predictor
+ *
+ * Uses fixed-size memcpy to load/store without typed alignment
+ * requirements. Reads previous before overwriting current, permitting
+ * identical slots. No bounds checks, allocation, I/O, diagnostics, handle
+ * changes or ownership effects.
+ *
+ * @param[in,out] current Writable byte storage for one native-order sample,
+ * unaligned allowed.
+ * @param[in] previous Readable byte storage for one same-width native-order
+ * sample, unaligned allowed.
+ */
+TIFF_NOSANITIZE_UNSIGNED_INT_OVERFLOW
+static void PredictorDifference32NativeUnaligned(uint8_t *current,
+                                                 const uint8_t *previous)
+{
+    uint32_t thisval;
+    uint32_t prevval;
+    memcpy(&thisval, current, sizeof(thisval));
+    memcpy(&prevval, previous, sizeof(prevval));
+    thisval -= prevval;
+    memcpy(current, &thisval, sizeof(thisval));
+}
+
+/**
+ * @brief Subtract two unaligned native-order 64-bit samples modulo their width.
+ * @ingroup libtiff_private_predictor
+ *
+ * Uses fixed-size memcpy to load/store without typed alignment
+ * requirements. Reads previous before overwriting current, permitting
+ * identical slots. No bounds checks, allocation, I/O, diagnostics, handle
+ * changes or ownership effects.
+ *
+ * @param[in,out] current Writable byte storage for one native-order sample,
+ * unaligned allowed.
+ * @param[in] previous Readable byte storage for one same-width native-order
+ * sample, unaligned allowed.
+ */
+TIFF_NOSANITIZE_UNSIGNED_INT_OVERFLOW
+static void PredictorDifference64NativeUnaligned(uint8_t *current,
+                                                 const uint8_t *previous)
+{
+    uint64_t thisval;
+    uint64_t prevval;
+    memcpy(&thisval, current, sizeof(thisval));
+    memcpy(&prevval, previous, sizeof(prevval));
+    thisval -= prevval;
+    memcpy(current, &thisval, sizeof(thisval));
+}
+
+/**
  * @brief Reverse each 16-bit sample in an unaligned byte stream.
  * @ingroup libtiff_private_predictor
  *
@@ -608,7 +687,7 @@ static int horAcc8(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     tmsize_t stride = PredictorState(tif)->stride;
 
     uint8_t *cp = cp0;
-    if ((cc % stride) != 0)
+    if (stride <= 0 || cc < 0 || (cc % stride) != 0)
     {
         TIFFErrorExtR(tif, "horAcc8", "%s", "(cc%stride)!=0");
         return 0;
@@ -728,7 +807,8 @@ static int horAcc16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     uint8_t *cp = cp0;
     tmsize_t wc = cc / 2;
 
-    if ((cc % (2 * stride)) != 0)
+    if (stride <= 0 || stride > TIFF_TMSIZE_T_MAX / 2 || cc < 0 ||
+        (cc % (2 * stride)) != 0)
     {
         TIFFErrorExtR(tif, "horAcc16", "%s", "cc%(2*stride))!=0");
         return 0;
@@ -798,7 +878,8 @@ static int horAcc32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     uint8_t *cp = cp0;
     tmsize_t wc = cc / 4;
 
-    if ((cc % (4 * stride)) != 0)
+    if (stride <= 0 || stride > TIFF_TMSIZE_T_MAX / 4 || cc < 0 ||
+        (cc % (4 * stride)) != 0)
     {
         TIFFErrorExtR(tif, "horAcc32", "%s", "cc%(4*stride))!=0");
         return 0;
@@ -868,7 +949,8 @@ static int horAcc64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     uint8_t *cp = cp0;
     tmsize_t wc = cc / 8;
 
-    if ((cc % (8 * stride)) != 0)
+    if (stride <= 0 || stride > TIFF_TMSIZE_T_MAX / 8 || cc < 0 ||
+        (cc % (8 * stride)) != 0)
     {
         TIFFErrorExtR(tif, "horAcc64", "%s", "cc%(8*stride))!=0");
         return 0;
@@ -919,7 +1001,8 @@ static int fpAcc(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     uint8_t *cp = cp0;
     uint8_t *tmp;
 
-    if (cc % (bps * stride) != 0)
+    if (stride <= 0 || bps <= 0 || stride > TIFF_TMSIZE_T_MAX / bps || cc < 0 ||
+        cc % (bps * stride) != 0)
     {
         TIFFErrorExtR(tif, "fpAcc", "%s", "cc%(bps*stride))!=0");
         return 0;
@@ -1148,7 +1231,7 @@ static int horDiff8(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     tmsize_t stride = sp->stride;
     unsigned char *cp = (unsigned char *)cp0;
 
-    if ((cc % stride) != 0)
+    if (stride <= 0 || cc < 0 || (cc % stride) != 0)
     {
         TIFFErrorExtR(tif, "horDiff8", "%s", "(cc%stride)!=0");
         return 0;
@@ -1226,8 +1309,9 @@ static int horDiff8(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  * Requires positive nonzero cached stride and nonnegative complete row
  * bytes divisible by 2*stride, with representable products and live
  * writable storage. Uses unsigned modular arithmetic; first-pixel channel
- * samples remain unchanged. Requires uint16_t alignment for typed
- * differencing. No allocation, pixel I/O, or ownership transfer; invalid
+ * samples remain unchanged. Differencing uses byte-stream/memcpy helpers
+ * and accepts unaligned storage. No allocation, pixel I/O, or ownership
+ * transfer; invalid
  * extent is diagnosed through handle callbacks.
  *
  * @param[in] tif Non-NULL handle whose TIFFPredictorState supplies the
@@ -1241,25 +1325,25 @@ static int horDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     TIFFPredictorState *sp = PredictorState(tif);
     tmsize_t stride = sp->stride;
-    uint16_t *wp = (uint16_t *)cp0;
     tmsize_t wc = cc / 2;
 
-    if ((cc % (2 * stride)) != 0)
+    if (stride <= 0 || stride > TIFF_TMSIZE_T_MAX / 2 || cc < 0 ||
+        (cc % (2 * stride)) != 0)
     {
-        TIFFErrorExtR(tif, "horDiff8", "%s", "(cc%(2*stride))!=0");
+        TIFFErrorExtR(tif, "horDiff16", "%s", "(cc%(2*stride))!=0");
         return 0;
     }
 
     if (wc > stride)
     {
+        const tmsize_t byte_stride = 2 * stride;
+        uint8_t *cp;
         wc -= stride;
-        wp += wc - 1;
+        cp = cp0 + 2 * wc;
         do
         {
-            REPEAT4(stride, wp[stride] = (uint16_t)(((unsigned int)wp[stride] -
-                                                     (unsigned int)wp[0]) &
-                                                    0xffff);
-                    wp--)
+            REPEAT4(stride, cp -= 2;
+                    PredictorDifference16NativeUnaligned(cp + byte_stride, cp))
             wc -= stride;
         } while (wc > 0);
     }
@@ -1273,9 +1357,9 @@ static int horDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  * Requires positive nonzero cached stride and nonnegative complete row
  * bytes divisible by 2*stride, with representable products and live
  * writable storage. Differences native-order samples first, then swaps
- * after success. Requires uint16_t alignment for typed differencing. No
- * allocation, pixel I/O, or ownership transfer; invalid extent is diagnosed
- * through handle callbacks.
+ * after success. Differencing and byte swapping use byte-stream/memcpy
+ * helpers and accept unaligned storage. No allocation, pixel I/O, or
+ * ownership transfer; invalid extent is diagnosed through handle callbacks.
  *
  * @param[in] tif Non-NULL handle whose TIFFPredictorState supplies the
  * cached stride; used otherwise only for diagnostics.
@@ -1285,7 +1369,6 @@ static int horDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  */
 static int swabHorDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
-    uint16_t *wp = (uint16_t *)cp0;
     tmsize_t wc = cc / 2;
 
     if (!horDiff16(tif, cp0, cc))
@@ -1293,7 +1376,7 @@ static int swabHorDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
         return 0;
     }
 
-    TIFFSwabArrayOfShort(wp, wc);
+    PredictorSwabByteStream16(cp0, wc);
     return 1;
 }
 
@@ -1304,9 +1387,9 @@ static int swabHorDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  * Requires positive nonzero cached stride and nonnegative complete row
  * bytes divisible by 4*stride, with representable products and live
  * writable storage. Uses unsigned modular arithmetic; first-pixel channel
- * samples remain unchanged. Requires uint32_t alignment for typed
- * differencing. No allocation, pixel I/O, or ownership transfer; invalid
- * extent is diagnosed through handle callbacks.
+ * samples remain unchanged. Differencing uses byte-stream/memcpy helpers
+ * and accepts unaligned storage. No allocation, pixel I/O, or ownership
+ * transfer; invalid extent is diagnosed through handle callbacks.
  *
  * @param[in] tif Non-NULL handle whose TIFFPredictorState supplies the
  * cached stride; used otherwise only for diagnostics.
@@ -1319,10 +1402,10 @@ static int horDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     TIFFPredictorState *sp = PredictorState(tif);
     tmsize_t stride = sp->stride;
-    uint32_t *wp = (uint32_t *)cp0;
     tmsize_t wc = cc / 4;
 
-    if ((cc % (4 * stride)) != 0)
+    if (stride <= 0 || stride > TIFF_TMSIZE_T_MAX / 4 || cc < 0 ||
+        (cc % (4 * stride)) != 0)
     {
         TIFFErrorExtR(tif, "horDiff32", "%s", "(cc%(4*stride))!=0");
         return 0;
@@ -1330,11 +1413,14 @@ static int horDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 
     if (wc > stride)
     {
+        const tmsize_t byte_stride = 4 * stride;
+        uint8_t *cp;
         wc -= stride;
-        wp += wc - 1;
+        cp = cp0 + 4 * wc;
         do
         {
-            REPEAT4(stride, wp[stride] -= wp[0]; wp--)
+            REPEAT4(stride, cp -= 4;
+                    PredictorDifference32NativeUnaligned(cp + byte_stride, cp))
             wc -= stride;
         } while (wc > 0);
     }
@@ -1348,9 +1434,9 @@ static int horDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  * Requires positive nonzero cached stride and nonnegative complete row
  * bytes divisible by 4*stride, with representable products and live
  * writable storage. Differences native-order samples first, then swaps
- * after success. Requires uint32_t alignment for typed differencing. No
- * allocation, pixel I/O, or ownership transfer; invalid extent is diagnosed
- * through handle callbacks.
+ * after success. Differencing and byte swapping use byte-stream/memcpy
+ * helpers and accept unaligned storage. No allocation, pixel I/O, or
+ * ownership transfer; invalid extent is diagnosed through handle callbacks.
  *
  * @param[in] tif Non-NULL handle whose TIFFPredictorState supplies the
  * cached stride; used otherwise only for diagnostics.
@@ -1360,7 +1446,6 @@ static int horDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  */
 static int swabHorDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
-    uint32_t *wp = (uint32_t *)cp0;
     tmsize_t wc = cc / 4;
 
     if (!horDiff32(tif, cp0, cc))
@@ -1368,7 +1453,7 @@ static int swabHorDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
         return 0;
     }
 
-    TIFFSwabArrayOfLong(wp, wc);
+    PredictorSwabByteStream32(cp0, wc);
     return 1;
 }
 
@@ -1379,9 +1464,9 @@ static int swabHorDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  * Requires positive nonzero cached stride and nonnegative complete row
  * bytes divisible by 8*stride, with representable products and live
  * writable storage. Uses unsigned modular arithmetic; first-pixel channel
- * samples remain unchanged. Requires uint64_t alignment for typed
- * differencing. No allocation, pixel I/O, or ownership transfer; invalid
- * extent is diagnosed through handle callbacks.
+ * samples remain unchanged. Differencing uses byte-stream/memcpy helpers
+ * and accepts unaligned storage. No allocation, pixel I/O, or ownership
+ * transfer; invalid extent is diagnosed through handle callbacks.
  *
  * @param[in] tif Non-NULL handle whose TIFFPredictorState supplies the
  * cached stride; used otherwise only for diagnostics.
@@ -1394,10 +1479,10 @@ static int horDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     TIFFPredictorState *sp = PredictorState(tif);
     tmsize_t stride = sp->stride;
-    uint64_t *wp = (uint64_t *)cp0;
     tmsize_t wc = cc / 8;
 
-    if ((cc % (8 * stride)) != 0)
+    if (stride <= 0 || stride > TIFF_TMSIZE_T_MAX / 8 || cc < 0 ||
+        (cc % (8 * stride)) != 0)
     {
         TIFFErrorExtR(tif, "horDiff64", "%s", "(cc%(8*stride))!=0");
         return 0;
@@ -1405,11 +1490,14 @@ static int horDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 
     if (wc > stride)
     {
+        const tmsize_t byte_stride = 8 * stride;
+        uint8_t *cp;
         wc -= stride;
-        wp += wc - 1;
+        cp = cp0 + 8 * wc;
         do
         {
-            REPEAT4(stride, wp[stride] -= wp[0]; wp--)
+            REPEAT4(stride, cp -= 8;
+                    PredictorDifference64NativeUnaligned(cp + byte_stride, cp))
             wc -= stride;
         } while (wc > 0);
     }
@@ -1423,9 +1511,9 @@ static int horDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  * Requires positive nonzero cached stride and nonnegative complete row
  * bytes divisible by 8*stride, with representable products and live
  * writable storage. Differences native-order samples first, then swaps
- * after success. Requires uint64_t alignment for typed differencing. No
- * allocation, pixel I/O, or ownership transfer; invalid extent is diagnosed
- * through handle callbacks.
+ * after success. Differencing and byte swapping use byte-stream/memcpy
+ * helpers and accept unaligned storage. No allocation, pixel I/O, or
+ * ownership transfer; invalid extent is diagnosed through handle callbacks.
  *
  * @param[in] tif Non-NULL handle whose TIFFPredictorState supplies the
  * cached stride; used otherwise only for diagnostics.
@@ -1435,7 +1523,6 @@ static int horDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  */
 static int swabHorDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
-    uint64_t *wp = (uint64_t *)cp0;
     tmsize_t wc = cc / 8;
 
     if (!horDiff64(tif, cp0, cc))
@@ -1443,7 +1530,7 @@ static int swabHorDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
         return 0;
     }
 
-    TIFFSwabArrayOfLong8(wp, wc);
+    PredictorSwabByteStream64(cp0, wc);
     return 1;
 }
 
@@ -1479,7 +1566,8 @@ static int fpDiff(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     uint8_t *cp = (uint8_t *)cp0;
     uint8_t *tmp;
 
-    if ((cc % (bps * stride)) != 0)
+    if (stride <= 0 || bps <= 0 || stride > TIFF_TMSIZE_T_MAX / bps || cc < 0 ||
+        (cc % (bps * stride)) != 0)
     {
         TIFFErrorExtR(tif, "fpDiff", "%s", "(cc%(bps*stride))!=0");
         return 0;

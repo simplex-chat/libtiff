@@ -476,6 +476,7 @@ TIFF *TIFFOpenWExt(const wchar_t *name, const char *mode, TIFFOpenOptions *opts)
         mbname = _TIFFmalloc(mbsize);
         if (!mbname)
         {
+            close(fd);
             _TIFFErrorEarly(
                 opts, NULL, module,
                 "Can't allocate space for filename conversion buffer");

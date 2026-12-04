@@ -119,6 +119,14 @@ static int NeXTDecode(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
     tmsize_t scanline, n;
 
     (void)s;
+    scanline = tif->tif_dir.td_scanlinesize;
+    if (occ < 0 || scanline <= 0)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Invalid scanline or output size for scanline %" PRIu32,
+                      tif->tif_dir.td_row);
+        return (0);
+    }
     /*
      * Each scanline is assumed to start off as all
      * white (we assume a PhotometricInterpretation
@@ -131,7 +139,6 @@ static int NeXTDecode(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
 
     bp = (unsigned char *)tif->tif_rawcp;
     cc = tif->tif_rawcc;
-    scanline = tif->tif_dir.td_scanlinesize;
     if (occ % scanline)
     {
         TIFFErrorExtR(tif, module, "Fractional scanlines cannot be read");
