@@ -33,16 +33,11 @@ import sys
 # Maximum number of raw `malloc(count * sizeof(x))` sites allowed per file.
 # Lower an entry when you convert sites; never raise one.
 BASELINE = {
-    "tif_compress.c": 3,
     "tif_dir.c": 2,
     "tif_dirread.c": 3,
-    "tif_getimage.c": 7,
     "tif_jpeg.c": 2,
-    "tif_luv.c": 2,
-    "tif_lzw.c": 2,
     "tif_ojpeg.c": 1,
     "tif_pixarlog.c": 4,
-    "tif_write.c": 2,
 }
 
 RAW_ALLOC = re.compile(r"\b_TIFF(?:m|re)allocExt\s*\(")

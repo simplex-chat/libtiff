@@ -500,6 +500,12 @@ set_target_properties(test_fax3_padding_bits PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(test_fax3_padding_bits PRIVATE tiff tiff_port)
 list(APPEND simple_tests test_fax3_padding_bits)
 
+add_executable(test_hardening_guards ../placeholder.h)
+target_sources(test_hardening_guards PRIVATE test_hardening_guards.c)
+set_target_properties(test_hardening_guards PROPERTIES LINKER_LANGUAGE CXX)
+target_link_libraries(test_hardening_guards PRIVATE tiff tiff_port)
+list(APPEND simple_tests test_hardening_guards)
+
 if(tiff-tools)
   add_executable(test_tiffmedian_samples ../placeholder.h)
   target_sources(test_tiffmedian_samples PRIVATE test_tiffmedian_samples.c)

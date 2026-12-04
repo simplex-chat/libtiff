@@ -2514,13 +2514,14 @@ static int Fax4Decode(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
         {
             goto EOFG4;
         }
-        if (((lastx + 7) >> 3) > (int)occ) /* check for buffer overrun */
+        if (occ < 0 || (((uint64_t)(uint32_t)lastx + 7U) >> 3) > (uint64_t)occ)
         {
             Fax3ClearUnwritten(has_buf, buf, occ);
             TIFFErrorExtR(tif, module,
                           "Buffer overrun detected : %" TIFF_SSIZE_FORMAT
                           " bytes available, %d bits needed",
                           occ, lastx);
+            UNCACHE_STATE(tif, sp);
             return -1;
         }
         (*sp->fill)(buf, thisrun, pa, (uint32_t)lastx);
@@ -2540,13 +2541,14 @@ static int Fax4Decode(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
         }
 #endif
         ClrBits(13);
-        if (((lastx + 7) >> 3) > (int)occ) /* check for buffer overrun */
+        if (occ < 0 || (((uint64_t)(uint32_t)lastx + 7U) >> 3) > (uint64_t)occ)
         {
             Fax3ClearUnwritten(has_buf, buf, occ);
             TIFFErrorExtR(tif, module,
                           "Buffer overrun detected : %" TIFF_SSIZE_FORMAT
                           " bytes available, %d bits needed",
                           occ, lastx);
+            UNCACHE_STATE(tif, sp);
             return -1;
         }
         /* This path may return 1, so the caller is not told that the

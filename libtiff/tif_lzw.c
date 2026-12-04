@@ -330,7 +330,8 @@ static int LZWSetupDecode(TIFF *tif)
 
     if (sp->dec_codetab == NULL)
     {
-        sp->dec_codetab = (code_t *)_TIFFmallocExt(tif, CSIZE * sizeof(code_t));
+        sp->dec_codetab = (code_t *)_TIFFCheckMalloc(
+            tif, CSIZE, (tmsize_t)sizeof(code_t), "LZW code table");
         if (sp->dec_codetab == NULL)
         {
             TIFFErrorExtR(tif, module, "No space for LZW code table");
@@ -1294,7 +1295,8 @@ static int LZWSetupEncode(TIFF *tif)
     LZWCodecState *sp = LZWEncoderState(tif);
 
     assert(sp != NULL);
-    sp->enc_hashtab = (hash_t *)_TIFFmallocExt(tif, HSIZE * sizeof(hash_t));
+    sp->enc_hashtab = (hash_t *)_TIFFCheckMalloc(
+        tif, HSIZE, (tmsize_t)sizeof(hash_t), "LZW hash table");
     if (sp->enc_hashtab == NULL)
     {
         TIFFErrorExtR(tif, module, "No space for LZW hash table");

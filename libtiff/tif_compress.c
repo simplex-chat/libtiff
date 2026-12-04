@@ -396,8 +396,14 @@ TIFFCodec *TIFFGetConfiguredCODECs(void)
 
     for (cd = registeredCODECS; cd; cd = cd->next)
     {
-        new_codecs = (TIFFCodec *)_TIFFreallocExt(
-            NULL, codecs, (tmsize_t)((size_t)i * sizeof(TIFFCodec)));
+        const tmsize_t alloc_size = _TIFFMultiplySSize(
+            NULL, (tmsize_t)i, (tmsize_t)sizeof(TIFFCodec), NULL);
+        if (alloc_size == 0)
+        {
+            _TIFFfreeExt(NULL, codecs);
+            return NULL;
+        }
+        new_codecs = (TIFFCodec *)_TIFFreallocExt(NULL, codecs, alloc_size);
         if (!new_codecs)
         {
             _TIFFfreeExt(NULL, codecs);
@@ -411,8 +417,14 @@ TIFFCodec *TIFFGetConfiguredCODECs(void)
     {
         if (TIFFIsCODECConfigured(c->scheme))
         {
-            new_codecs = (TIFFCodec *)_TIFFreallocExt(
-                NULL, codecs, (tmsize_t)((size_t)i * sizeof(TIFFCodec)));
+            const tmsize_t alloc_size = _TIFFMultiplySSize(
+                NULL, (tmsize_t)i, (tmsize_t)sizeof(TIFFCodec), NULL);
+            if (alloc_size == 0)
+            {
+                _TIFFfreeExt(NULL, codecs);
+                return NULL;
+            }
+            new_codecs = (TIFFCodec *)_TIFFreallocExt(NULL, codecs, alloc_size);
             if (!new_codecs)
             {
                 _TIFFfreeExt(NULL, codecs);
@@ -424,15 +436,23 @@ TIFFCodec *TIFFGetConfiguredCODECs(void)
         }
     }
 
-    new_codecs = (TIFFCodec *)_TIFFreallocExt(
-        NULL, codecs, (tmsize_t)((size_t)i * sizeof(TIFFCodec)));
-    if (!new_codecs)
     {
-        _TIFFfreeExt(NULL, codecs);
-        return NULL;
+        const tmsize_t alloc_size = _TIFFMultiplySSize(
+            NULL, (tmsize_t)i, (tmsize_t)sizeof(TIFFCodec), NULL);
+        if (alloc_size == 0)
+        {
+            _TIFFfreeExt(NULL, codecs);
+            return NULL;
+        }
+        new_codecs = (TIFFCodec *)_TIFFreallocExt(NULL, codecs, alloc_size);
+        if (!new_codecs)
+        {
+            _TIFFfreeExt(NULL, codecs);
+            return NULL;
+        }
+        codecs = new_codecs;
+        _TIFFmemset(codecs + i - 1, 0, sizeof(TIFFCodec));
     }
-    codecs = new_codecs;
-    _TIFFmemset(codecs + i - 1, 0, sizeof(TIFFCodec));
 
     return codecs;
 }
