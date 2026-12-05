@@ -746,16 +746,23 @@ int _TIFFMergeFields(TIFF *tif, const TIFFField info[], uint32_t n)
 
     TIFFField **tif_newfields = NULL;
 
-    if (tif->tif_fields && tif->tif_nfields > 0)
+    const size_t existing = tif->tif_fields ? tif->tif_nfields : 0;
+    if (existing > (size_t)TIFF_TMSIZE_T_MAX ||
+        n > (size_t)TIFF_TMSIZE_T_MAX - existing)
+    {
+        TIFFErrorExtR(tif, module, "Field count is too large");
+        return 0;
+    }
+    const tmsize_t count = (tmsize_t)(existing + n);
+    if (existing > 0)
     {
         tif_newfields = (TIFFField **)_TIFFCheckRealloc(
-            tif, tif->tif_fields, (tmsize_t)tif->tif_nfields + n,
-            (tmsize_t)sizeof(TIFFField *), reason);
+            tif, tif->tif_fields, count, (tmsize_t)sizeof(TIFFField *), reason);
     }
     else
     {
-        tif_newfields =
-            (TIFFField **)_TIFFCheckMalloc(tif, n, sizeof(TIFFField *), reason);
+        tif_newfields = (TIFFField **)_TIFFCheckMalloc(
+            tif, count, sizeof(TIFFField *), reason);
     }
     if (!tif_newfields)
     {
@@ -1439,8 +1446,14 @@ int TIFFMergeFieldInfo(TIFF *tif, const TIFFFieldInfo info[], uint32_t n)
     tif->tif_fieldscompat[nfields].type = tfiatOther;
     tif->tif_fieldscompat[nfields].allocated_size = n;
     tif->tif_fieldscompat[nfields].count = n;
-    tif->tif_fieldscompat[nfields].fields =
-        (TIFFField *)_TIFFCheckMalloc(tif, n, sizeof(TIFFField), reason);
+    tif->tif_fieldscompat[nfields].fields = NULL;
+    /* n is caller-supplied and may not fit in a 32-bit tmsize_t. */
+    const tmsize_t count = _TIFFCastUInt64ToSSize(tif, n, module);
+    if (count != 0 || n == 0)
+    {
+        tif->tif_fieldscompat[nfields].fields = (TIFFField *)_TIFFCheckMalloc(
+            tif, count, sizeof(TIFFField), reason);
+    }
     if (!tif->tif_fieldscompat[nfields].fields)
     {
         TIFFErrorExtR(tif, module, "Failed to allocate fields array");

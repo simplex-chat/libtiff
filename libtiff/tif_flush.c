@@ -132,14 +132,19 @@ int TIFFForceStrileArrayWriting(TIFF *tif)
         }
     }
 
+    const tmsize_t nstrips =
+        _TIFFCastUInt64ToSSize(tif, tif->tif_dir.td_nstrips, module);
+    if (nstrips == 0 && tif->tif_dir.td_nstrips != 0)
+    {
+        return 0;
+    }
+
     if (_TIFFRewriteField(tif,
                           isTiled ? TIFFTAG_TILEOFFSETS : TIFFTAG_STRIPOFFSETS,
-                          TIFF_LONG8, tif->tif_dir.td_nstrips,
-                          tif->tif_dir.td_stripoffset_p) &&
+                          TIFF_LONG8, nstrips, tif->tif_dir.td_stripoffset_p) &&
         _TIFFRewriteField(
             tif, isTiled ? TIFFTAG_TILEBYTECOUNTS : TIFFTAG_STRIPBYTECOUNTS,
-            TIFF_LONG8, tif->tif_dir.td_nstrips,
-            tif->tif_dir.td_stripbytecount_p))
+            TIFF_LONG8, nstrips, tif->tif_dir.td_stripbytecount_p))
     {
         tif->tif_flags &= ~TIFF_DIRTYSTRIP;
         tif->tif_flags &= ~TIFF_BEENWRITING;

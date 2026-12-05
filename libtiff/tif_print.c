@@ -906,8 +906,9 @@ void TIFFPrintDirectory(TIFF *tif, FILE *fd, long flags)
                      * "set_get_field_type" to determine internal storage size.
                      */
                     int tv_size = TIFFFieldSetGetSize(fip);
-                    raw_data = _TIFFCheckMalloc(tif, value_count, tv_size,
-                                                "for tag data");
+                    /* value_count is at most 1 in this branch. */
+                    raw_data = _TIFFCheckMalloc(tif, (tmsize_t)value_count,
+                                                tv_size, "for tag data");
                     if (raw_data == NULL)
                     {
                         continue;

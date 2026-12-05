@@ -913,7 +913,7 @@ static int horAcc64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 static int fpAcc(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     tmsize_t stride = PredictorState(tif)->stride;
-    uint32_t bps = tif->tif_dir.td_bitspersample / 8;
+    tmsize_t bps = tif->tif_dir.td_bitspersample / 8;
     tmsize_t wc = cc / bps;
     tmsize_t count = cc;
     uint8_t *cp = cp0;
@@ -1011,7 +1011,7 @@ static int fpAcc(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 
     for (; count < wc; count++)
     {
-        uint32_t byte;
+        tmsize_t byte;
         for (byte = 0; byte < bps; byte++)
         {
 #if WORDS_BIGENDIAN
@@ -1473,7 +1473,7 @@ TIFF_NOSANITIZE_UNSIGNED_INT_OVERFLOW
 static int fpDiff(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     tmsize_t stride = PredictorState(tif)->stride;
-    uint32_t bps = tif->tif_dir.td_bitspersample / 8;
+    tmsize_t bps = tif->tif_dir.td_bitspersample / 8;
     tmsize_t wc = cc / bps;
     tmsize_t count;
     uint8_t *cp = (uint8_t *)cp0;
@@ -1494,7 +1494,7 @@ static int fpDiff(TIFF *tif, uint8_t *cp0, tmsize_t cc)
     _TIFFmemcpy(tmp, cp0, cc);
     for (count = 0; count < wc; count++)
     {
-        uint32_t byte;
+        tmsize_t byte;
         for (byte = 0; byte < bps; byte++)
         {
 #if WORDS_BIGENDIAN

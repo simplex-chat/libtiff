@@ -201,7 +201,7 @@ static int ThunderDecode(TIFF *tif, uint8_t *op0, tmsize_t maxpixels)
     unsigned char *bp;
     tmsize_t cc;
     unsigned int lastpixel;
-    tmsize_t npixels;
+    int64_t npixels;
     uint8_t *op = op0;
 
     bp = (unsigned char *)tif->tif_rawcp;
@@ -291,7 +291,7 @@ static int ThunderDecode(TIFF *tif, uint8_t *op0, tmsize_t maxpixels)
     tif->tif_rawcc = cc;
     if (npixels != maxpixels)
     {
-        uint8_t *op_end = op0 + (maxpixels + 1) / 2;
+        uint8_t *op_end = op0 + (maxpixels + INT64_C(1)) / 2;
         memset(op, 0, (size_t)(op_end - op));
         TIFFErrorExtR(tif, module,
                       "%s data at scanline %lu (%" PRIu64 " != %" PRIu64 ")",
@@ -320,7 +320,8 @@ static int ThunderDecode(TIFF *tif, uint8_t *op0, tmsize_t maxpixels)
  * byte extent.
  * @param[in] occ Nonnegative decoded output byte extent.
  * @param[in] s Sample plane (ignored).
- * @return One after complete rows, zero on fractional extent or failed row.
+ * @return One after complete rows, zero on fractional extent, an
+ * unrepresentable pixel count, or a failed row.
  */
 static int ThunderDecodeRow(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
 {
@@ -333,9 +334,22 @@ static int ThunderDecodeRow(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
         TIFFErrorExtR(tif, module, "Fractional scanlines cannot be read");
         return (0);
     }
+    if (occ <= 0)
+    {
+        return 1;
+    }
+
+    const uint32_t width = tif->tif_dir.td_imagewidth;
+    const tmsize_t pixels = _TIFFCastUInt64ToSSize(tif, width, module);
+    if (pixels == 0 && width != 0)
+    {
+        memset(buf, 0, (size_t)occ);
+        return 0;
+    }
+
     while (occ > 0)
     {
-        if (!ThunderDecode(tif, row, tif->tif_dir.td_imagewidth))
+        if (!ThunderDecode(tif, row, pixels))
         {
             /*
              * ThunderDecode only clears the tail of the scanline it was

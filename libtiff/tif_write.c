@@ -864,14 +864,18 @@ int TIFFSetupStrips(TIFF *tif)
     {
         _TIFFfreeExt(tif, td->td_stripoffset_p);
     }
+    /* td_nstrips < 0x80000000 / 4 was checked above, so it fits in
+     * tmsize_t. */
     td->td_stripoffset_p = (uint64_t *)_TIFFCheckMalloc(
-        tif, td->td_nstrips, sizeof(uint64_t), "for \"StripOffsets\" array");
+        tif, (tmsize_t)td->td_nstrips, sizeof(uint64_t),
+        "for \"StripOffsets\" array");
     if (td->td_stripbytecount_p != NULL)
     {
         _TIFFfreeExt(tif, td->td_stripbytecount_p);
     }
     td->td_stripbytecount_p = (uint64_t *)_TIFFCheckMalloc(
-        tif, td->td_nstrips, sizeof(uint64_t), "for \"StripByteCounts\" array");
+        tif, (tmsize_t)td->td_nstrips, sizeof(uint64_t),
+        "for \"StripByteCounts\" array");
     if (td->td_stripoffset_p == NULL || td->td_stripbytecount_p == NULL)
     {
         return (0);

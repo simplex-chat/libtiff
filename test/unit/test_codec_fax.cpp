@@ -714,3 +714,48 @@ TEST_F(Fax3, RunArrayOverflowFailsAndZeroFills)
     }
     TIFFClose(r);
 }
+
+TEST_F(Fax4, RunArrayCountIsCheckedBeforeAllocation)
+{
+    /* Fax3SetupState() allocates 4 * roundup(width + 1, 32) run entries
+     * for Group 4 (2D coding needs a reference line).  Width 0x1FFFFFDF
+     * needs 0x7FFFFF80 entries, the largest count that fits in a 32-bit
+     * tmsize_t, so the count reaches the allocator, which rejects the byte
+     * size.  Width 0x1FFFFFE0 needs 0x80000000 entries: on 32-bit targets
+     * the conversion to tmsize_t is now rejected before allocating
+     * (#1002), where it used to reach the allocator as a negative count.
+     * 64-bit targets reject both through the single-allocation limit.
+     * Group 4 is used because its compression-ratio sanity check in
+     * TIFFFillStrip() accepts a one-byte strip at these widths. */
+    struct Case
+    {
+        uint32_t width;
+        bool fitsTmsize32;
+    };
+    for (const Case c : {Case{0x1FFFFFDFu, true}, Case{0x1FFFFFE0u, false}})
+    {
+        SCOPED_TRACE(c.width);
+        MemoryTiff mem;
+        buildFaxFile(mem, COMPRESSION_CCITTFAX4, {0x00}, c.width, 1, 1);
+        ErrorCapture capture;
+        TIFFOpenOptionsSetMaxSingleMemAlloc(capture.options(), 1024 * 1024);
+        TIFF *r = mem.open("r", capture.options());
+        ASSERT_NE(r, nullptr);
+        uint8_t out[16] = {0};
+        EXPECT_EQ(TIFFReadEncodedStrip(r, 0, out, sizeof(out)),
+                  static_cast<tmsize_t>(-1));
+        if (sizeof(tmsize_t) == 4 && !c.fitsTmsize32)
+        {
+            EXPECT_TRUE(capture.errorsContain("Integer overflow"))
+                << ::testing::PrintToString(capture.errors());
+            EXPECT_FALSE(capture.errorsContain("Group 3/4 run arrays"))
+                << ::testing::PrintToString(capture.errors());
+        }
+        else
+        {
+            EXPECT_TRUE(capture.errorsContain("Group 3/4 run arrays"))
+                << ::testing::PrintToString(capture.errors());
+        }
+        TIFFClose(r);
+    }
+}

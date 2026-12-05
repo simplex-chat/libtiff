@@ -1050,9 +1050,9 @@ extern "C"
      * Clears the lookup cache and grows/sorts the owned pointer table. Stores
      * descriptor pointers, not copies; names and records must remain live and
      * stable while registered. Existing tag numbers win regardless of type.
-     * Allocation failure is diagnosed and leaves the existing table and
-     * tif_nfields unchanged, so no fields are added. No directory values are
-     * created.
+     * Allocation failure, or a total count that does not fit in tmsize_t, is
+     * diagnosed and leaves the existing table and tif_nfields unchanged, so
+     * no fields are added. No directory values are created.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
      * locking.
