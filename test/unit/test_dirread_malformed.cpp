@@ -66,6 +66,37 @@ std::vector<RawTiff::Entry> baseEntries(const RawTiff &raw, uint64_t strip)
     };
 }
 
+TEST(DirreadMappedExtent, EntryTableMayEndAtMappingBoundary)
+{
+    for (auto variant : {RawTiff::Variant::classic, RawTiff::Variant::bigtiff})
+    {
+        RawTiff raw(RawTiff::ByteOrder::little, variant);
+        const uint64_t strip = raw.addData(kPixels, sizeof(kPixels));
+        raw.addIfd(baseEntries(raw, strip));
+
+        MemoryTiff mem;
+        mem.enableMap(true);
+        mem.data() = raw.bytes();
+        // Remove the optional next-directory link from the mapping.
+        mem.data().resize(mem.data().size() -
+                          (variant == RawTiff::Variant::classic ? 4 : 8));
+        {
+            ErrorCapture capture;
+            TiffPtr tif = adopt(mem.open("rM", capture.options()));
+            ASSERT_NE(tif, nullptr);
+            EXPECT_TRUE(TIFFLastDirectory(tif.get()));
+            EXPECT_TRUE(capture.errors().empty());
+        }
+
+        mem.data().pop_back();
+        ErrorCapture capture;
+        TiffPtr tif = adopt(mem.open("rM", capture.options()));
+        EXPECT_EQ(tif, nullptr);
+        EXPECT_TRUE(capture.errorsContain("Can not read TIFF directory"));
+        EXPECT_EQ(mem.mapCalls(), 2u);
+    }
+}
+
 /* All the given messages, one per line, for failure output. */
 std::string joined(const std::vector<std::string> &v)
 {

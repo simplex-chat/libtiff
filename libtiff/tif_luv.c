@@ -1255,7 +1255,7 @@ static uint32_t _TIFFRand(void)
     static uint32_t nCounter = 0;
     if (!nCounter)
     {
-        nCounter = (uint32_t)(time(NULL) & UINT32_MAX);
+        nCounter = (uint32_t)time(NULL);
     }
     ++nCounter;
     uint32_t nCounterLocal =
@@ -2444,20 +2444,34 @@ static int LogL16GuessDataFmt(TIFFDirectory *td)
  * @brief Multiply translation-buffer extents with signed-size checking.
  * @ingroup libtiff_private_sgilog
  *
- * Delegates to _TIFFMultiplySSize with the calling handle and label, so an
- * overflow is reported through the per-handle error handler instead of
- * returning a bare zero. No allocation, I/O, state or ownership effects.
+ * Converts both directory dimensions to tmsize_t with
+ * _TIFFCastUInt64ToSSize(), so that a dimension above TIFF_TMSIZE_T_MAX on
+ * 32-bit targets is reported as an overflow, then delegates to
+ * _TIFFMultiplySSize with the calling handle and label. Errors are reported
+ * through the per-handle error handler instead of returning a bare zero. No
+ * allocation, I/O, state or ownership effects.
  *
  * @param[in] tif Open TIFF handle used to report an overflow.
  * @param[in] module Name of the calling function, used as the message label.
- * @param[in] m1 Nonnegative first buffer extent.
- * @param[in] m2 Nonnegative second buffer extent.
- * @return Positive product, or zero for zero/rejected/overflowed operands.
+ * @param[in] m1 First buffer extent (an image or tile dimension).
+ * @param[in] m2 Second buffer extent (an image or tile dimension).
+ * @return Positive product, or zero for zero, unrepresentable or overflowed
+ * operands.
  */
-static tmsize_t multiply_ms(TIFF *tif, const char *module, tmsize_t m1,
-                            tmsize_t m2)
+static tmsize_t multiply_ms(TIFF *tif, const char *module, uint32_t m1,
+                            uint32_t m2)
 {
-    return _TIFFMultiplySSize(tif, m1, m2, module);
+    const tmsize_t first = _TIFFCastUInt64ToSSize(tif, m1, module);
+    if (first == 0 && m1 != 0)
+    {
+        return 0;
+    }
+    const tmsize_t second = _TIFFCastUInt64ToSSize(tif, m2, module);
+    if (second == 0 && m2 != 0)
+    {
+        return 0;
+    }
+    return _TIFFMultiplySSize(tif, first, second, module);
 }
 
 /**
@@ -2535,7 +2549,8 @@ static int LogL16InitState(TIFF *tif)
     }
     _TIFFfreeExt(tif, sp->tbuf);
     sp->tbuf = NULL;
-    if (multiply_ms(tif, module, sp->tbuflen, (tmsize_t)sizeof(int16_t)) == 0 ||
+    if (_TIFFMultiplySSize(tif, sp->tbuflen, (tmsize_t)sizeof(int16_t),
+                           module) == 0 ||
         (sp->tbuf = (uint8_t *)_TIFFmallocExt(
              tif, (tmsize_t)((size_t)sp->tbuflen * sizeof(int16_t)))) == NULL)
     {
@@ -2692,8 +2707,8 @@ static int LogLuvInitState(TIFF *tif)
     }
     _TIFFfreeExt(tif, sp->tbuf);
     sp->tbuf = NULL;
-    if (multiply_ms(tif, module, sp->tbuflen, (tmsize_t)sizeof(uint32_t)) ==
-            0 ||
+    if (_TIFFMultiplySSize(tif, sp->tbuflen, (tmsize_t)sizeof(uint32_t),
+                           module) == 0 ||
         (sp->tbuf = (uint8_t *)_TIFFmallocExt(
              tif, (tmsize_t)((size_t)sp->tbuflen * sizeof(uint32_t)))) == NULL)
     {

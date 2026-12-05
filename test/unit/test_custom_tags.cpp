@@ -233,6 +233,24 @@ TEST(MergeFieldInfo, KnownTagIdsAreUnregistered)
     EXPECT_EQ(TIFFFindField(tif.get(), kExtTag, TIFF_ANY), nullptr);
 }
 
+TEST(MergeFieldInfo, RejectsUnallocatableFieldCount)
+{
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TIFFOpenOptionsSetMaxSingleMemAlloc(cap.options(), 1024 * 1024);
+    TiffPtr tif = adopt(mem.open("w", cap.options()));
+    ASSERT_NE(tif, nullptr);
+
+    // Both size models reject this before reading the source fields.
+    EXPECT_EQ(
+        TIFFMergeFieldInfo(tif.get(), kCustomFields, UINT32_C(0x80000000)), -1);
+    EXPECT_TRUE(cap.errorsContain(sizeof(tmsize_t) == 4
+                                      ? "Integer overflow"
+                                      : "limit defined in open options"));
+
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kCustomFields, 2), 0);
+}
+
 TEST(MergeFieldInfo, RegistersFieldsWithGivenDefinition)
 {
     MemoryTiff mem;

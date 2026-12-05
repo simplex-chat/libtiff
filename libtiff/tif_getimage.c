@@ -403,7 +403,7 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
     uint16_t compress;
     int colorchannels;
     uint16_t *red_orig, *green_orig, *blue_orig;
-    uint32_t n_color;
+    tmsize_t cmap_bytes;
 
     if (!TIFFRGBAImageOK(tif, emsg))
     {
@@ -520,13 +520,14 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
             }
 
             /* copy the colormaps so we can modify them */
-            n_color = tif->tif_dir.td_colormap_count;
-            img->redcmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
-            img->greencmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
-            img->bluecmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
+            /* td_colormap_count never exceeds the number of uint16_t
+             * entries allocated for each of the three colormap planes, so
+             * the byte size is representable. */
+            cmap_bytes = (tmsize_t)(sizeof(uint16_t) *
+                                    (size_t)tif->tif_dir.td_colormap_count);
+            img->redcmap = (uint16_t *)_TIFFmallocExt(tif, cmap_bytes);
+            img->greencmap = (uint16_t *)_TIFFmallocExt(tif, cmap_bytes);
+            img->bluecmap = (uint16_t *)_TIFFmallocExt(tif, cmap_bytes);
             if (!img->redcmap || !img->greencmap || !img->bluecmap)
             {
                 snprintf(emsg, EMSG_BUF_SIZE,
@@ -534,9 +535,9 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
                 goto fail_return;
             }
 
-            _TIFFmemcpy(img->redcmap, red_orig, n_color * 2);
-            _TIFFmemcpy(img->greencmap, green_orig, n_color * 2);
-            _TIFFmemcpy(img->bluecmap, blue_orig, n_color * 2);
+            _TIFFmemcpy(img->redcmap, red_orig, cmap_bytes);
+            _TIFFmemcpy(img->greencmap, green_orig, cmap_bytes);
+            _TIFFmemcpy(img->bluecmap, blue_orig, cmap_bytes);
 
             /* fall through... */
         case PHOTOMETRIC_MINISWHITE:
@@ -1273,7 +1274,7 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                 this_tw = (uint32_t)((int32_t)tw - fromskew);
                 this_toskew = (int32_t)(toskew + (int32_t)(uint32_t)fromskew);
             }
-            tmsize_t roffset = (tmsize_t)y * rwidth + tocol;
+            const size_t roffset = (size_t)y * rwidth + tocol;
             (*put)(img, p_raster_start + roffset, tocol, y, this_tw, nrow,
                    fromskew, this_toskew, buf + pos);
             tocol += this_tw;
@@ -1540,7 +1541,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                 this_tw = (uint32_t)((int32_t)tw - fromskew);
                 this_toskew = (int32_t)(toskew + (int32_t)(uint32_t)fromskew);
             }
-            tmsize_t roffset = (tmsize_t)y * rwidth + tocol;
+            const size_t roffset = (size_t)y * rwidth + tocol;
             (*put)(img, p_raster_start + roffset, tocol, y, this_tw, nrow,
                    fromskew, this_toskew, p0 + pos, p1 + pos, p2 + pos,
                    alpha ? pa + pos : NULL);
@@ -1777,7 +1778,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
         }
         pos = (tmsize_t)pos64;
         /* roffset = offset into raster, where to write. */
-        tmsize_t roffset = (tmsize_t)y * rwidth;
+        const size_t roffset = (size_t)y * rwidth;
         (*put)(img, p_raster_start + roffset, 0, y, wcpy, nrow, fromskew,
                toskew, buf + pos);
         /* y = row-index into image area within raster where to write
@@ -1934,11 +1935,12 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
                           "Integer overflow in gtStripSeparate");
             return 0;
         }
+        const tmsize_t readsize = scanline > 0 ? (tmsize_t)temp * scanline : 0;
         if (buf == NULL)
         {
             if (_TIFFReadEncodedStripAndAllocBuffer(
                     tif, TIFFComputeStrip(tif, offset_row, 0), (void **)&buf,
-                    bufsize, temp * scanline) == (tmsize_t)(-1) &&
+                    bufsize, readsize) == (tmsize_t)(-1) &&
                 (buf == NULL || img->stoponerr))
             {
                 ret = 0;
@@ -1958,7 +1960,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
             }
         }
         else if (TIFFReadEncodedStrip(tif, TIFFComputeStrip(tif, offset_row, 0),
-                                      p0, temp * scanline) == (tmsize_t)(-1) &&
+                                      p0, readsize) == (tmsize_t)(-1) &&
                  img->stoponerr)
         {
             ret = 0;
@@ -1966,7 +1968,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         }
         if (colorchannels > 1 &&
             TIFFReadEncodedStrip(tif, TIFFComputeStrip(tif, offset_row, 1), p1,
-                                 temp * scanline) == (tmsize_t)(-1) &&
+                                 readsize) == (tmsize_t)(-1) &&
             img->stoponerr)
         {
             ret = 0;
@@ -1974,7 +1976,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         }
         if (colorchannels > 1 &&
             TIFFReadEncodedStrip(tif, TIFFComputeStrip(tif, offset_row, 2), p2,
-                                 temp * scanline) == (tmsize_t)(-1) &&
+                                 readsize) == (tmsize_t)(-1) &&
             img->stoponerr)
         {
             ret = 0;
@@ -1984,7 +1986,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         {
             if (TIFFReadEncodedStrip(
                     tif, TIFFComputeStrip(tif, offset_row, colorchannels), pa,
-                    temp * scanline) == (tmsize_t)(-1) &&
+                    readsize) == (tmsize_t)(-1) &&
                 img->stoponerr)
             {
                 ret = 0;
@@ -2009,7 +2011,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
             break;
         }
         pos = (tmsize_t)pos64;
-        tmsize_t roffset = (tmsize_t)y * rwidth;
+        const size_t roffset = (size_t)y * rwidth;
         (*put)(img, p_raster_start + roffset, 0, y, wcpy, nrow, fromskew,
                toskew, p0 + pos, p1 + pos, p2 + pos,
                (alpha ? (pa + pos) : NULL));

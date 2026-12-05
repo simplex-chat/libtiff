@@ -998,7 +998,12 @@ static int Fax3SetupState(TIFF *tif)
     {
         return (0);
     }
-    dsp->runs = (uint32_t *)_TIFFCheckMalloc(tif, totalRuns, sizeof(uint32_t),
+    const tmsize_t run_count = _TIFFCastUInt64ToSSize(tif, totalRuns, module);
+    if (run_count == 0)
+    {
+        return (0);
+    }
+    dsp->runs = (uint32_t *)_TIFFCheckMalloc(tif, run_count, sizeof(uint32_t),
                                              "for Group 3/4 run arrays");
     if (dsp->runs == NULL)
     {
