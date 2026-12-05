@@ -177,6 +177,30 @@ linux-cmake-make-old:
   script:
     - sh build/gitlab-ci cmake "Unix Makefiles" Release
 
+# 32-bit (ILP32) library build with fatal warnings. tmsize_t is 32 bits wide
+# here, so implicit conversions from 32-bit unsigned counts are diagnosed;
+# 64-bit builds cannot see them (#1002). Unity builds are disabled because
+# GCC only reports -Wunused-macros for the main source file. Only the
+# built-in codecs are compiled: the image's optional codec libraries are
+# 64-bit. Tools and tests are not built yet.
+linux-cmake-i386-library:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
+  script:
+    # CMake checks both the C and the C++ compiler.
+    - apt-get update && apt-get install -y --no-install-recommends
+      g++-multilib
+    - cmake -S . -B cmake-build-i386 -G Ninja -DCMAKE_BUILD_TYPE=Debug
+      -DCMAKE_TOOLCHAIN_FILE=build/i386-linux-gnu.cmake
+      -DCMAKE_UNITY_BUILD=OFF -DBUILD_SHARED_LIBS=OFF
+      -Dfatal-warnings=ON -Dextra-warnings=ON -Dcxx-compat-warnings=ON
+      -Dtiff-tools=OFF -Dtiff-tests=OFF -Dtiff-contrib=OFF -Dtiff-docs=OFF
+      -Dzlib=OFF -Dlibdeflate=OFF -Dpixarlog=OFF -Djpeg=OFF -Dold-jpeg=OFF
+      -Djpeg12=OFF -Djbig=OFF -Dlerc=OFF -Dlzma=OFF -Dzstd=OFF -Dwebp=OFF
+    - cmake --build cmake-build-i386 --target tiff
+
 # Build the OSS-Fuzz harnesses exactly as the production OSS-Fuzz build
 # does (contrib/oss-fuzz/build.sh) and run each one over its seed corpus,
 # so that a broken harness fails here instead of breaking OSS-Fuzz.
