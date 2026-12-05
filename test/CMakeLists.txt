@@ -911,6 +911,16 @@ if(tiff-tools)
            "-DOUTFILE=${TEST_OUTPUT}/tiffcrop-tiled-bilevel-out.tiff"
            ${tiff_test_extra_args}
            -P "${CMAKE_CURRENT_SOURCE_DIR}/TiffcropTiledBilevelTest.cmake")
+  # Test the 24/32-bit extract and flip paths on an input with high-bit bytes.
+  add_test(NAME "tiffcrop-shift-ub"
+           COMMAND "${CMAKE_COMMAND}"
+           "-DTIFFCROP=$<TARGET_FILE:tiffcrop>"
+           "-DTIFFCMP=$<TARGET_FILE:tiffcmp>"
+           "-DINFILE=${CMAKE_CURRENT_SOURCE_DIR}/images/tiffcrop-ubsan-repro.tif"
+           "-DFLIPPED=${TEST_OUTPUT}/tiffcrop-shift-ub-flipped.tif"
+           "-DOUTFILE=${TEST_OUTPUT}/tiffcrop-shift-ub-out.tif"
+           ${tiff_test_extra_args}
+           -P "${CMAKE_CURRENT_SOURCE_DIR}/TiffcropShiftUbTest.cmake")
 endif()
 
 if(TIFF_BUILD_UNITTESTS)
