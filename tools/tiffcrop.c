@@ -11946,13 +11946,15 @@ static int rotateContigSamples32bits(uint16_t rotation, uint16_t spp,
             matchbits = maskbits << (64 - src_bit - bps);
             if (little_endian)
             {
-                longbuff1 = ((uint32_t)next[0] << 24) | ((uint32_t)next[1] << 16) |
+                longbuff1 = ((uint32_t)next[0] << 24) |
+                            ((uint32_t)next[1] << 16) |
                             ((uint32_t)next[2] << 8) | (uint32_t)next[3];
                 longbuff2 = longbuff1;
             }
             else
             {
-                longbuff1 = ((uint32_t)next[3] << 24) | ((uint32_t)next[2] << 16) |
+                longbuff1 = ((uint32_t)next[3] << 24) |
+                            ((uint32_t)next[2] << 16) |
                             ((uint32_t)next[1] << 8) | (uint32_t)next[0];
                 longbuff2 = longbuff1;
             }
