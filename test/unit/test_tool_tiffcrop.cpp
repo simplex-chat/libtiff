@@ -454,8 +454,8 @@ TEST(TiffcropShiftUb, ExtractAndFlipHighBitBytes)
     const std::string out = "tool_tiffcrop_shiftub_out.tif";
     const std::string flipped = "tool_tiffcrop_shiftub_flipped.tif";
 
-    runTiffcropOk({"-U", "px", "-E", "top", "-X", "20", "-Y", "20", source,
-                   out});
+    runTiffcropOk(
+        {"-U", "px", "-E", "top", "-X", "20", "-Y", "20", source, out});
     EXPECT_TRUE(structurallySound(out));
 
     runTiffcropOk({"-E", "left", "-Z1:4,2:4", source, out});
