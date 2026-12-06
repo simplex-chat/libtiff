@@ -7460,6 +7460,10 @@ int TIFFReadDirectory(TIFF *tif)
         memset(new_sampleinfo + old_extrasamples, 0,
                ((size_t)tif->tif_dir.td_extrasamples - old_extrasamples) *
                    sizeof(uint16_t));
+        if (tif->tif_dir.td_sampleinfo)
+        {
+            _TIFFfreeExt(tif, tif->tif_dir.td_sampleinfo);
+        }
         tif->tif_dir.td_sampleinfo = new_sampleinfo;
     }
     /*
