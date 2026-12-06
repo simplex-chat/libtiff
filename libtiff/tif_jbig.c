@@ -48,25 +48,103 @@ extern "C"
 #endif
 
 /**
- * @brief Require one strip for JBIG decoding.
+ * @brief Prepare JBIG decoding.
  * @ingroup libtiff_private_jbig
  *
- * Checks the current logical strip count and diagnoses rejection. Does not
- * validate every sample/geometry constraint, allocate, access payload or
- * transfer ownership.
+ * Each strip is decoded as a complete, independent BIE, so any number of
+ * strips is accepted.  Does not validate sample/geometry constraints,
+ * allocate, access payload or transfer ownership.
  *
- * @param[in] tif Non-NULL live JBIG handle whose strip count is checked.
- * @return One for exactly one strip, zero otherwise.
+ * @param[in] tif Non-NULL live JBIG handle.
+ * @return One unconditionally.
  */
 static int JBIGSetupDecode(TIFF *tif)
 {
-    if (TIFFNumberOfStrips(tif) != 1)
+    (void)tif;
+    return 1;
+}
+
+/**
+ * @brief Decide whether a raw BIE or T.43 BCIE is stored bit-reversed.
+ * @ingroup libtiff_private_jbig
+ *
+ * For Compression=10 the strip is a T.43 BCIE, which starts with the
+ * X'FFA8' marker, and the order is taken from that marker in the same way.
+ *
+ * A BIE starts with the BIH bytes DL, D, P and a zero fill byte, and a
+ * bilevel image has P = 1, which reads 0x80 when bit-reversed.  When those
+ * bytes identify the order it is taken from the data: libtiff releases
+ * before this check wrote BIEs bit-reversed under FillOrder=1 and in normal
+ * order under FillOrder=2 (the inverse of the FillOrder definition, issue
+ * #894), while TIFF-FX writers follow the definition, and both kinds of
+ * file must be read.  Otherwise the FillOrder decides, as for other codecs.
+ * Reads only the first four raw bytes; no diagnostics or side effects.
+ *
+ * @param[in] tif Non-NULL live JBIG handle whose raw strip data is loaded.
+ * @return Nonzero when the raw data must be bit-reversed before decoding.
+ */
+static int JBIGIsBitReversed(TIFF *tif)
+{
+    const uint8_t *bih = tif->tif_rawcp;
+
+    if (tif->tif_dir.td_compression == COMPRESSION_T43)
     {
-        TIFFErrorExtR(tif, "JBIG",
-                      "Multistrip images not supported in decoder");
+        /* A T.43 BCIE starts with the X'FFA8' marker; 0xA8 reversed is
+         * 0x15. */
+        if (tif->tif_rawcc >= 2 && bih[0] == 0xFF)
+        {
+            if (bih[1] == 0xA8)
+            {
+                return 0;
+            }
+            if (bih[1] == 0x15)
+            {
+                return 1;
+            }
+        }
+    }
+    else if (tif->tif_rawcc >= 4 && bih[0] == 0 && bih[3] == 0)
+    {
+        if (bih[2] == 0x01)
+        {
+            return 0;
+        }
+        if (bih[2] == 0x80)
+        {
+            return 1;
+        }
+    }
+    return !isFillOrder(tif, tif->tif_dir.td_fillorder);
+}
+
+/**
+ * @brief Read the image size from a BIH before decoding.
+ * @ingroup libtiff_private_jbig
+ *
+ * The BIH holds DL, D, P, a fill byte, then XD and YD as big-endian
+ * 32-bit values.  jbig-kit allocates the image from these before decoding
+ * it, so callers check them against the strip first.  Call after
+ * jbg_newlen(), which replaces an unknown YD.  No side effects.
+ *
+ * @param[in] bie Borrowed BIE bytes in normal bit order.
+ * @param[in] len Number of bytes in bie.
+ * @param[out] planes Number of bit planes (P).
+ * @param[out] width Image width (XD).
+ * @param[out] height Image height (YD).
+ * @return One when a complete BIH is present, zero otherwise.
+ */
+static int JBIGReadBIHSize(const uint8_t *bie, size_t len, unsigned int *planes,
+                           uint32_t *width, uint32_t *height)
+{
+    if (len < 20)
+    {
         return 0;
     }
-
+    *planes = bie[2];
+    *width = ((uint32_t)bie[4] << 24) | ((uint32_t)bie[5] << 16) |
+             ((uint32_t)bie[6] << 8) | bie[7];
+    *height = ((uint32_t)bie[8] << 24) | ((uint32_t)bie[9] << 16) |
+              ((uint32_t)bie[10] << 8) | bie[11];
     return 1;
 }
 
@@ -74,7 +152,10 @@ static int JBIGSetupDecode(TIFF *tif)
  * @brief Decode one complete JBIG plane into caller storage.
  * @ingroup libtiff_private_jbig
  *
- * May reverse raw input bits in place and optionally update BIE length
+ * Reverses raw input bits in place when JBIGIsBitReversed() says the BIE is
+ * stored bit-reversed, and optionally updates the BIE length. A BIE with
+ * more than one bit plane, or larger than the request, is rejected before
+ * decoding
  * without checking that helper status. Creates a temporary dependency
  * decoder, decodes all raw input and frees it on every ordinary exit.
  * Dependency error clears requested output and diagnoses; a decoded image
@@ -105,7 +186,7 @@ static int JBIGDecode(TIFF *tif, uint8_t *buffer, tmsize_t size, uint16_t s)
     tmsize_t decodedSize;
     (void)s;
 
-    if (isFillOrder(tif, tif->tif_dir.td_fillorder))
+    if (JBIGIsBitReversed(tif))
     {
         TIFFReverseBits(tif->tif_rawcp, tif->tif_rawcc);
     }
@@ -125,6 +206,45 @@ static int JBIGDecode(TIFF *tif, uint8_t *buffer, tmsize_t size, uint16_t s)
      * BIE header jbg_dec_in should succeed.
      */
 #endif /* HAVE_JBG_NEWLEN */
+
+    /* Refuse, before jbig-kit allocates it, an image that cannot fit.
+     * jbig-kit allocates every plane, but only plane 0 is returned, and
+     * T.85 and libtiff's encoder both use a single plane. */
+    {
+        unsigned int bihPlanes;
+        uint32_t bihWidth, bihHeight;
+        int fits = 1;
+        if (JBIGReadBIHSize(tif->tif_rawcp, (size_t)tif->tif_rawcc, &bihPlanes,
+                            &bihWidth, &bihHeight))
+        {
+            if (bihPlanes != 1)
+            {
+                TIFFErrorExtR(tif, "JBIG",
+                              "JBIG data with %u bit planes is not supported",
+                              bihPlanes);
+                fits = 0;
+            }
+            else if ((uint64_t)TIFFhowmany8_32(bihWidth) * bihHeight >
+                     (uint64_t)size)
+            {
+                TIFFErrorExtR(tif, "JBIG",
+                              "%" PRIu32 "x%" PRIu32
+                              " image does not fit in %" TIFF_SSIZE_FORMAT
+                              " bytes",
+                              bihWidth, bihHeight, size);
+                fits = 0;
+            }
+        }
+        if (!fits)
+        {
+            if (size > 0)
+            {
+                memset(buffer, 0, (size_t)size);
+            }
+            jbg_dec_free(&decoder);
+            return 0;
+        }
+    }
 
     decodeStatus = jbg_dec_in(&decoder, (unsigned char *)tif->tif_rawcp,
                               (size_t)tif->tif_rawcc, NULL);
@@ -394,10 +514,399 @@ static int JBIGEncode(TIFF *tif, uint8_t *buffer, tmsize_t size, uint16_t s)
     return 1;
 }
 
+/** @brief T.43 image type: one bit per colour, RGB. */
+#define T43_TYPE_RGB 0
+/** @brief T.43 image type: one bit per colour, CMY. */
+#define T43_TYPE_CMY 1
+/** @brief T.43 image type: one bit per colour, CMYK. */
+#define T43_TYPE_CMYK 2
+/** @brief T.43 image type: palette colour with an 8-bit colour table. */
+#define T43_TYPE_PALETTE 16
+/** @brief T.43 image type: palette colour with a 12-bit colour table. */
+#define T43_TYPE_PALETTE12 17
+/** @brief T.43 image type: grey-scale (L*), Gray-coded. */
+#define T43_TYPE_GREY 32
+/** @brief T.43 image type: continuous-tone colour (L*a*b*), Gray-coded. */
+#define T43_TYPE_COLOUR 48
+
+/**
+ * @brief Layout of a T.43 image, from the G3FAX0 entry of its BCIH.
+ * @ingroup libtiff_private_jbig
+ */
+typedef struct
+{
+    /** @brief Offset of the BIE from the start of the BCIE. */
+    tmsize_t bie;
+    /** @brief Number of colour components (samples per pixel). */
+    uint16_t samples;
+    /** @brief Bit planes per component, all equal. */
+    uint16_t bits;
+    /** @brief Nonzero when components are Gray-coded. */
+    int graycode;
+} T43Layout;
+
+/**
+ * @brief Parse a T.43 BCIH and check it against the TIFF directory.
+ * @ingroup libtiff_private_jbig
+ *
+ * The BCIH is the X'FFA8' marker followed by entries, each an X'FFE1'
+ * (two-octet length) or X'FFE3' (four-octet length) marker, a length that
+ * counts itself, and a six-octet "G3FAX"/"G4FAX" identifier whose last
+ * octet numbers the entry.  The mandatory G3FAX0 entry gives the version,
+ * resolution, coding method (0: JBIG), image type and number of bits; the
+ * ECIH entry (number 255) ends the header and is followed by the BIE.
+ * Other entries (gamut, illuminant, colour table) are skipped.  The image
+ * type and bit counts must describe the directory's SamplesPerPixel and
+ * BitsPerSample, with at most 12 bits per component as in RFC 3949.  Every read
+ * is bounded by size.  Diagnoses failure; no allocation.
+ *
+ * @param[in] tif Non-NULL live handle, for its directory and diagnostics.
+ * @param[in] data Borrowed BCIE bytes in normal bit order.
+ * @param[in] size Number of bytes in data.
+ * @param[out] layout Caller storage, filled on success.
+ * @return One on success, zero on a malformed or unsupported header.
+ */
+static int JBIGParseT43Header(TIFF *tif, const uint8_t *data, tmsize_t size,
+                              T43Layout *layout)
+{
+    static const char module[] = "T.43";
+    const TIFFDirectory *td = &tif->tif_dir;
+    uint64_t pos = 2;
+    int have_g3fax0 = 0;
+    uint8_t type = 0;
+    uint8_t nbits[4] = {0, 0, 0, 0};
+
+    if (size < 2 || data[0] != 0xFF || data[1] != 0xA8)
+    {
+        TIFFErrorExtR(tif, module, "Missing BCIH marker");
+        return 0;
+    }
+    for (;;)
+    {
+        uint64_t length;
+        uint64_t lengthsize;
+        uint64_t idpos;
+        uint8_t number;
+
+        if (pos + 2 > (uint64_t)size || data[pos] != 0xFF ||
+            (data[pos + 1] != 0xE1 && data[pos + 1] != 0xE3))
+        {
+            TIFFErrorExtR(tif, module, "Malformed BCIH entry");
+            return 0;
+        }
+        lengthsize = data[pos + 1] == 0xE1 ? 2 : 4;
+        if (pos + 2 + lengthsize > (uint64_t)size)
+        {
+            TIFFErrorExtR(tif, module, "Truncated BCIH entry");
+            return 0;
+        }
+        length = 0;
+        for (uint64_t i = 0; i < lengthsize; i++)
+        {
+            length = (length << 8) | data[pos + 2 + i];
+        }
+        idpos = pos + 2 + lengthsize;
+        if (length < lengthsize + 6 || pos + 2 + length > (uint64_t)size)
+        {
+            TIFFErrorExtR(tif, module, "Truncated BCIH entry");
+            return 0;
+        }
+        if (data[idpos] != 'G' ||
+            (data[idpos + 1] != '3' && data[idpos + 1] != '4') ||
+            data[idpos + 2] != 'F' || data[idpos + 3] != 'A' ||
+            data[idpos + 4] != 'X')
+        {
+            TIFFErrorExtR(tif, module, "Unknown BCIH entry identifier");
+            return 0;
+        }
+        number = data[idpos + 5];
+        if (number == 0)
+        {
+            const uint8_t *e = data + idpos + 6;
+            if (length - lengthsize - 6 < 10)
+            {
+                TIFFErrorExtR(tif, module, "Truncated G3FAX0 entry");
+                return 0;
+            }
+            /* version(2) resolution(2) coding(1) type(1) bits(4) */
+            if (e[4] != 0)
+            {
+                TIFFErrorExtR(tif, module, "Unsupported coding method %u",
+                              (unsigned)e[4]);
+                return 0;
+            }
+            type = e[5];
+            memcpy(nbits, e + 6, 4);
+            have_g3fax0 = 1;
+        }
+        pos += 2 + length;
+        if (number == 255)
+        {
+            break; /* ECIH: the BIE follows */
+        }
+    }
+    if (!have_g3fax0)
+    {
+        TIFFErrorExtR(tif, module, "Missing G3FAX0 entry");
+        return 0;
+    }
+
+    layout->bie = (tmsize_t)pos;
+    layout->graycode = 0;
+    switch (type)
+    {
+        case T43_TYPE_RGB:
+        case T43_TYPE_CMY:
+            layout->samples = 3;
+            layout->bits = 1;
+            break;
+        case T43_TYPE_CMYK:
+            layout->samples = 4;
+            layout->bits = 1;
+            break;
+        case T43_TYPE_PALETTE:
+        case T43_TYPE_PALETTE12:
+            layout->samples = 1;
+            layout->bits = nbits[0];
+            break;
+        case T43_TYPE_GREY:
+            layout->samples = 1;
+            layout->bits = nbits[0];
+            layout->graycode = 1;
+            break;
+        case T43_TYPE_COLOUR:
+            if (nbits[1] != nbits[0] || nbits[2] != nbits[0])
+            {
+                TIFFErrorExtR(tif, module,
+                              "Components with different numbers of bits "
+                              "(%u, %u, %u) are not supported",
+                              (unsigned)nbits[0], (unsigned)nbits[1],
+                              (unsigned)nbits[2]);
+                return 0;
+            }
+            layout->samples = 3;
+            layout->bits = nbits[0];
+            layout->graycode = 1;
+            break;
+        default:
+            TIFFErrorExtR(tif, module, "Unsupported image type %u",
+                          (unsigned)type);
+            return 0;
+    }
+    /* RFC 3949 limits Profile L to 12 bits per sample.  Up to that the
+     * samples are a packed bit stream, which needs no byte swapping. */
+    if (layout->bits < 1 || layout->bits > 12)
+    {
+        TIFFErrorExtR(tif, module,
+                      "%u bits per component is not supported (TIFF-FX "
+                      "allows at most 12)",
+                      (unsigned)layout->bits);
+        return 0;
+    }
+    if (layout->samples != td->td_samplesperpixel ||
+        layout->bits != td->td_bitspersample ||
+        td->td_planarconfig != PLANARCONFIG_CONTIG)
+    {
+        TIFFErrorExtR(
+            tif, module,
+            "Image type %u with %u bits per component does not "
+            "match SamplesPerPixel %" PRIu16 ", BitsPerSample %" PRIu16
+            " and PlanarConfiguration %" PRIu16,
+            (unsigned)type, (unsigned)layout->bits, td->td_samplesperpixel,
+            td->td_bitspersample, td->td_planarconfig);
+        return 0;
+    }
+    return 1;
+}
+
+/**
+ * @brief Decode one T.43 (TIFF-FX Profile L) strip.
+ * @ingroup libtiff_private_jbig
+ *
+ * The strip holds one BCIE: a BCIH, one BIE with a bit plane per bit of
+ * each colour component, and an X'FFA9' end marker.  After any bit
+ * reversal, parses the BCIH with JBIGParseT43Header(), decodes the BIE with
+ * jbig-kit, after checking the BIH's size against the strip so that
+ * jbig-kit never allocates more than the strip needs, and rebuilds
+ * pixel-interleaved samples: the planes hold each
+ * component's bits from most to least significant, components in order,
+ * and grey and continuous-tone components are Gray-decoded.  The image must
+ * be ImageWidth wide and no taller than the strip; a shorter image warns
+ * and zero-pads, as for JBIG.  Failures diagnose and clear the requested
+ * output.  Reverses raw bytes in place; allocates only decoder state, freed
+ * on return.
+ *
+ * @param[in,out] tif Non-NULL live handle with the strip's raw data loaded.
+ * @param[out] buffer Borrowed writable size-byte output.
+ * @param[in] size Output byte extent, a whole number of scanlines.
+ * @param[in] s Unused sample-plane argument.
+ * @return One on success, zero on failure.
+ */
+static int JBIGDecodeT43(TIFF *tif, uint8_t *buffer, tmsize_t size, uint16_t s)
+{
+    static const char module[] = "T.43";
+    struct jbg_dec_state decoder;
+    T43Layout layout;
+    const tmsize_t scanline = TIFFScanlineSize(tif);
+    uint8_t *bie;
+    size_t bielen;
+    size_t consumed = 0;
+    int status;
+    unsigned long width, height, rowbytes;
+    uint32_t rows;
+    unsigned int planes;
+    const unsigned char *plane[48];
+    (void)s;
+
+    if (size > 0)
+    {
+        memset(buffer, 0, (size_t)size);
+    }
+    if (JBIGIsBitReversed(tif))
+    {
+        TIFFReverseBits(tif->tif_rawcp, tif->tif_rawcc);
+    }
+    if (scanline <= 0 ||
+        !JBIGParseT43Header(tif, tif->tif_rawcp, tif->tif_rawcc, &layout))
+    {
+        return 0;
+    }
+    planes = (unsigned int)layout.samples * layout.bits;
+    bie = tif->tif_rawcp + layout.bie;
+    bielen = (size_t)(tif->tif_rawcc - layout.bie);
+
+    rows = (uint32_t)(size / scanline);
+#if defined(HAVE_JBG_NEWLEN)
+    /* Only needed for VLENGTH=1 streams; see JBIGDecode(). */
+    jbg_newlen(bie, bielen);
+#endif
+    /* Refuse, before jbig-kit allocates it, an image that cannot fit. */
+    {
+        unsigned int bihPlanes = 0;
+        uint32_t bihWidth = 0, bihHeight = 0;
+        if (!JBIGReadBIHSize(bie, bielen, &bihPlanes, &bihWidth, &bihHeight) ||
+            bihPlanes != planes || bihWidth != tif->tif_dir.td_imagewidth ||
+            bihHeight > rows)
+        {
+            TIFFErrorExtR(tif, module,
+                          "%" PRIu32 "x%" PRIu32 " image with %u planes does "
+                          "not fit a %" PRIu32 "x%" PRIu32
+                          " strip with %u planes",
+                          bihWidth, bihHeight, bihPlanes,
+                          tif->tif_dir.td_imagewidth, rows, planes);
+            return 0;
+        }
+    }
+    jbg_dec_init(&decoder);
+    status = jbg_dec_in(&decoder, bie, bielen, &consumed);
+    if (status != JBG_EOK)
+    {
+        TIFFErrorExtR(tif, module, "Error (%d) decoding: %s", status,
+#if defined(JBG_EN)
+                      jbg_strerror(status, JBG_EN)
+#else
+                      jbg_strerror(status)
+#endif
+        );
+        jbg_dec_free(&decoder);
+        return 0;
+    }
+    width = jbg_dec_getwidth(&decoder);
+    height = jbg_dec_getheight(&decoder);
+    if ((unsigned int)jbg_dec_getplanes(&decoder) != planes ||
+        width != tif->tif_dir.td_imagewidth || height > rows)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Decoded %lux%lu image with %d planes does not fit a "
+                      "%" PRIu32 "x%" PRIu32 " strip with %u planes",
+                      width, height, jbg_dec_getplanes(&decoder),
+                      tif->tif_dir.td_imagewidth, rows, planes);
+        jbg_dec_free(&decoder);
+        return 0;
+    }
+    if (height < rows)
+    {
+        TIFFWarningExtR(tif, module,
+                        "Only decoded %lu rows, whereas %" PRIu32
+                        " were requested",
+                        height, rows);
+    }
+
+    /* At most 3 components of 16 bits or 4 of 1 bit. */
+    for (unsigned int p = 0; p < planes; p++)
+    {
+        plane[p] = jbg_dec_getimage(&decoder, (int)p);
+        if (plane[p] == NULL)
+        {
+            TIFFErrorExtR(tif, module, "JBIG decoder returned no image data");
+            jbg_dec_free(&decoder);
+            return 0;
+        }
+    }
+    rowbytes = (width + 7) / 8;
+    for (unsigned long y = 0; y < height; y++)
+    {
+        uint8_t *out = buffer + (tmsize_t)y * scanline;
+        uint64_t bitpos = 0;
+        for (unsigned long x = 0; x < width; x++)
+        {
+            const unsigned long byte = y * rowbytes + x / 8;
+            const unsigned int shift = 7 - (unsigned int)(x % 8);
+            for (unsigned int c = 0; c < layout.samples; c++)
+            {
+                unsigned int value = 0;
+                unsigned int prev = 0;
+                for (unsigned int b = 0; b < layout.bits; b++)
+                {
+                    unsigned int bit =
+                        (plane[c * layout.bits + b][byte] >> shift) & 1;
+                    if (layout.graycode)
+                    {
+                        bit ^= prev; /* a(i) = b(i) XOR a(i-1) */
+                        prev = bit;
+                    }
+                    value = (value << 1) | bit;
+                }
+                for (unsigned int b = layout.bits; b-- > 0; bitpos++)
+                {
+                    if ((value >> b) & 1)
+                    {
+                        out[bitpos >> 3] |= (uint8_t)(0x80 >> (bitpos & 7));
+                    }
+                }
+            }
+        }
+    }
+    jbg_dec_free(&decoder);
+
+    tif->tif_rawcp += tif->tif_rawcc;
+    tif->tif_rawcc = 0;
+    return 1;
+}
+
+/**
+ * @brief Reject encoding of TIFF-FX T.85 JBIG and T.43 data.
+ * @ingroup libtiff_private_jbig
+ *
+ * Only decoding of Compression=9 and 10 is supported: the encoder does not
+ * restrict its output to the T.85 profile and does not write T.43.
+ * Diagnoses and fails.
+ *
+ * @param[in] tif Non-NULL live handle.
+ * @return Zero unconditionally.
+ */
+static int JBIGTiffFxSetupEncode(TIFF *tif)
+{
+    TIFFErrorExtR(tif, "JBIG", "%s encoding is not supported",
+                  tif->tif_dir.td_compression == COMPRESSION_T43 ? "T.43"
+                                                                 : "T.85 JBIG");
+    return 0;
+}
+
 int TIFFInitJBIG(TIFF *tif, int scheme)
 {
-    (void)scheme;
-    assert(scheme == COMPRESSION_JBIG);
+    assert(scheme == COMPRESSION_JBIG || scheme == COMPRESSION_T85 ||
+           scheme == COMPRESSION_T43);
 
     /*
      * These flags are set so the JBIG Codec can control when to reverse
@@ -424,10 +933,18 @@ int TIFFInitJBIG(TIFF *tif, int scheme)
 
     /* Setup the function pointers for encode, decode, and cleanup. */
     tif->tif_setupdecode = JBIGSetupDecode;
-    tif->tif_decodestrip = JBIGDecode;
+    tif->tif_decodestrip =
+        scheme == COMPRESSION_T43 ? JBIGDecodeT43 : JBIGDecode;
 
-    tif->tif_setupencode = JBIGSetupEncode;
-    tif->tif_encodestrip = JBIGEncode;
+    if (scheme == COMPRESSION_T85 || scheme == COMPRESSION_T43)
+    {
+        tif->tif_setupencode = JBIGTiffFxSetupEncode;
+    }
+    else
+    {
+        tif->tif_setupencode = JBIGSetupEncode;
+        tif->tif_encodestrip = JBIGEncode;
+    }
 
     return 1;
 }

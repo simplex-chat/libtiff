@@ -171,6 +171,8 @@ endif()
 tiff_public_test(codec_lerc)
 if(JBIG_SUPPORT)
   tiff_unit_test(codec_jbig)
+  # The TIFF-FX tests encode their data with jbig-kit directly.
+  target_link_libraries(unit_codec_jbig PRIVATE JBIG::JBIG)
 endif()
 tiff_public_test(codec_luv)
 tiff_public_test(codec_lzma)

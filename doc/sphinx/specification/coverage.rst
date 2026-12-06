@@ -157,6 +157,12 @@ that are, in some cases, of dubious value.
 
     * - Compression tag value
       - Compression algorithm
+    * - 9
+      - ITU-T T.85 JBIG (RFC 3949 TIFF-FX Profile J); decoding only,
+        requires JBIG-KIT
+    * - 10
+      - ITU-T T.43 colour JBIG (RFC 3949 TIFF-FX Profile L); decoding only,
+        requires JBIG-KIT
     * - 32766
       - NeXT 2-bit encoding
     * - 32809

@@ -48,6 +48,14 @@ New/improved functionalities:
 * ZSTD: implement the maximum compression ratio callback used by
   TIFFGetMaxCompressionRatio()
 
+* JBIG: decode TIFF-FX Compression=9 (ITU-T T.85, Profile J) and
+  Compression=10 (ITU-T T.43 colour JBIG, Profile L) with JBIG-KIT.  T.43
+  one-bit RGB, CMY and CMYK, palette, grey and L*a*b* images are supported,
+  with equal bits per component.  Encoding is not supported (:issue:`1068`)
+
+* JBIG: decode images with more than one strip, each strip holding a
+  complete BIE
+
 * TIFFFieldWithTag(), TIFFFieldWithName(): only warn about unknown tags when
   enabled with TIFFOpenOptionsSetWarnAboutUnknownTags() (:issue:`863`)
 
@@ -259,6 +267,11 @@ Bug fixes:
   up-sampled to full resolution.  Such images are written when
   YCbCrSubsampling (TIFF-FX's ChromaSubSampling) is set explicitly
   (:issue:`39`)
+
+* JBIG: take the bit order of the data from the BIE header, so that files
+  following the FillOrder definition decode, as well as files written by
+  earlier libtiff releases, whose JBIG data has the opposite bit order to
+  their FillOrder (:issue:`894`).  The encoder is unchanged
 
 * tif_jbig: validate the source extent before encoding (:issue:`866`)
 
