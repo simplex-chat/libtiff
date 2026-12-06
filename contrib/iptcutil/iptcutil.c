@@ -153,27 +153,27 @@ static size_t convertHTMLcodes(char *s, size_t len)
 
     if (s[1] == '#')
     {
-        int val;
-        size_t o;
+        /* Only a complete reference is converted: "&#", one to three
+         * decimal digits and ";", for a value of at most 255, as
+         * formatString() writes.  Otherwise nothing is dropped, and the
+         * text is left as it is, so that the caller's length stays
+         * correct. */
+        unsigned int val = 0;
+        size_t o = 2u;
 
-        if (sscanf(s, "&#%d;", &val) == 1)
+        while (o < len && o < 5u && s[o] >= '0' && s[o] <= '9')
         {
-            o = 3u;
-            while (o < len && s[o] != ';')
-            {
-                o++;
-                if (o > 5)
-                {
-                    break;
-                }
-            }
-            if (o < 5u && o < len)
-            {
-                strcpy(s + 1u, s + 1u + o);
-            }
+            val = val * 10u + (unsigned int)(s[o] - '0');
+            o++;
+        }
+        if (o > 2u && o < len && s[o] == ';' && val <= 255u)
+        {
+            /* Drop "#digits;", o characters, after the converted one. */
+            memmove(s + 1u, s + 1u + o, strlen(s + 1u + o) + 1u);
             *s = (char)val;
             return o;
         }
+        return 0;
     }
     else
     {
@@ -186,7 +186,8 @@ static size_t convertHTMLcodes(char *s, size_t len)
                 if (STRNICMP(s, html_codes[i].code,
                              (size_t)html_codes[i].len) == 0)
                 {
-                    strcpy(s + 1, s + html_codes[i].len);
+                    memmove(s + 1, s + html_codes[i].len,
+                            strlen(s + html_codes[i].len) + 1);
                     *s = html_codes[i].val;
                     return (size_t)(html_codes[i].len - 1);
                 }
@@ -360,6 +361,19 @@ int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
               const char *white, const char *brkchar, const char *quote,
               char eschar, char *brkused, int *next, char *quoted);
 
+/* Close the files opened with -i and -o, if any. */
+static void closeFiles(FILE *ifile, FILE *ofile)
+{
+    if (ifile != NULL)
+    {
+        fclose(ifile);
+    }
+    if (ofile != NULL)
+    {
+        fclose(ofile);
+    }
+}
+
 static char *super_fgets(char *b, int *blen, FILE *file)
 {
     int c, len;
@@ -377,16 +391,20 @@ static char *super_fgets(char *b, int *blen, FILE *file)
         if ((int)(q - b + 1) >= len)
         {
             ptrdiff_t tlen = q - b;
+            char *newb;
             if (len > (INT_MAX - 2) / 2)
             {
+                free(b);
                 return NULL;
             }
             len *= 2;
-            b = (char *)realloc(b, (size_t)len + 2);
-            if (b == NULL)
+            newb = (char *)realloc(b, (size_t)len + 2);
+            if (newb == NULL)
             {
-                break;
+                free(b);
+                return NULL;
             }
+            b = newb;
             q = b + tlen;
         }
         *q = (char)c;
@@ -399,6 +417,7 @@ static char *super_fgets(char *b, int *blen, FILE *file)
         tlen = (int)(q - b);
         if (tlen == 0)
         {
+            free(b);
             return NULL;
         }
         b[tlen] = '\0';
@@ -420,6 +439,7 @@ int main(int argc, char *argv[])
     int i, mode; /* iptc binary, or iptc text */
 
     FILE *ifile = stdin, *ofile = stdout;
+    FILE *opened_ifile = NULL, *opened_ofile = NULL; /* by -i and -o */
 
     char c;
     const char *usage =
@@ -458,6 +478,11 @@ int main(int argc, char *argv[])
 #endif
                     break;
                 case 'i':
+                    if (opened_ifile != NULL)
+                    {
+                        fclose(opened_ifile); /* given more than once */
+                        opened_ifile = NULL;
+                    }
                     if (mode == 0)
                     {
                         ifile = fopen(argv[++i], "rb");
@@ -469,10 +494,17 @@ int main(int argc, char *argv[])
                     if (ifile == (FILE *)NULL)
                     {
                         printf("Unable to open: %s\n", argv[i]);
+                        closeFiles(opened_ifile, opened_ofile);
                         return 1;
                     }
+                    opened_ifile = ifile;
                     break;
                 case 'o':
+                    if (opened_ofile != NULL)
+                    {
+                        fclose(opened_ofile); /* given more than once */
+                        opened_ofile = NULL;
+                    }
                     if (mode == 0)
                     {
                         ofile = fopen(argv[++i], "wt");
@@ -484,17 +516,21 @@ int main(int argc, char *argv[])
                     if (ofile == (FILE *)NULL)
                     {
                         printf("Unable to open: %s\n", argv[i]);
+                        closeFiles(opened_ifile, opened_ofile);
                         return 1;
                     }
+                    opened_ofile = ofile;
                     break;
                 default:
                     printf("Unknown option: %s\n", argv[i]);
+                    closeFiles(opened_ifile, opened_ofile);
                     return 1;
             }
         }
         else
         {
             puts(usage);
+            closeFiles(opened_ifile, opened_ofile);
             return 1;
         }
     }
@@ -581,6 +617,11 @@ int main(int argc, char *argv[])
 
                             len -= convertHTMLcodes(s, strlen(s));
                         }
+                    }
+                    /* Never write more than the token buffer holds. */
+                    if (len > (size_t)inputlen)
+                    {
+                        len = (size_t)inputlen;
                     }
 
                     fputc(0x1c, ofile);

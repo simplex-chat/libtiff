@@ -197,12 +197,7 @@ TEST(TiffditherCli, NonTiffInputFails)
     ScratchFiles scratch;
     const std::string junk = scratch.add("tool_tiffdither_junk.tif");
     const std::string out = scratch.add("tool_tiffdither_junk_out.tif");
-    {
-        std::FILE *f = std::fopen(junk.c_str(), "wb");
-        ASSERT_NE(f, nullptr);
-        std::fputs("not a TIFF file", f);
-        std::fclose(f);
-    }
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
     EXPECT_TRUE(failsWith(runTool("tiffdither", {junk, out}), 1, "Not a TIFF"));
 }
 

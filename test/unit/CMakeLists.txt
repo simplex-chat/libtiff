@@ -277,14 +277,17 @@ if(tiff-tools)
                  "${tiff_test_path_env}")
   endif()
 endif()
-# The addtiffo suite drives the contrib addtiffo tool, which is only built
-# with the contrib directory.  The target is defined after this directory
-# is processed, which the generator expression and dependency allow.
+# The addtiffo and iptcutil suites drive contrib tools, which are only
+# built with the contrib directory.  The targets are defined after this
+# directory is processed, which the generator expressions and dependencies
+# allow.
 if(tiff-contrib)
-  tiff_public_test(tool_addtiffo)
-  target_compile_definitions(unit_tool_addtiffo PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:addtiffo>")
-  add_dependencies(unit_tool_addtiffo addtiffo)
+  foreach(tool addtiffo iptcutil)
+    tiff_public_test(tool_${tool})
+    target_compile_definitions(unit_tool_${tool} PRIVATE
+                               TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:${tool}>")
+    add_dependencies(unit_tool_${tool} ${tool})
+  endforeach()
 endif()
 
 # Check that every symbol in the linker map has a pin in test_api_signatures.cpp.

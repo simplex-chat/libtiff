@@ -322,7 +322,9 @@ The checks are enabled in stages, as the source tree is made clean for
 each one, so that the checking becomes progressively stricter.  The
 :file:`.clang-tidy` file lists the checks which are not yet enabled.  A
 newer :program:`clang-tidy` release may add checks to the enabled
-groups, which can report new diagnostics.
+groups, which can report new diagnostics.  The enabled checks include the
+Clang static analyser (the ``clang-analyzer-*`` checks), which makes the
+build several times slower than a build without :program:`clang-tidy`.
 
 
 Building on a UNIX System with Autoconf

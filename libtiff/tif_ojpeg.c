@@ -2348,7 +2348,9 @@ static int OJPEGReadSecondarySos(TIFF *tif, uint16_t s)
     assert(sp->sos_end[0].log != 0);
     assert(sp->sos_end[s].log == 0);
     sp->plane_sample_offset = (uint8_t)(s - 1);
-    while (sp->sos_end[sp->plane_sample_offset].log == 0)
+    /* sos_end[0] is always set, which ends the search. */
+    while (sp->plane_sample_offset > 0 &&
+           sp->sos_end[sp->plane_sample_offset].log == 0)
     {
         sp->plane_sample_offset--;
     }

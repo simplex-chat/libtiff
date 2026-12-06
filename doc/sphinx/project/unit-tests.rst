@@ -261,10 +261,10 @@ each suite as its own test, ``unit_tool_<name>``, which runs
 ``TEST``, ``TEST_F`` and ``TEST_P``) in its source file, so the suites
 still run in parallel; ``unit_tool_other`` runs any test that no filter
 matched.  Give a suite's tests suite names that are unique to that file.
-The ``unit_tool_addtiffo`` suite drives the contrib ``addtiffo`` tool
-instead, which is built in another directory, so it remains a program of
-its own and requires contrib to be built (CMake ``tiff-contrib``,
-Automake ``TIFF_CONTRIB``).
+The ``unit_tool_addtiffo`` and ``unit_tool_iptcutil`` suites drive the
+contrib ``addtiffo`` and ``iptcutil`` tools instead, which are built in
+other directories, so each remains a program of its own and requires
+contrib to be built (CMake ``tiff-contrib``, Automake ``TIFF_CONTRIB``).
 
 ``test/unit/tiff_image_compare.h`` supports these suites with the image
 corpus and output checks: ``imagePath()`` and ``refPath()`` locate the

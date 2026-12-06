@@ -714,6 +714,9 @@ RETRY_WITHOUT_EOL_2D:
                BitsAvail, EOLcnt);
 #endif
         SYNC_EOL(EOF2D, RETRY_WITHOUT_EOL_2D);
+        /* sp->bit is always within 0..32; the analyser loses this when
+         * the state is reloaded after retrying without EOL. */
+        /* NOLINTNEXTLINE(clang-analyzer-core.BitwiseShift) */
         NeedBits8(1, EOF2D);
         is1D = GetBits(1); /* 1D/2D-encoding tag bit */
         ClrBits(1);
@@ -1136,7 +1139,11 @@ static const int _msbmask[9] = {0x00, 0x01, 0x03, 0x07, 0x0f,
             length -= bit;                                                     \
             _FlushBits(tif);                                                   \
         }                                                                      \
-        assert(length < 9);                                                    \
+        if (length > 8) /* bit is at most 8 */                                 \
+        {                                                                      \
+            TIFFErrorExtR(tif, "_PutBits", "Invalid code length");             \
+            return 0;                                                          \
+        }                                                                      \
         data |= (int)(((unsigned int)bits & (unsigned int)_msbmask[length])    \
                       << (unsigned int)(bit - length));                        \
         bit -= length;                                                         \
@@ -1240,7 +1247,8 @@ static int Fax3PutBits(TIFF *tif, unsigned int bits, unsigned int length)
  * limits.
  * @param[in] tab Borrowed immutable complete white/black Huffman code
  * table.
- * @return One after codes buffered, zero on flush failure.
+ * @return One after codes buffered, zero on flush failure or a negative
+ * span.
  */
 static int putspan(TIFF *tif, int32_t span, const tableentry *tab)
 {
@@ -1271,6 +1279,15 @@ static int putspan(TIFF *tif, int32_t span, const tableentry *tab)
 #endif
         _PutBits(tif, code, length);
         span -= te->runlen;
+    }
+    /* The row encoders compute each span as the difference of two
+     * increasing changing-element positions, so it is never negative, and
+     * the makeup codes leave less than 64; check this rather than index
+     * outside the code table. */
+    if (span < 0 || span >= 64)
+    {
+        TIFFErrorExtR(tif, "putspan", "Invalid run length %" PRId32, span);
+        return 0;
     }
     code = tab[span].code;
     length = tab[span].length;
@@ -3230,10 +3247,12 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * enclosing function's locals data and bit, writing each completed byte
  * with _FlushBits(). @p bits must have no set bits above @p length. Updates
  * data and bit, and decrements @p length while splitting the code, so
- * @p length must be a modifiable lvalue; the final partial byte asserts
- * @p length < 9. If a flush fails, the enclosing function returns 0 before
- * it copies data and bit back to sp->data and sp->bit, while bytes already
- * flushed stay in the raw buffer. Expands to a braced block; @p bits and
+ * @p length must be a modifiable lvalue. If the length left for the final
+ * partial byte exceeds 8 (which a valid bit state cannot give), it reports
+ * an error and the enclosing function returns 0, as it does if a flush
+ * fails; either way, it returns before it copies data and bit back to
+ * sp->data and sp->bit, while bytes already flushed stay in the raw
+ * buffer. Expands to a braced block; @p bits and
  * @p length are evaluated several times.
  *
  * @param[in,out] tif Encoding handle whose raw buffer is written.

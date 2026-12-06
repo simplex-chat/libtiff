@@ -389,7 +389,12 @@ void hsFreeItem(TIFF *tif, void *value)
     HsItem *item = (HsItem *)value;
     EXPECT_EQ(item->record->owner, tif)
         << "free callback receives the owning handle";
-    ASSERT_LT(item->serial, 4u);
+    if (item->serial >= 4u)
+    {
+        ADD_FAILURE() << "item serial out of range: " << item->serial;
+        _TIFFfreeExt(tif, value);
+        return;
+    }
     EXPECT_EQ(item->record->frees[item->serial], 0u)
         << "each item is freed once";
     item->record->frees[item->serial]++;

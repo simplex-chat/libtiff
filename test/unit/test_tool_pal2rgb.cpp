@@ -162,18 +162,12 @@ TEST(ToolCliHelpers, FailedToLoadRecognisesOnlyTheLoaderStatus)
 TEST(ToolCliHelpers, ScratchFilesRemovesBeforeAndAfter)
 {
     const std::string name = "tool_cli_selftest_scratch.tmp";
-    {
-        std::FILE *f = std::fopen(name.c_str(), "w");
-        ASSERT_NE(f, nullptr);
-        std::fclose(f);
-    }
+    ASSERT_TRUE(tifftest::writeTextFile(name, ""));
     {
         ScratchFiles scratch;
         EXPECT_EQ(scratch.add(name), name);
         EXPECT_FALSE(tifftest::fileExists(name)) << "not removed on add";
-        std::FILE *f = std::fopen(name.c_str(), "w");
-        ASSERT_NE(f, nullptr);
-        std::fclose(f);
+        ASSERT_TRUE(tifftest::writeTextFile(name, ""));
         EXPECT_TRUE(tifftest::fileExists(name));
     }
     EXPECT_FALSE(tifftest::fileExists(name)) << "not removed on destruction";

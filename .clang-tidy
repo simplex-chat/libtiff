@@ -14,8 +14,8 @@
 #   next stages, once their findings have been fixed (or, where a finding
 #   is a false positive, suppressed with a NOLINT comment saying why).
 #
-# Later stages are planned to enable clang-analyzer-* (the Clang static
-# analyser) and selected cert-*, misc-* and readability-* checks.
+# Later stages are planned to enable selected cert-*, misc-* and
+# readability-* checks.
 #
 # Suppress a single finding with a comment on (or before) its line, naming
 # the check and giving the reason, for example:
@@ -42,6 +42,11 @@ Checks: >
   -performance-enum-size,
   -performance-no-int-to-ptr,
   portability-*,
+  clang-analyzer-*,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-optin.taint.*,
+  -clang-analyzer-deadcode.DeadStores,
   misc-definitions-in-headers,
   misc-misleading-bidirectional,
   misc-misleading-identifier,
@@ -75,6 +80,18 @@ Checks: >
 #   enum-size: changing the size of the public C enums would break the ABI.
 #   no-int-to-ptr: C interfaces such as mmap() need integer to pointer
 #     conversions (MAP_FAILED).
+
+# clang-analyzer-* (the Clang static analyser) not applicable:
+#   optin.core.EnumCastOutOfRange: C flag enums (such as t2p_cs_t in
+#     tiff2pdf) combine their values with |, and the tests check invalid
+#     enum values on purpose.
+#   optin.performance.Padding: structure members are ordered for clarity;
+#     reordering struct tiff and TIFFDirectory would only add churn.
+#   optin.taint.*: treats the command-line arguments as untrusted, so that
+#     every use of argv[argc - 1] in the tools is reported.
+#
+# clang-analyzer-* deferred (approximate number of findings when deferred):
+#   deadcode.DeadStores (47, mostly defensive initialisation in tiffcrop)
 
 CheckOptions:
   # An explicit cast to void documents that a result is not needed.

@@ -204,12 +204,7 @@ TEST(TiffcmpCli, NonTiffInputExitsTwo)
 {
     ScratchFiles scratch;
     const std::string junk = scratch.add("tool_tiffcmp_junk.tif");
-    {
-        std::FILE *f = std::fopen(junk.c_str(), "wb");
-        ASSERT_NE(f, nullptr);
-        std::fputs("not a TIFF file", f);
-        std::fclose(f);
-    }
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
     EXPECT_TRUE(
         failsWith(runTool("tiffcmp", {junk, imagePath("rgb-3c-8b.tiff")}), 2,
                   "Not a TIFF"));

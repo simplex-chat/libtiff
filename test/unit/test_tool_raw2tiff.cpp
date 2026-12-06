@@ -42,10 +42,9 @@ const char *const kUsage = "usage: raw2tiff [options] input.raw output.tif";
 
 void writeBytes(const std::string &path, const std::vector<uint8_t> &bytes)
 {
-    std::FILE *f = std::fopen(path.c_str(), "wb");
-    ASSERT_NE(f, nullptr) << path;
-    ASSERT_EQ(std::fwrite(bytes.data(), 1, bytes.size(), f), bytes.size());
-    std::fclose(f);
+    ASSERT_TRUE(
+        tifftest::writeTextFile(path, std::string(bytes.begin(), bytes.end())))
+        << path;
 }
 
 /* A 16 x 4 greyscale ramp, one byte per sample. */

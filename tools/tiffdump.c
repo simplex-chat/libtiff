@@ -177,7 +177,7 @@ int main(int argc, char *argv[])
 static uint64_t ReadDirectory(int, unsigned, uint64_t);
 static void ReadError(const char *);
 static void Error(const char *, ...);
-static void Fatal(const char *, ...);
+static void Fatal(const char *, ...) TIFF_ATTRIBUTE((__noreturn__));
 
 static void dump(int fd, uint64_t diroff)
 {
@@ -373,7 +373,6 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
     if (_TIFF_lseek_f(fd, (_TIFF_off_t)off, SEEK_SET) != (_TIFF_off_t)off)
     {
         Fatal("Seek error accessing TIFF directory");
-        goto done;
     }
     if (!bigtiff)
     {
@@ -413,20 +412,17 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
     if (dirsize == 0 && dircount != 0)
     {
         Fatal("Integer overflow reading TIFF directory");
-        goto done;
     }
 
     if (dirsize > INT_MAX)
     {
         Fatal("TIFF directory too large");
-        goto done;
     }
 
     dirmem = _TIFFmalloc(dirsize);
     if (dirmem == NULL)
     {
         Fatal("No space for TIFF directory");
-        goto done;
     }
 
     nread = (tmsize_t)read(fd, (char *)dirmem, (uint32_t)dirsize);

@@ -1518,6 +1518,7 @@ static boolean tables_empty_output_buffer(j_compress_ptr cinfo)
     if (newbuf == NULL)
     {
         ERREXIT1(cinfo, JERR_OUT_OF_MEMORY, 100);
+        return (FALSE); /* not reached: the error handler does not return */
     }
     sp->dest.next_output_byte =
         (JOCTET *)newbuf + sp->otherSettings.jpegtables_length;

@@ -1174,6 +1174,8 @@ static void quant_fsdither(TIFF *local_in, TIFF *local_out)
                 histogram[r2][g2][b2] = (uint32_t)oval;
             }
             *outptr++ = (unsigned char)oval;
+            /* Every colour cell holds at least one colour, so oval is set. */
+            /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound) */
             red -= rm[oval];
             green -= gm[oval];
             blue -= bm[oval];

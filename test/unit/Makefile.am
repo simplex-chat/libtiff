@@ -72,10 +72,11 @@ if TIFF_TOOLS
 check_PROGRAMS += unit_tools
 endif
 
-# The addtiffo suite drives the contrib addtiffo tool, which is only built
-# with the contrib directory (built before test/ in the top-level SUBDIRS).
+# The addtiffo and iptcutil suites drive contrib tools, which are only
+# built with the contrib directory (built before test/ in the top-level
+# SUBDIRS).
 if TIFF_CONTRIB
-check_PROGRAMS += unit_tool_addtiffo
+check_PROGRAMS += unit_tool_addtiffo unit_tool_iptcutil
 endif
 
 unit_sanity_SOURCES = test_sanity.cpp
@@ -324,6 +325,12 @@ unit_tool_addtiffo_SOURCES = test_tool_addtiffo.cpp tool_runner.h
 unit_tool_addtiffo_CPPFLAGS = $(AM_CPPFLAGS) \
 	-DTIFFTEST_TOOLS_DIR='"$(abs_top_builddir)/contrib/addtiffo"'
 unit_tool_addtiffo_LDADD = libtifftestsupport.la \
+	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
+
+unit_tool_iptcutil_SOURCES = test_tool_iptcutil.cpp tool_runner.h
+unit_tool_iptcutil_CPPFLAGS = $(AM_CPPFLAGS) \
+	-DTIFFTEST_TOOLS_DIR='"$(abs_top_builddir)/contrib/iptcutil"'
+unit_tool_iptcutil_LDADD = libtifftestsupport.la \
 	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
 
 # Check that every symbol in the linker map has a pin in

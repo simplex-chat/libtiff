@@ -163,6 +163,8 @@ static void pack_words(unsigned char *buf, unsigned int smpls, uint16_t bps)
     }
 }
 
+static void BadPPM(const char *file) TIFF_ATTRIBUTE((__noreturn__));
+
 static void BadPPM(const char *file)
 {
     fprintf(stderr, "%s: Not a PPM file.\n", file);
@@ -195,6 +197,7 @@ int main(int argc, char *argv[])
     unsigned int pack_samples = 0;
     TIFF *out;
     FILE *in;
+    int close_in = 0; /* in was opened here, rather than stdin */
     unsigned int w, h, prec, row;
     const char *infile;
     int c;
@@ -256,6 +259,7 @@ int main(int argc, char *argv[])
             fprintf(stderr, "%s: Can not open.\n", infile);
             return (EXIT_FAILURE);
         }
+        close_in = 1;
     }
     else
     {
@@ -299,11 +303,11 @@ int main(int argc, char *argv[])
     /* Parse header */
     while (1)
     {
-        if (feof(in))
+        c = fgetc(in);
+        if (c == EOF)
         {
             BadPPM(infile);
         }
-        c = fgetc(in);
         /* Skip whitespaces (blanks, TABs, CRs, LFs) */
         if (strchr(" \t\r\n", c))
         {
@@ -316,7 +320,11 @@ int main(int argc, char *argv[])
             do
             {
                 c = fgetc(in);
-            } while (!(strchr("\r\n", c) || feof(in)));
+                if (c == EOF)
+                {
+                    BadPPM(infile);
+                }
+            } while (!strchr("\r\n", c));
             continue;
         }
 
@@ -408,6 +416,10 @@ int main(int argc, char *argv[])
     out = TIFFOpen(argv[optind], "w");
     if (out == NULL)
     {
+        if (close_in)
+        {
+            fclose(in);
+        }
         return (EXIT_FAILURE);
     }
     TIFFSetField(out, TIFFTAG_IMAGEWIDTH, (uint32_t)w);
@@ -521,7 +533,7 @@ int main(int argc, char *argv[])
             break;
         }
     }
-    if (in != stdin)
+    if (close_in)
     {
         fclose(in);
     }

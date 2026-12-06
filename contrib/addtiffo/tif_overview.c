@@ -399,6 +399,10 @@ static void TIFF_GetSourceSamples(double *padfSamples, unsigned char *pabySrc,
             {
                 padfSamples[iSample++] = ((uint32_t *)pabyData)[0];
             }
+            else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 1)
+            {
+                padfSamples[iSample++] = ((int8_t *)pabyData)[0];
+            }
             else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 2)
             {
                 padfSamples[iSample++] = ((int16_t *)pabyData)[0];
@@ -414,6 +418,12 @@ static void TIFF_GetSourceSamples(double *padfSamples, unsigned char *pabySrc,
             else if (nSampleFormat == SAMPLEFORMAT_IEEEFP && nPixelBytes == 8)
             {
                 padfSamples[iSample++] = ((double *)pabyData)[0];
+            }
+            else
+            {
+                /* Unsupported sample format: use a defined value, as
+                 * TIFF_SetSample() does not write such samples. */
+                padfSamples[iSample++] = 0.0;
             }
         }
     }
@@ -438,6 +448,10 @@ static void TIFF_SetSample(unsigned char *pabyData, int nPixelBytes,
     else if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 4)
     {
         *((uint32_t *)pabyData) = (uint32_t)dfValue;
+    }
+    else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 1)
+    {
+        *((int8_t *)pabyData) = (int8_t)MAX(-128, MIN(127, dfValue));
     }
     else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 2)
     {
@@ -1390,7 +1404,16 @@ static int TIFF_BuildOverviewsFromBands(
         return FALSE;
     }
 
-    pabyBand = (unsigned char *)malloc(nBandBytes);
+    if (nBandBytes == 0)
+    {
+        TIFFErrorExt(TIFFClientdata(hTIFF), "TIFFBuildOverviews",
+                     "Overview source band is empty.");
+        return FALSE;
+    }
+
+    /* Zero-filled, so that rows and columns which are not read in (at the
+     * edges of the image) have defined values. */
+    pabyBand = (unsigned char *)calloc(nBandBytes, 1);
     panNextRow = (uint32_t *)calloc((size_t)nOverviews, sizeof(uint32_t));
     if (pabyBand == NULL || panNextRow == NULL)
     {

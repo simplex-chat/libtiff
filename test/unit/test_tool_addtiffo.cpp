@@ -29,6 +29,7 @@
 #include "raw_tiff.h"
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::directoryCount;
@@ -667,12 +668,7 @@ TEST(AddtiffoErrors, MissingFile)
 TEST(AddtiffoErrors, NotATiffFile)
 {
     const std::string path = "tool_addtiffo_not_tiff.tif";
-    {
-        std::FILE *fp = std::fopen(path.c_str(), "wb");
-        ASSERT_NE(fp, nullptr);
-        std::fputs("this is not a TIFF file\n", fp);
-        std::fclose(fp);
-    }
+    ASSERT_TRUE(tifftest::writeTextFile(path, "this is not a TIFF file\n"));
     ToolResult result = runTool("addtiffo", {path, "2"});
     EXPECT_NE(result.exitCode, 0);
     EXPECT_FALSE(result.signalled);

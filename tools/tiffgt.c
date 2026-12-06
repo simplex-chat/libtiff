@@ -73,6 +73,15 @@ static TIFFErrorHandler oerror;
 static TIFFErrorHandler owarning;
 
 static void cleanup_and_exit(int);
+
+/* The name of the current file. */
+static const char *currentFile(void)
+{
+    /* filelist is set in main() before any file is opened, but the analyser
+     * assumes that each library call may have changed it. */
+    /* NOLINTNEXTLINE(clang-analyzer-core.NullDereference) */
+    return filelist[fileindex];
+}
 static int initImage(void);
 static int prevImage(void);
 static int nextImage(void);
@@ -191,7 +200,10 @@ int main(int argc, char *argv[])
             TIFFError(argv[0], "Can not allocate space for the file list.");
             return EXIT_FAILURE;
         }
-        _TIFFmemcpy(filelist, argv + optind, filelist_size);
+        for (int i = 0; i < filenum; i++)
+        {
+            filelist[i] = argv[optind + i];
+        }
     }
     fileindex = -1;
     if (nextImage() < 0)
@@ -223,7 +235,7 @@ int main(int argc, char *argv[])
      * one to suit the image to be displayed.
      */
     glutInitWindowSize((int)width, (int)height);
-    snprintf(title, TITLE_LENGTH - 1, "%s [%u]", filelist[fileindex],
+    snprintf(title, TITLE_LENGTH - 1, "%s [%u]", currentFile(),
              TIFFCurrentDirectory(tif));
     glutCreateWindow(title);
     glutDisplayFunc(raster_draw);
@@ -267,7 +279,7 @@ static int initImage(void)
     }
     if (!TIFFRGBAImageBegin(&img, tif, stoponerr, title))
     {
-        TIFFError(filelist[fileindex], "%s", title);
+        TIFFError(currentFile(), "%s", title);
         TIFFClose(tif);
         tif = NULL;
         return -1;
@@ -302,7 +314,7 @@ static int initImage(void)
         if (raster == NULL)
         {
             width = height = 0;
-            TIFFError(filelist[fileindex], "No space for raster buffer");
+            TIFFError(currentFile(), "No space for raster buffer");
             cleanup_and_exit(EXIT_FAILURE);
         }
         width = w;
@@ -337,7 +349,7 @@ static int prevImage(void)
     {
         TIFFClose(tif);
     }
-    tif = TIFFOpen(filelist[fileindex], "r");
+    tif = TIFFOpen(currentFile(), "r");
     if (tif == NULL)
     {
         return -1;
@@ -359,7 +371,7 @@ static int nextImage(void)
     {
         TIFFClose(tif);
     }
-    tif = TIFFOpen(filelist[fileindex], "r");
+    tif = TIFFOpen(currentFile(), "r");
     if (tif == NULL)
     {
         return -1;
@@ -384,7 +396,7 @@ static void raster_reshape(int win_w, int win_h)
 
     glPixelZoom(xratio, yratio);
     glViewport(0, 0, win_w, win_h);
-    snprintf(title, 1024, "%s [%u] %d%%", filelist[fileindex],
+    snprintf(title, 1024, "%s [%u] %d%%", currentFile(),
              TIFFCurrentDirectory(tif), ratio);
     glutSetWindowTitle(title);
 }

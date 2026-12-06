@@ -802,8 +802,7 @@ int main(int argc, char **argv)
         goto fail;
     }
 
-    while (argv &&
-           (c = getopt(argc, argv,
+    while ((c = getopt(argc, argv,
                        "m:o:q:u:x:y:w:l:r:p:e:c:a:t:s:k:jzndifbhF")) != -1)
     {
         switch (c)
@@ -7131,6 +7130,8 @@ tsize_t t2p_write_pdf_trailer(T2P *t2p, TIFF *output)
     /* coverity[dont_call] */
     for (i = 0; i < sizeof(t2p->pdf_fileid) - 8; i += 8)
     {
+        /* The file identifier need not be cryptographically random. */
+        /* NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.rand) */
         snprintf(t2p->pdf_fileid + i, 9, "%.8X", (unsigned int)rand());
     }
 

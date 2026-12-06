@@ -858,8 +858,13 @@ static int JBIGDecodeT43(TIFF *tif, uint8_t *buffer, tmsize_t size, uint16_t s)
                 unsigned int prev = 0;
                 for (unsigned int b = 0; b < layout.bits; b++)
                 {
+                    /* plane[] is set above for every index below planes,
+                     * which is samples * bits; the analyser cannot relate
+                     * the product to the loop bounds. */
+                    /* NOLINTBEGIN(clang-analyzer-core.NullDereference) */
                     unsigned int bit =
                         (plane[c * layout.bits + b][byte] >> shift) & 1;
+                    /* NOLINTEND(clang-analyzer-core.NullDereference) */
                     if (layout.graycode)
                     {
                         bit ^= prev; /* a(i) = b(i) XOR a(i-1) */

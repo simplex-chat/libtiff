@@ -889,7 +889,7 @@ void TIFFPrintDirectory(TIFF *tif, FILE *fd, long flags)
                 {
                     value_count = (uint32_t)fip->field_readcount;
                 }
-                if (fip->field_tag == TIFFTAG_DOTRANGE &&
+                if (tag == TIFFTAG_DOTRANGE &&
                     strcmp(fip->field_name, "DotRange") == 0)
                 {
                     /* TODO: This is an evil exception and should not have been

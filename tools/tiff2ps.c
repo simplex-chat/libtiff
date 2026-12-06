@@ -2769,6 +2769,8 @@ static int PS_Lvl2page(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     tsize_t ascii85_l;      /* Length, in bytes, of ascii85_p[] data */
     uint8_t *ascii85_p = 0; /* Holds ASCII85 encoded data */
 #endif
+    /* A local copy, which the calls below cannot change. */
+    const int ascii85 = ascii85_g;
 
     PS_Lvl2colorspace(fd, tif);
     use_rawdata = PS_Lvl2ImageDict(fd, tif, w, h);
@@ -2832,7 +2834,7 @@ static int PS_Lvl2page(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     }
 
 #if defined(EXP_ASCII85ENCODER)
-    if (ascii85_g)
+    if (ascii85)
     {
         tmsize_t ascii85_size;
         /*
@@ -2874,7 +2876,7 @@ static int PS_Lvl2page(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     TIFFGetFieldDefaulted(tif, TIFFTAG_FILLORDER, &fillorder);
     for (chunk_no = 0; chunk_no < num_chunks; chunk_no++)
     {
-        if (ascii85_g)
+        if (ascii85)
         {
             Ascii85Init();
         }
@@ -2916,7 +2918,7 @@ static int PS_Lvl2page(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
         {
             TIFFError(filename, "Can't read %s %" PRIu32 ".",
                       tiled_image ? "tile" : "strip", chunk_no);
-            if (ascii85_g)
+            if (ascii85)
             {
                 Ascii85Put('\0', fd);
             }
@@ -2967,7 +2969,7 @@ static int PS_Lvl2page(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
             byte_count -= j;
         }
 
-        if (ascii85_g)
+        if (ascii85)
         {
 #if defined(EXP_ASCII85ENCODER)
             ascii85_l = Ascii85EncodeBlock(ascii85_p, 1, buf_data, byte_count);
@@ -2999,7 +3001,7 @@ static int PS_Lvl2page(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
             }
         }
 
-        if (!ascii85_g)
+        if (!ascii85)
         {
             if (level2 || level3)
             {
@@ -3428,6 +3430,8 @@ void PSDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     tsize_t ascii85_l;      /* Length, in bytes, of ascii85_p[] data */
     uint8_t *ascii85_p = 0; /* Holds ASCII85 encoded data */
 #endif
+    /* A local copy, which the calls below cannot change. */
+    const int ascii85 = ascii85_g;
 
     (void)w;
     (void)h;
@@ -3442,7 +3446,7 @@ void PSDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     memset(tf_buf, 0, (size_t)stripsize);
 
 #if defined(EXP_ASCII85ENCODER)
-    if (ascii85_g)
+    if (ascii85)
     {
         tmsize_t ascii85_size;
         /*
@@ -3481,7 +3485,7 @@ void PSDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     }
 #endif
 
-    if (ascii85_g)
+    if (ascii85)
     {
         Ascii85Init();
     }
@@ -3511,7 +3515,7 @@ void PSDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
         {
             PS_FlipBytes(cp, cc);
         }
-        if (ascii85_g)
+        if (ascii85)
         {
 #if defined(EXP_ASCII85ENCODER)
             if (alpha)
@@ -3572,7 +3576,7 @@ void PSDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
         }
     }
 
-    if (!ascii85_g)
+    if (!ascii85)
     {
         if (level2 || level3)
         {
@@ -3610,6 +3614,8 @@ void PSRawDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     tsize_t ascii85_l;      /* Length, in bytes, of ascii85_p[] data */
     uint8_t *ascii85_p = 0; /* Holds ASCII85 encoded data */
 #endif
+    /* A local copy, which the calls below cannot change. */
+    const int ascii85 = ascii85_g;
 
     (void)w;
     (void)h;
@@ -3647,7 +3653,7 @@ void PSRawDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
     }
 
 #if defined(EXP_ASCII85ENCODER)
-    if (ascii85_g)
+    if (ascii85)
     {
         tmsize_t ascii85_size;
         /*
@@ -3698,7 +3704,7 @@ void PSRawDataBW(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
         {
             TIFFReverseBits(tf_buf, cc);
         }
-        if (!ascii85_g)
+        if (!ascii85)
         {
             for (cp = tf_buf; cc > 0; cc--)
             {
