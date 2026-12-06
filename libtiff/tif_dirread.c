@@ -7445,21 +7445,26 @@ int TIFFReadDirectory(TIFF *tif)
         if (!new_sampleinfo)
         {
             TIFFErrorExtR(tif, module,
-                          "Failed to allocate memory for "
-                          "temporary new sampleinfo array "
+                          "Failed to allocate memory for new sampleinfo array "
                           "(%" PRIu16 " 16 bit elements)",
                           tif->tif_dir.td_extrasamples);
             goto bad;
         }
-
-        if (old_extrasamples > 0)
+        if (old_extrasamples > 0 && tif->tif_dir.td_sampleinfo)
         {
             memcpy(new_sampleinfo, tif->tif_dir.td_sampleinfo,
                    old_extrasamples * sizeof(uint16_t));
         }
-        _TIFFsetShortArrayExt(tif, &tif->tif_dir.td_sampleinfo, new_sampleinfo,
-                              tif->tif_dir.td_extrasamples);
-        _TIFFfreeExt(tif, new_sampleinfo);
+        /* Fill additional extra sample info with allowed values
+         * (EXTRASAMPLE_UNSPECIFIED=0). */
+        memset(new_sampleinfo + old_extrasamples, 0,
+               ((size_t)tif->tif_dir.td_extrasamples - old_extrasamples) *
+                   sizeof(uint16_t));
+        if (tif->tif_dir.td_sampleinfo)
+        {
+            _TIFFfreeExt(tif, tif->tif_dir.td_sampleinfo);
+        }
+        tif->tif_dir.td_sampleinfo = new_sampleinfo;
     }
     /*
      * OJPEG hack:
