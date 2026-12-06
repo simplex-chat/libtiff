@@ -374,7 +374,7 @@ int TIFFYCbCrToRGBInit(TIFFYCbCrToRGB *ycbcr, float *luma, float *refBlackWhite)
     {
         return -1;
     }
-    if (luma[1] == 0.0f)
+    if (luma[1] <= 0.0f)
     {
         return -1;
     }
