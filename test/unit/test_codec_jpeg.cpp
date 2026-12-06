@@ -1307,6 +1307,285 @@ TEST_F(Jpeg, Jpeg12RawReadKeepsAllBits)
 
 #endif /* TIFFTEST_HAVE_JPEG12 */
 
+/*
+ * FillOrder=2 (LSB2MSB) JPEG data.
+ *
+ * RFC 2301 (TIFF-FX) allows FillOrder 1 or 2 for JPEG data and requires
+ * readers to accept both bit orders; the TIFF-FX conformance image
+ * m11x_02x.tif stores its JPEG layers bit-reversed.  libtiff itself (and
+ * tiffcp -f lsb2msb) writes FillOrder=2 with JPEG data in normal order,
+ * so the bit order has to be taken from the data: a JPEG stream starts
+ * with SOI (FF D8), which reads FF 1B when bit-reversed.
+ */
+namespace
+{
+
+/* Bit-reverse, in the memory image of the file, the strile data of
+ * directory `dir` and, if `tables` is true, its JPEGTables value. */
+void reverseJpegData(MemoryTiff &mem, tdir_t dir, bool tables)
+{
+    std::vector<std::pair<uint64_t, uint64_t>> ranges;
+    std::vector<uint8_t> jpegTables;
+    {
+        TIFF *tif = mem.open("r");
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFSetDirectory(tif, dir), 1);
+        for (uint32_t s = 0; s < TIFFNumberOfStrips(tif); s++)
+        {
+            ranges.emplace_back(TIFFGetStrileOffset(tif, s),
+                                TIFFGetStrileByteCount(tif, s));
+        }
+        uint32_t count = 0;
+        void *data = nullptr;
+        if (tables && TIFFGetField(tif, TIFFTAG_JPEGTABLES, &count, &data))
+        {
+            const uint8_t *p = static_cast<const uint8_t *>(data);
+            jpegTables.assign(p, p + count);
+        }
+        TIFFClose(tif);
+    }
+    std::vector<uint8_t> &bytes = mem.data();
+    if (tables)
+    {
+        ASSERT_GT(jpegTables.size(), 2u);
+        auto it = std::search(bytes.begin(), bytes.end(), jpegTables.begin(),
+                              jpegTables.end());
+        ASSERT_NE(it, bytes.end());
+        TIFFReverseBits(&*it, static_cast<tmsize_t>(jpegTables.size()));
+    }
+    for (const auto &r : ranges)
+    {
+        ASSERT_LE(r.first + r.second, bytes.size());
+        ASSERT_EQ(bytes[r.first], 0xff);
+        ASSERT_EQ(bytes[r.first + 1], 0xd8);
+        TIFFReverseBits(&bytes[r.first], static_cast<tmsize_t>(r.second));
+    }
+}
+
+/* Decode every strip of directory `dir` with TIFFReadEncodedStrip,
+ * expecting no diagnostics. */
+std::vector<uint8_t> decodeStrips(MemoryTiff &mem, const char *mode,
+                                  tdir_t dir = 0, bool rgb = false)
+{
+    ErrorCapture capture;
+    TIFF *tif = mem.open(mode, capture.options());
+    EXPECT_NE(tif, nullptr);
+    if (tif == nullptr)
+    {
+        return {};
+    }
+    EXPECT_EQ(TIFFSetDirectory(tif, dir), 1);
+    if (rgb)
+    {
+        EXPECT_EQ(TIFFSetField(tif, TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB),
+                  1);
+    }
+    const tmsize_t stripSize = TIFFStripSize(tif);
+    std::vector<uint8_t> out;
+    std::vector<uint8_t> buf(static_cast<size_t>(stripSize));
+    for (uint32_t s = 0; s < TIFFNumberOfStrips(tif); s++)
+    {
+        const tmsize_t n = TIFFReadEncodedStrip(tif, s, buf.data(), stripSize);
+        EXPECT_GT(n, 0) << "strip " << s;
+        if (n <= 0)
+        {
+            break;
+        }
+        out.insert(out.end(), buf.begin(), buf.begin() + n);
+    }
+    for (const auto &e : capture.errors())
+    {
+        ADD_FAILURE() << "unexpected error: " << e;
+    }
+    for (const auto &w : capture.warnings())
+    {
+        ADD_FAILURE() << "unexpected warning: " << w;
+    }
+    TIFFClose(tif);
+    return out;
+}
+
+/* Write a two-strip greyscale JPEG file tagged FillOrder=2. */
+void writeLsbGreyJpeg(MemoryTiff &mem, int tablesMode)
+{
+    constexpr uint32_t kDim = 32;
+    const std::vector<uint8_t> pixels = greyRamp(kDim, kDim);
+    TIFF *tif = mem.open("w");
+    ASSERT_NE(tif, nullptr);
+    setGreyFields(tif, kDim, kDim, 16);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_FILLORDER, FILLORDER_LSB2MSB), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGTABLESMODE, tablesMode), 1);
+    for (uint32_t y = 0; y < kDim; y++)
+    {
+        ASSERT_EQ(TIFFWriteScanline(
+                      tif, const_cast<uint8_t *>(&pixels[y * kDim]), y, 0),
+                  1)
+            << y;
+    }
+    TIFFClose(tif);
+}
+
+} // namespace
+
+TEST_F(Jpeg, FillOrderLsbIsNotAppliedWhenWriting)
+{
+    /* The JPEG encoder never bit-reverses its output, so FillOrder=2
+     * files written by libtiff hold JPEG data in normal order, and they
+     * keep reading back. */
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeLsbGreyJpeg(mem, 0));
+    const std::vector<uint8_t> raw = rawStrip0(mem);
+    ASSERT_GE(raw.size(), 2u);
+    EXPECT_EQ(raw[0], 0xff);
+    EXPECT_EQ(raw[1], 0xd8);
+    EXPECT_LE(maxAbsDiff(decodeStrips(mem, "r"), greyRamp(32, 32)),
+              kGreyTolerance);
+}
+
+class JpegFillOrder : public Jpeg,
+                      public ::testing::WithParamInterface<const char *>
+{
+};
+
+TEST_P(JpegFillOrder, BitReversedStripsAndTablesDecode)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(
+        writeLsbGreyJpeg(mem, JPEGTABLESMODE_QUANT | JPEGTABLESMODE_HUFF));
+    const std::vector<uint8_t> expected = decodeStrips(mem, GetParam());
+    ASSERT_FALSE(expected.empty());
+    ASSERT_NO_FATAL_FAILURE(reverseJpegData(mem, 0, true));
+    EXPECT_EQ(decodeStrips(mem, GetParam()), expected);
+}
+
+TEST_P(JpegFillOrder, BitReversedStripsWithoutTablesDecode)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeLsbGreyJpeg(mem, 0));
+    const std::vector<uint8_t> expected = decodeStrips(mem, GetParam());
+    ASSERT_FALSE(expected.empty());
+    ASSERT_NO_FATAL_FAILURE(reverseJpegData(mem, 0, false));
+    EXPECT_EQ(decodeStrips(mem, GetParam()), expected);
+}
+
+/* "r" reads strips through the memory mapping, "rm" with reads. */
+INSTANTIATE_TEST_SUITE_P(MappedAndUnmapped, JpegFillOrder,
+                         ::testing::Values("r", "rm"));
+
+TEST_F(Jpeg, FillOrderLsbBitOrderIsDecidedPerDirectory)
+{
+    /* Directory 0 is bit-reversed and directory 1 is not; both are
+     * tagged FillOrder=2. */
+    constexpr uint32_t kDim = 16;
+    const std::vector<uint8_t> pixels = greyRamp(kDim, kDim);
+    MemoryTiff mem;
+    {
+        TIFF *tif = mem.open("w");
+        ASSERT_NE(tif, nullptr);
+        for (int dir = 0; dir < 2; dir++)
+        {
+            setGreyFields(tif, kDim, kDim, kDim);
+            ASSERT_EQ(TIFFSetField(tif, TIFFTAG_FILLORDER, FILLORDER_LSB2MSB),
+                      1);
+            ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGTABLESMODE, 0), 1);
+            ASSERT_EQ(TIFFWriteEncodedStrip(
+                          tif, 0, const_cast<uint8_t *>(pixels.data()),
+                          static_cast<tmsize_t>(pixels.size())),
+                      static_cast<tmsize_t>(pixels.size()));
+            ASSERT_EQ(TIFFWriteDirectory(tif), 1);
+        }
+        TIFFClose(tif);
+    }
+    const std::vector<uint8_t> expected = decodeStrips(mem, "r", 0);
+    ASSERT_FALSE(expected.empty());
+    ASSERT_EQ(decodeStrips(mem, "r", 1), expected);
+    ASSERT_NO_FATAL_FAILURE(reverseJpegData(mem, 0, false));
+
+    ErrorCapture capture;
+    TIFF *tif = mem.open("r", capture.options());
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint8_t> buf(expected.size());
+    const tmsize_t size = static_cast<tmsize_t>(buf.size());
+    for (const tdir_t dir : {0, 1, 0})
+    {
+        ASSERT_EQ(TIFFSetDirectory(tif, dir), 1);
+        std::fill(buf.begin(), buf.end(), 0);
+        EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, buf.data(), size), size)
+            << "directory " << dir;
+        EXPECT_EQ(buf, expected) << "directory " << dir;
+    }
+    EXPECT_TRUE(capture.errors().empty());
+    TIFFClose(tif);
+}
+
+TEST_F(Jpeg, FillOrderLsbBitReversedSubsampledYcbcrDecodes)
+{
+    /* Without a YCbCrSubsampling tag, the subsampling probe reads the
+     * first strip itself and must see the marker segments in normal bit
+     * order too, or it warns that the data is corrupt. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 32;
+    const std::vector<uint8_t> rgb = rgbRamp(kWidth, kLength);
+    MemoryTiff mem;
+    {
+        TIFF *tif = mem.open("w");
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kWidth), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kLength), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_YCBCR), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 2, 2), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_JPEG), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 16), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_FILLORDER, FILLORDER_LSB2MSB), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB),
+                  1);
+        for (uint32_t y = 0; y < kLength; y++)
+        {
+            ASSERT_EQ(
+                TIFFWriteScanline(
+                    tif, const_cast<uint8_t *>(&rgb[y * kWidth * 3]), y, 0),
+                1)
+                << y;
+        }
+        TIFFClose(tif);
+    }
+    {
+        TIFF *tif = mem.open("r+");
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFUnsetField(tif, TIFFTAG_YCBCRSUBSAMPLING), 1);
+        ASSERT_EQ(TIFFRewriteDirectory(tif), 1);
+        TIFFClose(tif);
+    }
+    const std::vector<uint8_t> expected = decodeStrips(mem, "r", 0, true);
+    ASSERT_FALSE(expected.empty());
+    ASSERT_NO_FATAL_FAILURE(reverseJpegData(mem, 0, true));
+    EXPECT_EQ(decodeStrips(mem, "r", 0, true), expected);
+}
+
+#ifdef TIFFTEST_HAVE_JPEG12
+TEST_F(Jpeg, FillOrderLsbBitReversed12BitDecodes)
+{
+    /* Twelve-bit directories switch to the 12-bit codec after the first
+     * strip has been read; every strip must still be bit-reversed. */
+    MemoryTiff mem;
+    ErrorCapture cap;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg12File(mem, cap, 32, 16));
+    {
+        TIFF *tif = mem.open("r+");
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_FILLORDER, FILLORDER_LSB2MSB), 1);
+        ASSERT_EQ(TIFFRewriteDirectory(tif), 1);
+        TIFFClose(tif);
+    }
+    const std::vector<uint8_t> expected = decodeStrips(mem, "r");
+    ASSERT_FALSE(expected.empty());
+    ASSERT_NO_FATAL_FAILURE(reverseJpegData(mem, 0, true));
+    EXPECT_EQ(decodeStrips(mem, "r"), expected);
+}
+#endif /* TIFFTEST_HAVE_JPEG12 */
+
 /* ported from test/test_jpeg_upsampled_dir_switch.c
  *
  * Selecting JPEGCOLORMODE_RGB on a YCbCr JPEG directory must not change

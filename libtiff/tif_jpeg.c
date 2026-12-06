@@ -1958,6 +1958,8 @@ struct JPEGFixupTagsSubsamplingData
     uint64_t filebytesleft;
     /** @brief Nonzero when client position matches the refill offset. */
     uint8_t filepositioned;
+    /** @brief Nonzero when refilled bytes are stored bit-reversed. */
+    uint8_t reversebits;
 };
 static void JPEGFixupTagsSubsampling(TIFF *tif);
 static int
@@ -1975,15 +1977,73 @@ JPEGFixupTagsSubsamplingSkip(struct JPEGFixupTagsSubsamplingData *data,
 #endif
 
 /**
- * @brief Attempt JPEG-stream YCbCr subsampling correction before ordinary
- * access.
+ * @brief Detect JPEG data stored bit-reversed under FillOrder=2.
  * @ingroup libtiff_private_jpeg
  *
- * For enabled subsampling checks and eligible contiguous three-sample YCbCr
+ * RFC 2301 (TIFF-FX) allows FillOrder=2 for JPEG data and requires readers
+ * to accept both bit orders, but the JPEG codec has always disabled bit
+ * reversal, and libtiff and other writers tag JPEG data in normal order
+ * with FillOrder=2.  Only when the FillOrder would cause bit reversal,
+ * reads the first two bytes of the first strile: a JPEG stream starts with
+ * SOI (FF D8), which reads FF 1B when bit-reversed.  In that case clears
+ * TIFF_NOBITREV, so that strile data is reversed as it is read.  Separately
+ * reverses, in place, a JPEGTables value that starts with a bit-reversed
+ * SOI.  Unreadable or absent data leaves the normal order.  Seeks and reads
+ * client data without restoring the file position; no diagnostics.
+ *
+ * @param[in,out] tif Non-NULL live JPEG handle whose directory has just
+ * been read; serialise operations.
+ */
+static void JPEGFixupBitOrder(TIFF *tif)
+{
+    JPEGState *sp = JState(tif);
+    uint64_t offset;
+    uint8_t soi[2];
+
+    if (isFillOrder(tif, tif->tif_dir.td_fillorder))
+    {
+        return; /* no bit reversal would be applied */
+    }
+
+    if (sp->otherSettings.jpegtables != NULL &&
+        sp->otherSettings.jpegtables_length >= 2)
+    {
+        uint8_t *tables = (uint8_t *)sp->otherSettings.jpegtables;
+        if (tables[0] == 0xFF && tables[1] == 0x1B)
+        {
+            TIFFReverseBits(tables,
+                            (tmsize_t)sp->otherSettings.jpegtables_length);
+        }
+    }
+
+    offset = TIFFGetStrileOffset(tif, 0);
+    if (offset == 0 || TIFFGetStrileByteCount(tif, 0) < 2)
+    {
+        return;
+    }
+    if (TIFFSeekFile(tif, offset, SEEK_SET) == (toff_t)-1 ||
+        TIFFReadFile(tif, soi, 2) != 2)
+    {
+        return;
+    }
+    if (soi[0] == 0xFF && soi[1] == 0x1B)
+    {
+        tif->tif_flags &= ~TIFF_NOBITREV;
+    }
+}
+
+/**
+ * @brief Detect the data bit order and attempt JPEG-stream YCbCr
+ * subsampling correction before ordinary access.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Detects bit-reversed FillOrder=2 data with JPEGFixupBitOrder().  Then,
+ * for enabled subsampling checks and eligible contiguous three-sample YCbCr
  * input, probes the first strile unless sampling was already
  * supplied/fetched. Helper failures can warn while this routine still
- * succeeds. Can allocate, seek/read client data and update cached sampling;
- * file position is not restored. No caller ownership transfer.
+ * succeeds. Can allocate, seek/read client data, reverse the JPEGTables
+ * value, change bit reversal and update cached sampling; file position is
+ * not restored. No caller ownership transfer.
  *
  * @param[in,out] tif Non-NULL live JPEG handle with compatible current
  * directory/state; serialise operations.
@@ -1991,6 +2051,8 @@ JPEGFixupTagsSubsamplingSkip(struct JPEGFixupTagsSubsamplingData *data,
  */
 static int JPEGFixupTags(TIFF *tif)
 {
+    JPEGFixupBitOrder(tif);
+
 #ifdef CHECK_JPEG_YCBCR_SUBSAMPLING
     JPEGState *sp = JState(tif);
     if ((tif->tif_dir.td_photometric == PHOTOMETRIC_YCBCR) &&
@@ -2069,6 +2131,8 @@ static void JPEGFixupTagsSubsampling(TIFF *tif)
     m.bufferbytesleft = 0;
     m.fileoffset = fileoffset;
     m.filepositioned = 0;
+    m.reversebits = (tif->tif_flags & TIFF_NOBITREV) == 0 &&
+                    !isFillOrder(tif, tif->tif_dir.td_fillorder);
     m.filebytesleft = TIFFGetStrileByteCount(tif, 0);
     if (!JPEGFixupTagsSubsamplingSec(&m))
     {
@@ -2257,7 +2321,8 @@ JPEGFixupTagsSubsamplingSec(struct JPEGFixupTagsSubsamplingData *data)
  * @brief Read one byte through the bounded JPEG marker window.
  * @ingroup libtiff_private_jpeg
  *
- * Refills from remaining strile extent, seeking when not positioned, then
+ * Refills from remaining strile extent, seeking when not positioned and
+ * bit-reversing refilled bytes when the data is stored bit-reversed, then
  * advances buffer/file cursors. Requires valid positive buffer capacity
  * below 2^31 and representable offsets. Short/failed I/O returns zero
  * without a local diagnostic; client callback effects and partial file
@@ -2298,6 +2363,10 @@ JPEGFixupTagsSubsamplingReadByte(struct JPEGFixupTagsSubsamplingData *data,
         if (TIFFReadFile(data->tif, data->buffer, (tmsize_t)m) != (tmsize_t)m)
         {
             return (0);
+        }
+        if (data->reversebits)
+        {
+            TIFFReverseBits((uint8_t *)data->buffer, (tmsize_t)m);
         }
         data->buffercurrentbyte = (uint8_t *)data->buffer;
         data->bufferbytesleft = m;
@@ -2415,7 +2484,13 @@ static int JPEGSetupDecode(TIFF *tif)
         /* We pass a pointer to a copy of otherSettings, since */
         /* TIFFReInitJPEG_12() will clear sp */
         JPEGOtherSettings savedOtherSettings = sp->otherSettings;
-        return TIFFReInitJPEG_12(tif, &savedOtherSettings, COMPRESSION_JPEG, 0);
+        /* and keep the bit reversal chosen by JPEGFixupBitOrder(), */
+        /* which the reinitialisation disables again */
+        const uint32_t bitrev = tif->tif_flags & TIFF_NOBITREV;
+        const int ret =
+            TIFFReInitJPEG_12(tif, &savedOtherSettings, COMPRESSION_JPEG, 0);
+        tif->tif_flags = (tif->tif_flags & ~TIFF_NOBITREV) | bitrev;
+        return ret;
     }
 #endif
 

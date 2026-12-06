@@ -241,6 +241,12 @@ Bug fixes:
 * JPEGPostEncode(): pad 12-bit downsampled data with whole rows, instead of
   compressing uninitialized memory
 
+* JPEG: read JPEG data stored bit-reversed with FillOrder=2, as RFC 2301
+  (TIFF-FX) allows, instead of failing with "Not a JPEG file: starts with
+  0xff 0x1b".  The bit order is taken from the data, since libtiff and
+  other writers tag JPEG data in normal bit order with FillOrder=2; the JPEG
+  encoder still never reverses bits
+
 * tif_jbig: validate the source extent before encoding (:issue:`866`)
 
 * tif_predict: avoid aligned access to caller buffers (:issue:`866`)
