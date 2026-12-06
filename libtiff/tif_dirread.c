@@ -6955,11 +6955,8 @@ int TIFFReadDirectory(TIFF *tif)
                 case TIFFTAG_SMINSAMPLEVALUE:
                 case TIFFTAG_SMAXSAMPLEVALUE:
                 {
-
                     double *data = NULL;
                     enum TIFFReadDirEntryErr err;
-                    uint32_t saved_flags;
-                    int m;
                     if (dp->tdir_count !=
                         (uint64_t)tif->tif_dir.td_samplesperpixel)
                     {
@@ -6971,24 +6968,70 @@ int TIFFReadDirectory(TIFF *tif)
                     }
                     if (!EvaluateIFDdatasizeReading(tif, dp))
                     {
+                        if (data != NULL)
+                        {
+                            _TIFFfreeExt(tif, data);
+                        }
                         goto bad;
                     }
                     if (err != TIFFReadDirEntryErrOk)
                     {
+                        if (data != NULL)
+                        {
+                            _TIFFfreeExt(tif, data);
+                        }
                         fip = TIFFFieldWithTag(tif, dp->tdir_tag);
                         TIFFReadDirEntryOutputErr(
                             tif, err, module,
                             fip ? fip->field_name : "unknown tagname", 0);
                         goto bad;
                     }
-                    saved_flags = tif->tif_flags;
-                    tif->tif_flags |= TIFF_PERSAMPLE;
-                    m = TIFFSetField(tif, dp->tdir_tag, data);
-                    tif->tif_flags = saved_flags;
-                    _TIFFfreeExt(tif, data);
-                    if (!m)
+                    /* Transfer ownership directly when using the default
+                     * setter with its built-in field bit, avoiding toggling
+                     * TIFF_PERSAMPLE across allocation error callbacks. For
+                     * wrapped setters, dispatch through TIFFSetField(). */
+                    fip = TIFFFieldWithTag(tif, dp->tdir_tag);
                     {
-                        goto bad;
+                        uint32_t expected_bit =
+                            (dp->tdir_tag == TIFFTAG_SMINSAMPLEVALUE)
+                                ? FIELD_SMINSAMPLEVALUE
+                                : FIELD_SMAXSAMPLEVALUE;
+                        if (_TIFFHasDefaultVSetField(tif) && fip != NULL &&
+                            fip->field_bit == expected_bit)
+                        {
+                            if (dp->tdir_tag == TIFFTAG_SMINSAMPLEVALUE)
+                            {
+                                if (tif->tif_dir.td_sminsamplevalue != NULL)
+                                {
+                                    _TIFFfreeExt(
+                                        tif, tif->tif_dir.td_sminsamplevalue);
+                                }
+                                tif->tif_dir.td_sminsamplevalue = data;
+                            }
+                            else
+                            {
+                                if (tif->tif_dir.td_smaxsamplevalue != NULL)
+                                {
+                                    _TIFFfreeExt(
+                                        tif, tif->tif_dir.td_smaxsamplevalue);
+                                }
+                                tif->tif_dir.td_smaxsamplevalue = data;
+                            }
+                            TIFFSetFieldBit(tif, expected_bit);
+                        }
+                        else
+                        {
+                            uint32_t saved_flags = tif->tif_flags;
+                            int m;
+                            tif->tif_flags |= TIFF_PERSAMPLE;
+                            m = TIFFSetField(tif, dp->tdir_tag, data);
+                            tif->tif_flags = saved_flags;
+                            _TIFFfreeExt(tif, data);
+                            if (!m)
+                            {
+                                goto bad;
+                            }
+                        }
                     }
                 }
                 break;
@@ -7425,41 +7468,43 @@ int TIFFReadDirectory(TIFF *tif)
         tif->tif_dir.td_samplesperpixel - tif->tif_dir.td_extrasamples >
             color_channels)
     {
-        uint16_t old_extrasamples;
+        uint16_t old_extrasamples = tif->tif_dir.td_extrasamples;
+        uint16_t new_extrasamples =
+            (uint16_t)(tif->tif_dir.td_samplesperpixel - color_channels);
         uint16_t *new_sampleinfo;
 
-        TIFFWarningExtR(
-            tif, module,
-            "Sum of Photometric type-related "
-            "color channels and ExtraSamples doesn't match SamplesPerPixel. "
-            "Defining non-color channels as ExtraSamples.");
-
-        old_extrasamples = tif->tif_dir.td_extrasamples;
-        tif->tif_dir.td_extrasamples =
-            (uint16_t)(tif->tif_dir.td_samplesperpixel - color_channels);
-
-        // sampleinfo should contain information relative to these new extra
-        // samples
-        new_sampleinfo = (uint16_t *)_TIFFcallocExt(
-            tif, tif->tif_dir.td_extrasamples, sizeof(uint16_t));
+        /* Allocate, copy, and commit before issuing the warning callback so
+         * the handler observes a consistent (td_sampleinfo, td_extrasamples)
+         * pair and cannot invalidate old_extrasamples before the copy. */
+        new_sampleinfo =
+            (uint16_t *)_TIFFcallocExt(tif, new_extrasamples, sizeof(uint16_t));
         if (!new_sampleinfo)
         {
             TIFFErrorExtR(tif, module,
                           "Failed to allocate memory for "
                           "temporary new sampleinfo array "
                           "(%" PRIu16 " 16 bit elements)",
-                          tif->tif_dir.td_extrasamples);
+                          new_extrasamples);
             goto bad;
         }
 
-        if (old_extrasamples > 0)
+        if (old_extrasamples > 0 && tif->tif_dir.td_sampleinfo != NULL)
         {
             memcpy(new_sampleinfo, tif->tif_dir.td_sampleinfo,
                    old_extrasamples * sizeof(uint16_t));
         }
-        _TIFFsetShortArrayExt(tif, &tif->tif_dir.td_sampleinfo, new_sampleinfo,
-                              tif->tif_dir.td_extrasamples);
-        _TIFFfreeExt(tif, new_sampleinfo);
+        if (tif->tif_dir.td_sampleinfo != NULL)
+        {
+            _TIFFfreeExt(tif, tif->tif_dir.td_sampleinfo);
+        }
+        tif->tif_dir.td_sampleinfo = new_sampleinfo;
+        tif->tif_dir.td_extrasamples = new_extrasamples;
+
+        TIFFWarningExtR(
+            tif, module,
+            "Sum of Photometric type-related "
+            "color channels and ExtraSamples doesn't match SamplesPerPixel. "
+            "Defining non-color channels as ExtraSamples.");
     }
     /*
      * OJPEG hack:

@@ -21,8 +21,11 @@
  * writing has started, and setting non-pseudo tags on a read-only handle.
  */
 
+#include <climits>
 #include <cstdarg>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -1869,6 +1872,1351 @@ TEST_F(ColorMapBitsPerSample, ColorMapRoundTrip)
     }
     EXPECT_TRUE(cap_.errors().empty());
     EXPECT_TRUE(cap_.warnings().empty());
+}
+
+} // namespace
+
+/* ===================================================================== */
+/* ported from test/test_dir_alloc_failure.c                             */
+/*                                                                       */
+/* Deterministic allocation-failure, callback-consistency and edge-case  */
+/* tests for the directory array tags ExtraSamples, Matteing, SubIFD,    */
+/* ReferenceBlackWhite, InkNames, SMinSampleValue and SMaxSampleValue.   */
+/*                                                                       */
+/* For these tags, a failed or rejected TIFFSetField() must leave the    */
+/* previous value installed, and every warning or error callback must    */
+/* see a directory whose pointers and counts agree.  The sweeps exercise */
+/* allocation failures in the setters and in TIFFReadDirectory() at      */
+/* sampled cumulated memory limits, and every handle must close with     */
+/* nothing left charged (no TIFFCleanup() diagnostic).  The helpers      */
+/* report the first violation on stderr and return 0.                    */
+/* ===================================================================== */
+
+namespace
+{
+int float_eq(float a, float b)
+{
+    float d = a - b;
+    return (d >= -1e-6f && d <= 1e-6f);
+}
+
+int double_eq(double a, double b)
+{
+    double d = a - b;
+    return (d >= -1e-9 && d <= 1e-9);
+}
+
+typedef struct
+{
+    FILE *sink;
+    int in_callback;
+    int persample_multi;
+    int violations;
+    int errors_seen;
+    int warnings_seen;
+    /* TIFFCleanup() accounting diagnostics, recorded without inspecting the
+     * handle (its field table is already freed) and checked after close or
+     * a failed open. */
+    int cleanup_errors;
+    /* ExtraSamples expected inside the auto-extension warning of
+     * TIFFReadDirectory(): the total count, and the explicit prefix. */
+    uint16_t expect_extra;
+    uint16_t explicit_extra;
+    const uint16_t *explicit_values;
+    int extension_warnings;
+    int extension_violations;
+} CallbackCtx;
+
+int check_directory_invariants(TIFF *tif, FILE *sink, int persample_multi);
+
+int inspect_in_callback(TIFF *tif, void *user_data, int is_warning)
+{
+    CallbackCtx *ctx = (CallbackCtx *)user_data;
+    if (!ctx)
+    {
+        return 1;
+    }
+    if (is_warning)
+    {
+        ctx->warnings_seen++;
+    }
+    else
+    {
+        ctx->errors_seen++;
+    }
+    if (tif != NULL && !ctx->in_callback)
+    {
+        ctx->in_callback = 1;
+        if (!check_directory_invariants(tif, ctx->sink, ctx->persample_multi))
+        {
+            ctx->violations++;
+        }
+        ctx->in_callback = 0;
+    }
+    return 1;
+}
+
+int err_handler(TIFF *tif, void *user_data, const char *module, const char *fmt,
+                va_list ap)
+{
+    (void)fmt;
+    (void)ap;
+    if (module != NULL && strcmp(module, "TIFFCleanup") == 0)
+    {
+        CallbackCtx *ctx = (CallbackCtx *)user_data;
+        if (ctx)
+        {
+            ctx->cleanup_errors++;
+        }
+        return 1;
+    }
+    return inspect_in_callback(tif, user_data, 0);
+}
+
+/* Inside the ExtraSamples auto-extension warning, the extended array must
+ * already be installed: the expected count, the explicit prefix preserved
+ * and an inferred EXTRASAMPLE_UNSPECIFIED tail. */
+void check_extension_warning(TIFF *tif, CallbackCtx *ctx)
+{
+    uint16_t c16 = 0;
+    const uint16_t *u16p = NULL;
+    int ok;
+
+    ctx->extension_warnings++;
+    ok = TIFFGetFieldDefaulted(tif, TIFFTAG_EXTRASAMPLES, &c16, &u16p) &&
+         c16 == ctx->expect_extra && u16p != NULL;
+    for (uint16_t i = 0; ok && i < c16; i++)
+    {
+        const uint16_t want = i < ctx->explicit_extra
+                                  ? ctx->explicit_values[i]
+                                  : (uint16_t)EXTRASAMPLE_UNSPECIFIED;
+        if (u16p[i] != want)
+        {
+            ok = 0;
+        }
+    }
+    if (!ok)
+    {
+        fprintf(stderr,
+                "FAIL: ExtraSamples not extended inside the warning "
+                "(count=%u, expected %u)\n",
+                c16, ctx->expect_extra);
+        ctx->extension_violations++;
+    }
+}
+
+int warn_handler(TIFF *tif, void *user_data, const char *module,
+                 const char *fmt, va_list ap)
+{
+    CallbackCtx *ctx = (CallbackCtx *)user_data;
+    (void)module;
+    (void)ap;
+    if (ctx != NULL && tif != NULL && ctx->expect_extra > 0 && fmt != NULL &&
+        strstr(fmt, "Defining non-color channels as ExtraSamples") != NULL)
+    {
+        check_extension_warning(tif, ctx);
+    }
+    return inspect_in_callback(tif, user_data, 1);
+}
+
+TIFF *open_mem(MemoryTiff *mf, const char *mode, tmsize_t cum_limit,
+               CallbackCtx *ctx)
+{
+    TIFFOpenOptions *opts = TIFFOpenOptionsAlloc();
+    TIFF *tif;
+    if (!opts)
+    {
+        return NULL;
+    }
+    if (cum_limit > 0)
+    {
+        TIFFOpenOptionsSetMaxCumulatedMemAlloc(opts, cum_limit);
+    }
+    TIFFOpenOptionsSetErrorHandlerExtR(opts, err_handler, ctx);
+    TIFFOpenOptionsSetWarningHandlerExtR(opts, warn_handler, ctx);
+    tif = mf->open(mode, opts);
+    TIFFOpenOptionsFree(opts);
+    return tif;
+}
+
+/*
+ * Exercise every directory getter and TIFFPrintDirectory() on the current
+ * handle, verifying strict pointer/count postconditions both inside callbacks
+ * and after API return.
+ */
+int check_directory_invariants(TIFF *tif, FILE *sink, int persample_multi)
+{
+    uint16_t count16 = 0;
+    const uint16_t *u16p = NULL;
+    const uint64_t *u64p = NULL;
+    const float *fp = NULL;
+    const char *cp = NULL;
+    double dval = 0.0;
+    double *dp = NULL;
+
+    if (TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &count16, &u16p))
+    {
+        if (count16 > 0 && u16p == NULL)
+        {
+            fprintf(stderr, "FAIL: ExtraSamples count=%u but pointer is NULL\n",
+                    count16);
+            return 0;
+        }
+        for (uint16_t i = 0; i < count16; i++)
+        {
+            if (u16p[i] > EXTRASAMPLE_UNASSALPHA)
+            {
+                fprintf(stderr, "FAIL: ExtraSamples[%u]=%u out of range\n", i,
+                        u16p[i]);
+                return 0;
+            }
+        }
+    }
+
+    if (TIFFGetField(tif, TIFFTAG_SUBIFD, &count16, &u64p))
+    {
+        if (count16 == 0 || u64p == NULL)
+        {
+            fprintf(stderr, "FAIL: SubIFD field set with count=%u ptr=%p\n",
+                    count16, (const void *)u64p);
+            return 0;
+        }
+        uint64_t sum = 0;
+        for (uint16_t i = 0; i < count16; i++)
+        {
+            sum ^= u64p[i];
+        }
+        (void)sum;
+    }
+
+    if (TIFFGetField(tif, TIFFTAG_REFERENCEBLACKWHITE, &fp))
+    {
+        if (fp == NULL)
+        {
+            fprintf(stderr, "FAIL: ReferenceBlackWhite set but NULL\n");
+            return 0;
+        }
+        float acc = 0.0f;
+        for (int i = 0; i < 6; i++)
+        {
+            acc += fp[i];
+        }
+        (void)acc;
+    }
+
+    if (TIFFGetField(tif, TIFFTAG_INKNAMES, &cp))
+    {
+        if (cp == NULL)
+        {
+            fprintf(stderr, "FAIL: InkNames set but NULL\n");
+            return 0;
+        }
+        if (strlen(cp) == 0)
+        {
+            fprintf(stderr, "FAIL: InkNames set to empty leading ink\n");
+            return 0;
+        }
+    }
+
+    if (persample_multi)
+    {
+        if (TIFFGetField(tif, TIFFTAG_SMINSAMPLEVALUE, &dp))
+        {
+            if (dp == NULL)
+            {
+                fprintf(stderr, "FAIL: SMinSampleValue multi set but NULL\n");
+                return 0;
+            }
+            (void)dp[0];
+        }
+        if (TIFFGetField(tif, TIFFTAG_SMAXSAMPLEVALUE, &dp))
+        {
+            if (dp == NULL)
+            {
+                fprintf(stderr, "FAIL: SMaxSampleValue multi set but NULL\n");
+                return 0;
+            }
+            (void)dp[0];
+        }
+    }
+    else
+    {
+        if (TIFFGetField(tif, TIFFTAG_SMINSAMPLEVALUE, &dval))
+        {
+            (void)dval;
+        }
+        if (TIFFGetField(tif, TIFFTAG_SMAXSAMPLEVALUE, &dval))
+        {
+            (void)dval;
+        }
+    }
+
+    if (sink != NULL)
+    {
+        rewind(sink);
+        TIFFPrintDirectory(tif, sink, TIFFPRINT_NONE);
+    }
+    return 1;
+}
+
+int test_null_and_edge_inputs(FILE *sink)
+{
+    MemoryTiff mf;
+    CallbackCtx ctx;
+    TIFF *tif;
+    uint16_t c16 = 0;
+    const uint16_t *u16p = NULL;
+    const uint64_t *u64p = NULL;
+    const float *fp = NULL;
+    const char *cp = NULL;
+    uint16_t es_ok[2] = {EXTRASAMPLE_ASSOCALPHA, EXTRASAMPLE_UNASSALPHA};
+    uint16_t es_corel[1] = {999};
+    uint64_t sub_ok[2] = {128, 256};
+    float rbw_ok[6] = {0.0f, 255.0f, 0.0f, 255.0f, 0.0f, 255.0f};
+    char inks_ok[] = "Cyan\0Magenta";
+    uint16_t tf_curve[256];
+    uint8_t row[16];
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.sink = sink;
+    memset(row, 0x22, sizeof(row));
+    for (int i = 0; i < 256; i++)
+    {
+        tf_curve[i] = (uint16_t)(i * 257);
+    }
+
+    tif = open_mem(&mf, "w", 0, &ctx);
+    if (!tif)
+    {
+        return 0;
+    }
+
+    if (!TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 4) ||
+        !TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 1) ||
+        !TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8) ||
+        !TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 4) ||
+        !TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB) ||
+        !TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG) ||
+        !TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 1))
+    {
+        TIFFClose(tif);
+        return 0;
+    }
+
+    /* NULL inputs must fail without setting field bits or crashing. */
+    if (TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 2, (uint16_t *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_SUBIFD, 2, (uint64_t *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE, (float *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_INKNAMES, 5, (char *)NULL) != 0)
+    {
+        fprintf(stderr, "FAIL: NULL input unexpectedly succeeded\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    ctx.persample_multi = 1;
+    TIFFSetField(tif, TIFFTAG_PERSAMPLE, PERSAMPLE_MULTI);
+    if (TIFFSetField(tif, TIFFTAG_SMINSAMPLEVALUE, (double *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_SMAXSAMPLEVALUE, (double *)NULL) != 0)
+    {
+        fprintf(stderr, "FAIL: NULL SMin/SMax unexpectedly succeeded\n");
+        TIFFClose(tif);
+        return 0;
+    }
+    TIFFSetField(tif, TIFFTAG_PERSAMPLE, PERSAMPLE_MERGED);
+    ctx.persample_multi = 0;
+
+    /* Install valid values, then verify NULL replacements preserve them. */
+    if (!TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 2, es_ok) ||
+        !TIFFSetField(tif, TIFFTAG_SUBIFD, 2, sub_ok) ||
+        !TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE, rbw_ok) ||
+        !TIFFSetField(tif, TIFFTAG_INKNAMES, (uint16_t)sizeof(inks_ok),
+                      inks_ok))
+    {
+        fprintf(stderr, "FAIL: valid baseline TIFFSetField failed\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    if (TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 1, (uint16_t *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_SUBIFD, 1, (uint64_t *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE, (float *)NULL) != 0 ||
+        TIFFSetField(tif, TIFFTAG_INKNAMES, 4, (char *)NULL) != 0)
+    {
+        fprintf(stderr, "FAIL: NULL replacement unexpectedly succeeded\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    if (!TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &c16, &u16p) || c16 != 2 ||
+        u16p == NULL || u16p[0] != EXTRASAMPLE_ASSOCALPHA ||
+        u16p[1] != EXTRASAMPLE_UNASSALPHA ||
+        !TIFFGetField(tif, TIFFTAG_SUBIFD, &c16, &u64p) || c16 != 2 ||
+        u64p == NULL || u64p[0] != 128 || u64p[1] != 256 ||
+        !TIFFGetField(tif, TIFFTAG_REFERENCEBLACKWHITE, &fp) || fp == NULL ||
+        !float_eq(fp[1], 255.0f) || !TIFFGetField(tif, TIFFTAG_INKNAMES, &cp) ||
+        cp == NULL || strcmp(cp, "Cyan") != 0)
+    {
+        fprintf(stderr, "FAIL: prior values lost after NULL replacement\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    /* Corel 999 must normalize inside libtiff without mutating caller input. */
+    if (!TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 1, es_corel) ||
+        es_corel[0] != 999 ||
+        !TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &c16, &u16p) || c16 != 1 ||
+        u16p == NULL || u16p[0] != EXTRASAMPLE_UNASSALPHA)
+    {
+        fprintf(stderr, "FAIL: Corel 999 normalization check failed\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    /* MATTEING changing extra samples from 3 -> 1 must cancel 1-curve
+     * TransferFunction cleanly while warning callback sees consistent state. */
+    {
+        uint16_t es3[3] = {EXTRASAMPLE_UNSPECIFIED, EXTRASAMPLE_UNSPECIFIED,
+                           EXTRASAMPLE_UNSPECIFIED};
+        const uint16_t *tf_out[3] = {NULL, NULL, NULL};
+        if (!TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 3, es3) ||
+            !TIFFSetField(tif, TIFFTAG_TRANSFERFUNCTION, tf_curve) ||
+            !TIFFSetField(tif, TIFFTAG_MATTEING, 1))
+        {
+            fprintf(stderr, "FAIL: MATTEING TransferFunction setup failed\n");
+            TIFFClose(tif);
+            return 0;
+        }
+        if (TIFFGetField(tif, TIFFTAG_TRANSFERFUNCTION, &tf_out[0], &tf_out[1],
+                         &tf_out[2]) != 0)
+        {
+            fprintf(stderr,
+                    "FAIL: MATTEING left incompatible TransferFunction set\n");
+            TIFFClose(tif);
+            return 0;
+        }
+        if (!TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &c16, &u16p) || c16 != 1 ||
+            u16p == NULL || u16p[0] != EXTRASAMPLE_ASSOCALPHA)
+        {
+            fprintf(stderr, "FAIL: MATTEING did not install ExtraSamples=1\n");
+            TIFFClose(tif);
+            return 0;
+        }
+    }
+
+    /* Zero-count SubIFD must cleanly unset FIELD_SUBIFD so directory writes. */
+    if (!TIFFSetField(tif, TIFFTAG_SUBIFD, 0, (uint64_t *)NULL) ||
+        TIFFGetField(tif, TIFFTAG_SUBIFD, &c16, &u64p) != 0)
+    {
+        fprintf(stderr, "FAIL: zero-count SubIFD did not unset field\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    if (TIFFWriteScanline(tif, row, 0, 0) != 1 || !TIFFWriteDirectory(tif))
+    {
+        fprintf(stderr,
+                "FAIL: TIFFWriteDirectory failed after zero-count SubIFD\n");
+        TIFFClose(tif);
+        return 0;
+    }
+
+    TIFFClose(tif);
+
+    if (ctx.violations != 0 || ctx.cleanup_errors != 0)
+    {
+        fprintf(stderr,
+                "FAIL: %d callback invariant violation(s), %d cleanup "
+                "diagnostic(s)\n",
+                ctx.violations, ctx.cleanup_errors);
+        return 0;
+    }
+    return 1;
+}
+
+int test_single_tag_sweep(int tag_case, const char *label, FILE *sink)
+{
+    uint16_t es1[2] = {EXTRASAMPLE_ASSOCALPHA, EXTRASAMPLE_UNASSALPHA};
+    uint16_t es2[4] = {EXTRASAMPLE_ASSOCALPHA, EXTRASAMPLE_UNASSALPHA,
+                       EXTRASAMPLE_UNSPECIFIED, EXTRASAMPLE_UNSPECIFIED};
+    uint64_t sub1[2] = {100, 200};
+    uint64_t sub2[4] = {300, 400, 500, 600};
+    float rbw1[6] = {0.0f, 100.0f, 0.0f, 100.0f, 0.0f, 100.0f};
+    float rbw2[6] = {1.0f, 200.0f, 1.0f, 200.0f, 1.0f, 200.0f};
+    char inks1[] = "Cyan\0Magenta";
+    char inks2[] = "Cyan\0Magenta\0Yellow\0Black\0Spot1\0Spot2";
+    double smin1[6] = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
+    double smin2[6] = {10.0, 20.0, 30.0, 40.0, 50.0, 60.0};
+    double smax1[6] = {100.0, 101.0, 102.0, 103.0, 104.0, 105.0};
+    double smax2[6] = {200.0, 201.0, 202.0, 203.0, 204.0, 205.0};
+    char pad_software[4096];
+    int first_failed = 0;
+    int replace_failed = 0;
+    int full_ok = 0;
+
+    memset(pad_software, 'P', sizeof(pad_software) - 1);
+    pad_software[sizeof(pad_software) - 1] = '\0';
+
+    /* Pushing live usage above TIFFClientOpenExt's transient peak via
+     * TIFFTAG_SOFTWARE ensures even 2-byte and 24-byte tag allocations hit
+     * both initial OOM and replacement OOM deterministically. */
+    for (tmsize_t limit = 4096; limit <= 20480; limit += 2)
+    {
+        MemoryTiff mf;
+        CallbackCtx ctx;
+        TIFF *tif;
+        uint16_t c16 = 0;
+        const uint16_t *u16p = NULL;
+        const uint64_t *u64p = NULL;
+        const float *fp = NULL;
+        const char *inkp = NULL;
+        uint16_t ninks = 0;
+        double dval = 0.0;
+        /* The per-sample getters store a double *; the values are only
+         * read. */
+        double *dp = nullptr;
+        int t1 = 0, t2 = 0;
+
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.sink = sink;
+        tif = open_mem(&mf, "w", limit, &ctx);
+        if (!tif)
+        {
+            if (ctx.violations != 0 || ctx.cleanup_errors != 0)
+            {
+                fprintf(stderr,
+                        "FAIL %s limit=%ld: callback violation or cleanup "
+                        "diagnostic on failed open\n",
+                        label, (long)limit);
+                return 0;
+            }
+            continue;
+        }
+
+        if (!TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 4) ||
+            !TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 1) ||
+            !TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8) ||
+            !TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 6) ||
+            !TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB) ||
+            !TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG) ||
+            !TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 1) ||
+            !TIFFSetField(tif, TIFFTAG_SOFTWARE, pad_software))
+        {
+            TIFFClose(tif);
+            if (ctx.violations != 0 || ctx.cleanup_errors != 0)
+            {
+                fprintf(stderr,
+                        "FAIL %s limit=%ld: callback violation or cleanup "
+                        "diagnostic after failed setup\n",
+                        label, (long)limit);
+                return 0;
+            }
+            continue;
+        }
+
+        switch (tag_case)
+        {
+            case 0: /* ExtraSamples */
+                t1 = TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 2, es1);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &c16, &u16p))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 4, es2);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &c16,
+                                          &u16p) ||
+                            c16 != 2 || u16p == NULL ||
+                            u16p[0] != EXTRASAMPLE_ASSOCALPHA ||
+                            u16p[1] != EXTRASAMPLE_UNASSALPHA)
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 1: /* Matteing */
+                t1 = TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, 2, es1);
+                if (!t1)
+                {
+                    first_failed++;
+                }
+                else
+                {
+                    /* Replace 2-entry ExtraSamples with Matteing=1 (1 entry).
+                     * Stage-before-free needs 2 extra bytes while old is live.
+                     */
+                    t2 = TIFFSetField(tif, TIFFTAG_MATTEING, 1);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &c16,
+                                          &u16p) ||
+                            c16 != 2 || u16p == NULL ||
+                            u16p[0] != EXTRASAMPLE_ASSOCALPHA ||
+                            u16p[1] != EXTRASAMPLE_UNASSALPHA)
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 2: /* SubIFD */
+                t1 = TIFFSetField(tif, TIFFTAG_SUBIFD, 2, sub1);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_SUBIFD, &c16, &u64p))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_SUBIFD, 4, sub2);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_SUBIFD, &c16, &u64p) ||
+                            c16 != 2 || u64p == NULL || u64p[0] != 100 ||
+                            u64p[1] != 200)
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 3: /* ReferenceBlackWhite */
+                t1 = TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE, rbw1);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_REFERENCEBLACKWHITE, &fp))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE, rbw2);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_REFERENCEBLACKWHITE,
+                                          &fp) ||
+                            fp == NULL || !float_eq(fp[1], 100.0f))
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 4: /* InkNames */
+                t1 = TIFFSetField(tif, TIFFTAG_INKNAMES,
+                                  (uint16_t)sizeof(inks1), inks1);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_INKNAMES, &inkp))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_INKNAMES,
+                                      (uint16_t)sizeof(inks2), inks2);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_INKNAMES, &inkp) ||
+                            inkp == NULL || strcmp(inkp, "Cyan") != 0 ||
+                            !TIFFGetField(tif, TIFFTAG_NUMBEROFINKS, &ninks) ||
+                            ninks != 2)
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 5: /* SMinSampleValue scalar */
+                t1 = TIFFSetField(tif, TIFFTAG_SMINSAMPLEVALUE, 1.0);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_SMINSAMPLEVALUE, &dval))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_SMINSAMPLEVALUE, 2.0);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_SMINSAMPLEVALUE,
+                                          &dval) ||
+                            !double_eq(dval, 1.0))
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 6: /* SMaxSampleValue scalar */
+                t1 = TIFFSetField(tif, TIFFTAG_SMAXSAMPLEVALUE, 250.0);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_SMAXSAMPLEVALUE, &dval))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_SMAXSAMPLEVALUE, 251.0);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_SMAXSAMPLEVALUE,
+                                          &dval) ||
+                            !double_eq(dval, 250.0))
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                break;
+            case 7: /* SMinSampleValue PERSAMPLE_MULTI */
+                ctx.persample_multi = 1;
+                TIFFSetField(tif, TIFFTAG_PERSAMPLE, PERSAMPLE_MULTI);
+                t1 = TIFFSetField(tif, TIFFTAG_SMINSAMPLEVALUE, smin1);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_SMINSAMPLEVALUE, &dp))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_SMINSAMPLEVALUE, smin2);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_SMINSAMPLEVALUE, &dp) ||
+                            dp == NULL || !double_eq(dp[0], 1.0) ||
+                            !double_eq(dp[5], 6.0))
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                TIFFSetField(tif, TIFFTAG_PERSAMPLE, PERSAMPLE_MERGED);
+                ctx.persample_multi = 0;
+                break;
+            case 8: /* SMaxSampleValue PERSAMPLE_MULTI */
+                ctx.persample_multi = 1;
+                TIFFSetField(tif, TIFFTAG_PERSAMPLE, PERSAMPLE_MULTI);
+                t1 = TIFFSetField(tif, TIFFTAG_SMAXSAMPLEVALUE, smax1);
+                if (!t1)
+                {
+                    first_failed++;
+                    if (TIFFGetField(tif, TIFFTAG_SMAXSAMPLEVALUE, &dp))
+                    {
+                        fprintf(stderr, "FAIL %s: set after initial OOM\n",
+                                label);
+                        TIFFClose(tif);
+                        return 0;
+                    }
+                }
+                else
+                {
+                    t2 = TIFFSetField(tif, TIFFTAG_SMAXSAMPLEVALUE, smax2);
+                    if (!t2)
+                    {
+                        replace_failed++;
+                        if (!TIFFGetField(tif, TIFFTAG_SMAXSAMPLEVALUE, &dp) ||
+                            dp == NULL || !double_eq(dp[0], 100.0) ||
+                            !double_eq(dp[5], 105.0))
+                        {
+                            fprintf(stderr, "FAIL %s: prior value lost\n",
+                                    label);
+                            TIFFClose(tif);
+                            return 0;
+                        }
+                    }
+                }
+                TIFFSetField(tif, TIFFTAG_PERSAMPLE, PERSAMPLE_MERGED);
+                ctx.persample_multi = 0;
+                break;
+            default:
+                break;
+        }
+
+        if (!check_directory_invariants(tif, sink, 0) || ctx.violations != 0)
+        {
+            fprintf(stderr, "FAIL %s limit=%ld: invariant/callback violation\n",
+                    label, (long)limit);
+            TIFFClose(tif);
+            return 0;
+        }
+        {
+            int wd_ok = TIFFWriteDirectory(tif);
+            if (!check_directory_invariants(tif, sink, 0) ||
+                ctx.violations != 0)
+            {
+                fprintf(stderr,
+                        "FAIL %s limit=%ld: post-write invariant violation\n",
+                        label, (long)limit);
+                TIFFClose(tif);
+                return 0;
+            }
+            if (t1 && t2 && wd_ok)
+            {
+                full_ok = 1;
+            }
+        }
+        TIFFClose(tif);
+        if (ctx.violations != 0 || ctx.cleanup_errors != 0)
+        {
+            fprintf(stderr,
+                    "FAIL %s limit=%ld: callback violation or cleanup "
+                    "diagnostic\n",
+                    label, (long)limit);
+            return 0;
+        }
+        if (full_ok)
+        {
+            break;
+        }
+    }
+
+    if (!full_ok || first_failed == 0 || replace_failed == 0)
+    {
+        fprintf(stderr,
+                "FAIL %s sweep coverage: ok=%d first_fail=%d replace_fail=%d\n",
+                label, full_ok, first_failed, replace_failed);
+        return 0;
+    }
+    return 1;
+}
+
+int test_setfield_sweep(FILE *sink)
+{
+    static const char *const labels[] = {"ExtraSamples",
+                                         "Matteing",
+                                         "SubIFD",
+                                         "ReferenceBlackWhite",
+                                         "InkNames",
+                                         "SMinSampleValue(scalar)",
+                                         "SMaxSampleValue(scalar)",
+                                         "SMinSampleValue(multi)",
+                                         "SMaxSampleValue(multi)"};
+    for (int i = 0; i < 9; i++)
+    {
+        if (!test_single_tag_sweep(i, labels[i], sink))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The explicit ExtraSamples values written by build_read_fixture(). */
+const uint16_t kFixtureExtraSamples[4] = {
+    EXTRASAMPLE_ASSOCALPHA, EXTRASAMPLE_UNASSALPHA, EXTRASAMPLE_UNSPECIFIED,
+    EXTRASAMPLE_UNSPECIFIED};
+
+int build_read_fixture(MemoryTiff *mf, uint16_t spp, uint16_t n_extra,
+                       int two_ifds)
+{
+    TIFF *tif;
+    uint16_t es[4];
+    float rbw[6] = {0.0f, 255.0f, 0.0f, 255.0f, 0.0f, 255.0f};
+    char inks[] = "Red\0Green\0Blue\0Alpha\0Extra1\0Extra2";
+    uint8_t row[4 * 8];
+
+    memcpy(es, kFixtureExtraSamples, sizeof(es));
+    memset(row, 0x42, sizeof(row));
+    tif = open_mem(mf, "w", 0, NULL);
+    if (!tif)
+    {
+        return 0;
+    }
+
+    for (int d = 0; d < (two_ifds ? 2 : 1); d++)
+    {
+        int ok =
+            TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 4) &&
+            TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 1) &&
+            TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8) &&
+            TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, spp) &&
+            TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB) &&
+            TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG) &&
+            TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 1) &&
+            TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE, rbw) &&
+            TIFFSetField(tif, TIFFTAG_SMINSAMPLEVALUE, 0.0) &&
+            TIFFSetField(tif, TIFFTAG_SMAXSAMPLEVALUE, 255.0) &&
+            TIFFSetField(tif, TIFFTAG_INKNAMES, (uint16_t)sizeof(inks), inks);
+        if (n_extra > 0)
+        {
+            ok &= TIFFSetField(tif, TIFFTAG_EXTRASAMPLES, n_extra, es);
+        }
+        ok &= (TIFFWriteScanline(tif, row, 0, 0) == 1);
+        ok &= TIFFWriteDirectory(tif);
+        if (!ok)
+        {
+            TIFFClose(tif);
+            return 0;
+        }
+    }
+    TIFFClose(tif);
+    return 1;
+}
+
+int sweep_read_fixture(const char *label, uint16_t spp, uint16_t n_extra,
+                       int two_ifds, FILE *sink)
+{
+    MemoryTiff mf;
+    int succeeded = 0;
+    int open_failures = 0;
+    int dir1_failures = 0;
+    int warnings_checked = 0;
+    int extension_warnings = 0;
+
+    if (!build_read_fixture(&mf, spp, n_extra, two_ifds))
+    {
+        fprintf(stderr, "FAIL: cannot build fixture %s\n", label);
+        return 0;
+    }
+
+    for (tmsize_t limit = 1; limit <= 16384; limit++)
+    {
+        CallbackCtx ctx;
+        TIFF *tif;
+
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.sink = sink;
+        ctx.expect_extra = (uint16_t)(spp - 3);
+        ctx.explicit_extra = n_extra;
+        ctx.explicit_values = kFixtureExtraSamples;
+        tif = open_mem(&mf, "r", limit, &ctx);
+        extension_warnings += ctx.extension_warnings;
+        ctx.extension_warnings = 0;
+        if (ctx.extension_violations != 0)
+        {
+            fprintf(stderr, "FAIL %s limit=%ld: ExtraSamples warning state\n",
+                    label, (long)limit);
+            if (tif)
+            {
+                TIFFClose(tif);
+            }
+            return 0;
+        }
+        if (!tif)
+        {
+            open_failures++;
+            if (ctx.violations != 0 || ctx.cleanup_errors != 0)
+            {
+                fprintf(stderr,
+                        "FAIL %s limit=%ld: callback violation on failed "
+                        "open\n",
+                        label, (long)limit);
+                return 0;
+            }
+            continue;
+        }
+        warnings_checked += ctx.warnings_seen;
+        if (!check_directory_invariants(tif, sink, 0) || ctx.violations != 0)
+        {
+            fprintf(stderr, "FAIL %s limit=%ld: invariant violation\n", label,
+                    (long)limit);
+            TIFFClose(tif);
+            return 0;
+        }
+        {
+            TIFFRGBAImage img;
+            char emsg[1024] = "";
+            if (TIFFRGBAImageBegin(&img, tif, 0, emsg))
+            {
+                TIFFRGBAImageEnd(&img);
+            }
+        }
+        int dir1_ok = 1;
+        if (two_ifds)
+        {
+            dir1_ok = TIFFSetDirectory(tif, 1);
+            if (!dir1_ok)
+            {
+                dir1_failures++;
+            }
+            if (!check_directory_invariants(tif, sink, 0) ||
+                ctx.violations != 0)
+            {
+                fprintf(stderr, "FAIL %s limit=%ld: dir1 invariant violation\n",
+                        label, (long)limit);
+                TIFFClose(tif);
+                return 0;
+            }
+        }
+        if (dir1_ok)
+        {
+            uint16_t c16 = 0;
+            const uint16_t *u16p = NULL;
+            const float *fp = NULL;
+            const char *inkp = NULL;
+            uint16_t expected_extra = (uint16_t)(spp - 3);
+            int es_ok =
+                TIFFGetFieldDefaulted(tif, TIFFTAG_EXTRASAMPLES, &c16, &u16p) &&
+                c16 == expected_extra && u16p != NULL;
+            if (es_ok)
+            {
+                for (uint16_t i = n_extra; i < expected_extra; i++)
+                {
+                    if (u16p[i] != EXTRASAMPLE_UNSPECIFIED)
+                    {
+                        es_ok = 0;
+                    }
+                }
+            }
+            if (es_ok && TIFFGetField(tif, TIFFTAG_REFERENCEBLACKWHITE, &fp) &&
+                fp != NULL && TIFFGetField(tif, TIFFTAG_INKNAMES, &inkp) &&
+                inkp != NULL)
+            {
+                succeeded = 1;
+            }
+        }
+        /* TIFFSetDirectory(1) reads the second directory, which warns in
+         * the same way. */
+        extension_warnings += ctx.extension_warnings;
+        ctx.extension_warnings = 0;
+        TIFFClose(tif);
+        if (ctx.extension_violations != 0 || ctx.violations != 0 ||
+            ctx.cleanup_errors != 0)
+        {
+            fprintf(stderr,
+                    "FAIL %s limit=%ld: ExtraSamples warning state, callback "
+                    "violation or cleanup diagnostic\n",
+                    label, (long)limit);
+            return 0;
+        }
+        if (succeeded)
+        {
+            break;
+        }
+    }
+    if (!succeeded || open_failures == 0 || (two_ifds && dir1_failures == 0) ||
+        warnings_checked == 0 || extension_warnings == 0)
+    {
+        fprintf(stderr,
+                "FAIL read fixture %s coverage: ok=%d open_fail=%d "
+                "dir1_fail=%d warnings=%d extension_warnings=%d\n",
+                label, succeeded, open_failures, dir1_failures,
+                warnings_checked, extension_warnings);
+        return 0;
+    }
+    return 1;
+}
+
+typedef struct
+{
+    /* Set only around the TIFFSetField(TIFFTAG_INKNAMES) call under test. */
+    int armed;
+    int seen_diag;
+    int getter_ok;
+    int do_unset;
+} InkCallbackCtx;
+
+int inknames_diag_cb(TIFF *tif, void *user_data, const char *module,
+                     const char *fmt, va_list ap)
+{
+    InkCallbackCtx *ictx = (InkCallbackCtx *)user_data;
+    const char *inkp = NULL;
+    uint16_t ninks = 0;
+    (void)module;
+    (void)fmt;
+    (void)ap;
+    if (ictx && ictx->armed && tif != NULL && !ictx->seen_diag)
+    {
+        ictx->seen_diag = 1;
+        if (TIFFGetField(tif, TIFFTAG_INKNAMES, &inkp) && inkp != NULL &&
+            strcmp(inkp, "Cyan") == 0 &&
+            TIFFGetField(tif, TIFFTAG_NUMBEROFINKS, &ninks) && ninks == 2)
+        {
+            ictx->getter_ok = 1;
+        }
+        if (ictx->do_unset)
+        {
+            TIFFUnsetField(tif, TIFFTAG_INKNAMES);
+        }
+    }
+    return 1;
+}
+
+int test_inknames_first_install_callback(void)
+{
+    char inks[] = "Cyan\0Magenta";
+    for (int do_unset = 0; do_unset <= 1; do_unset++)
+    {
+        MemoryTiff mf;
+        InkCallbackCtx ictx;
+        TIFFOpenOptions *opts = TIFFOpenOptionsAlloc();
+        TIFF *tif;
+        const char *inkp = NULL;
+
+        memset(&ictx, 0, sizeof(ictx));
+        ictx.do_unset = do_unset;
+        if (!opts)
+        {
+            return 0;
+        }
+        TIFFOpenOptionsSetErrorHandlerExtR(opts, inknames_diag_cb, &ictx);
+        tif = mf.open("w", opts);
+        TIFFOpenOptionsFree(opts);
+        if (!tif)
+        {
+            return 0;
+        }
+
+        if (!TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 4) ||
+            !TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 1) ||
+            !TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8) ||
+            !TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 6) ||
+            !TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB) ||
+            !TIFFSetField(tif, TIFFTAG_NUMBEROFINKS, (uint16_t)6))
+        {
+            fprintf(stderr, "FAIL: first-install InkNames setup failed\n");
+            TIFFClose(tif);
+            return 0;
+        }
+        ictx.armed = 1;
+        const int set_ok =
+            TIFFSetField(tif, TIFFTAG_INKNAMES, (uint16_t)sizeof(inks), inks);
+        ictx.armed = 0;
+        if (!set_ok)
+        {
+            fprintf(stderr, "FAIL: first-install InkNames set failed\n");
+            TIFFClose(tif);
+            return 0;
+        }
+        if (!ictx.seen_diag || !ictx.getter_ok)
+        {
+            fprintf(stderr,
+                    "FAIL: InkNames first-install callback visibility "
+                    "(seen=%d ok=%d)\n",
+                    ictx.seen_diag, ictx.getter_ok);
+            TIFFClose(tif);
+            return 0;
+        }
+        if (do_unset && TIFFGetField(tif, TIFFTAG_INKNAMES, &inkp) != 0)
+        {
+            fprintf(stderr,
+                    "FAIL: epilogue re-set FIELD_INKNAMES after callback "
+                    "TIFFUnsetField\n");
+            TIFFClose(tif);
+            return 0;
+        }
+        TIFFClose(tif);
+    }
+    return 1;
+}
+
+TIFFExtendProc g_prev_extender = NULL;
+TIFFVSetMethod g_orig_vsetfield = NULL;
+uint32_t g_reject_tag = 0;
+int g_reject_hits = 0;
+
+int rejecting_vsetfield(TIFF *tif, uint32_t tag, va_list ap)
+{
+    if (tag == g_reject_tag)
+    {
+        g_reject_hits++;
+        return 0;
+    }
+    return g_orig_vsetfield(tif, tag, ap);
+}
+
+void rejecting_tag_extender(TIFF *tif)
+{
+    TIFFTagMethods *methods = TIFFAccessTagMethods(tif);
+    g_orig_vsetfield = methods->vsetfield;
+    methods->vsetfield = rejecting_vsetfield;
+    if (g_prev_extender)
+    {
+        g_prev_extender(tif);
+    }
+}
+
+int test_smin_smax_wrapped_vsetfield_reject(FILE *sink)
+{
+    static const uint32_t reject_tags[2] = {TIFFTAG_SMINSAMPLEVALUE,
+                                            TIFFTAG_SMAXSAMPLEVALUE};
+    MemoryTiff mf;
+
+    if (!build_read_fixture(&mf, 4, 1, 0))
+    {
+        return 0;
+    }
+
+    for (int i = 0; i < 2; i++)
+    {
+        CallbackCtx ctx;
+        TIFF *tif;
+
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.sink = sink;
+        g_reject_tag = reject_tags[i];
+        g_reject_hits = 0;
+        g_orig_vsetfield = NULL;
+        g_prev_extender = TIFFSetTagExtender(rejecting_tag_extender);
+
+        tif = open_mem(&mf, "r", 0, &ctx);
+
+        TIFFSetTagExtender(g_prev_extender);
+        g_prev_extender = NULL;
+
+        if (tif != NULL || g_reject_hits == 0 || ctx.violations != 0 ||
+            ctx.cleanup_errors != 0)
+        {
+            fprintf(stderr,
+                    "FAIL: wrapped vsetfield rejecting tag 0x%x not honored "
+                    "(tif=%p hits=%d violations=%d cleanup=%d)\n",
+                    (unsigned)reject_tags[i], (void *)tif, g_reject_hits,
+                    ctx.violations, ctx.cleanup_errors);
+            if (tif)
+            {
+                TIFFClose(tif);
+            }
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* Owns the TIFFPrintDirectory() sink so that a failed test cannot leak it.
+ * Printing every directory exercises each getter on the state left by a
+ * failed or re-entrant setter. */
+struct SinkCloser
+{
+    void operator()(FILE *f) const
+    {
+        if (f)
+        {
+            fclose(f);
+        }
+    }
+};
+using Sink = std::unique_ptr<FILE, SinkCloser>;
+
+Sink openSink() { return Sink(tmpfile()); }
+
+TEST(DirArrayAllocFailure, NullAndEdgeInputsKeepPriorValues)
+{
+    Sink sink = openSink();
+    EXPECT_TRUE(test_null_and_edge_inputs(sink.get()));
+}
+
+TEST(DirArrayAllocFailure, InkNamesFirstInstallIsCommittedBeforeCallbacks)
+{
+    EXPECT_TRUE(test_inknames_first_install_callback());
+}
+
+TEST(DirArrayAllocFailure, WrappedVSetFieldMayRejectSMinSMax)
+{
+    Sink sink = openSink();
+    EXPECT_TRUE(test_smin_smax_wrapped_vsetfield_reject(sink.get()));
+}
+
+TEST(DirArrayAllocFailure, SetFieldSweepUnderCumulatedLimit)
+{
+    Sink sink = openSink();
+    EXPECT_TRUE(test_setfield_sweep(sink.get()));
+}
+
+TEST(DirArrayAllocFailure, ReadDirectoryAutoExtendsExtraSamples)
+{
+    /* RGB + 6 samples + 2 explicit ExtraSamples: exercises
+     * setExtraSamples() and tif_dirread.c auto-extension to 3 ExtraSamples
+     * with a warning callback. */
+    Sink sink = openSink();
+    EXPECT_TRUE(sweep_read_fixture("rgb-6spp-2extra", 6, 2, 0, sink.get()));
+}
+
+TEST(DirArrayAllocFailure, ReadDirectoryInfersMissingExtraSamples)
+{
+    /* RGB + 5 samples + 0 explicit ExtraSamples: exercises auto-extension
+     * from old_extrasamples == 0 and checks the inferred zero-filled tail
+     * through TIFFGetFieldDefaulted(). */
+    Sink sink = openSink();
+    EXPECT_TRUE(sweep_read_fixture("rgb-5spp-0extra", 5, 0, 0, sink.get()));
+}
+
+TEST(DirArrayAllocFailure, SecondDirectoryReadKeepsFieldsConsistent)
+{
+    /* Two IFDs: under every limit, a failed or successful
+     * TIFFSetDirectory(1) leaves consistent ExtraSamples state, and some
+     * limit reads the second directory completely. */
+    Sink sink = openSink();
+    EXPECT_TRUE(
+        sweep_read_fixture("two-ifd-rgb-6spp-2extra", 6, 2, 1, sink.get()));
 }
 
 } // namespace

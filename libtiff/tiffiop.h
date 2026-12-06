@@ -2485,6 +2485,21 @@ extern "C"
                                             const char *module);
 
     /**
+     * @brief Test whether a handle uses the library's default tag setter.
+     * @ingroup libtiff_private_tag_access
+     *
+     * Checks whether tif is non-NULL and tif->tif_tagmethods.vsetfield points
+     * directly to _TIFFVSetField(), allowing internal directory loading paths
+     * to distinguish unwrapped handles from codec- or client-wrapped tag
+     * setters. Does not allocate, emit diagnostics, or mutate state.
+     *
+     * @param[in] tif TIFF handle to inspect, or NULL.
+     * @return Nonzero if tif uses the default _TIFFVSetField() directly, zero
+     * otherwise.
+     */
+    extern int _TIFFHasDefaultVSetField(const TIFF *tif);
+
+    /**
      * @brief Multiply two unsigned values with an overflow check, and record
      * an overflow in a caller-provided flag.
      * @ingroup libtiff_private_arithmetic

@@ -3061,18 +3061,18 @@ extern "C"
      * disallowed changes after writing begins are diagnosed and rejected
      * (ImageLength is a special exception). Codec selection may clean up and
      * reinitialise codec state. Core setters copy arrays/strings without taking
-     * ownership, but ExtraSamples may repair a caller element in place. Input
-     * storage must not alias replaced owned storage. Failure can discard old
-     * values, alter codec/related tags, or leave a partial custom entry; there
-     * is no rollback. Some void array-copy helpers lose data on allocation
-     * failure without changing the setter's success result. Diagnostics and
-     * errno alone do not establish success.
+     * ownership; ExtraSamples converts Corel value 999 in its copy, not in the
+     * caller's array. Input storage must not alias replaced owned storage.
+     * Failure can discard old values, alter codec/related tags, or leave a
+     * partial custom entry; there is no rollback. Some void array-copy helpers
+     * lose data on allocation failure without changing the setter's success
+     * result. Diagnostics and errno alone do not establish success.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
      * locking.
      * @param[in] tag Registered tag or pseudo-tag number.
-     * @param[in,out] ... Promoted tag-specific values and borrowed buffers;
-     * ExtraSamples may be repaired in place. See @ref tag_arguments.
+     * @param[in] ... Promoted tag-specific values and borrowed buffers. See
+     * @ref tag_arguments.
      * @return One when accepted, zero on rejection or detected failure;
      * acceptance is not proof that every array allocation succeeded.
      */
@@ -3087,12 +3087,12 @@ extern "C"
      * disallowed changes after writing begins are diagnosed and rejected
      * (ImageLength is a special exception). Codec selection may clean up and
      * reinitialise codec state. Core setters copy arrays/strings without taking
-     * ownership, but ExtraSamples may repair a caller element in place. Input
-     * storage must not alias replaced owned storage. Failure can discard old
-     * values, alter codec/related tags, or leave a partial custom entry; there
-     * is no rollback. Some void array-copy helpers lose data on allocation
-     * failure without changing the setter's success result. Diagnostics and
-     * errno alone do not establish success.
+     * ownership; ExtraSamples converts Corel value 999 in its copy, not in the
+     * caller's array. Input storage must not alias replaced owned storage.
+     * Failure can discard old values, alter codec/related tags, or leave a
+     * partial custom entry; there is no rollback. Some void array-copy helpers
+     * lose data on allocation failure without changing the setter's success
+     * result. Diagnostics and errno alone do not establish success.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
      * locking.
