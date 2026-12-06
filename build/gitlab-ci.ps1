@@ -1,18 +1,20 @@
 # PowerShell script for Windows CI builds with Visual Studio
 # Used by GitLab CI for VS2026 and VS2022 builds
 #
-# Usage: pwsh build/gitlab-ci.ps1 <generator> <build_type> [static]
-#   generator:  CMake generator (e.g., "Ninja", "Visual Studio 17 2022")
-#   build_type: Release or Debug
-#   static:     Optional, use "static" for static library build
+# Usage: pwsh build/gitlab-ci.ps1 <generator> <build_types> [static]
+#   generator:   CMake generator (e.g., "Ninja", "Ninja Multi-Config")
+#   build_types: Release, Debug, or a comma-separated list such as
+#                "Debug,Release", which needs a multi-config generator.
+#                The build types are built, installed, tested and used to
+#                build the downstream test projects one after another.
+#   static:      Optional, use "static" for static library build
 
 param(
     [Parameter(Mandatory=$true, Position=0)]
     [string]$Generator,
 
     [Parameter(Mandatory=$true, Position=1)]
-    [ValidateSet("Release", "Debug")]
-    [string]$BuildType,
+    [string]$BuildTypes,
 
     [Parameter(Position=2)]
     [string]$LinkType = ""
@@ -20,6 +22,19 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+$Configs = @($BuildTypes -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($Config in $Configs) {
+    if ($Config -notin @("Release", "Debug")) {
+        throw "Invalid build type '$Config' (use Release, Debug or a comma-separated list)"
+    }
+}
+$MultiConfig = $Generator -like "*Multi-Config"
+if ($Configs.Count -gt 1 -and -not $MultiConfig) {
+    throw "Several build types ($BuildTypes) need a multi-config generator, not '$Generator'"
+}
+# The downstream test projects are single-configuration builds.
+$TestGenerator = $Generator -replace " Multi-Config$", ""
 
 # Paths
 $SourceDir = $PSScriptRoot | Split-Path -Parent
@@ -148,7 +163,6 @@ function Invoke-CMakeConfigure {
     try {
         $cmakeArgs = @(
             "-G", $Generator,
-            "-DCMAKE_BUILD_TYPE=$BuildType",
             "-DCMAKE_INSTALL_PREFIX=$InstallDir",
             "-DCMAKE_UNITY_BUILD=ON",
             "-Dfatal-warnings=ON",
@@ -186,6 +200,12 @@ function Invoke-CMakeConfigure {
             }
         }
 
+        if ($MultiConfig) {
+            $cmakeArgs += "-DCMAKE_CONFIGURATION_TYPES=$($Configs -join ';')"
+        } else {
+            $cmakeArgs += "-DCMAKE_BUILD_TYPE=$($Configs[0])"
+        }
+
         # Static or shared build
         if ($LinkType.ToLower() -eq "static") {
             Write-Host "Building STATIC libraries"
@@ -209,7 +229,8 @@ function Invoke-CMakeConfigure {
 }
 
 function Invoke-CMakeBuild {
-    Write-Header "Building"
+    param([string]$BuildType)
+    Write-Header "Building ($BuildType)"
 
     Push-Location $BuildDir
     try {
@@ -227,7 +248,8 @@ function Invoke-CMakeBuild {
 }
 
 function Invoke-CMakeInstall {
-    Write-Header "Installing"
+    param([string]$BuildType)
+    Write-Header "Installing ($BuildType)"
 
     Push-Location $BuildDir
     try {
@@ -245,7 +267,8 @@ function Invoke-CMakeInstall {
 }
 
 function Test-InstalledPdb {
-    Write-Header "Checking Installed PDB Files"
+    param([string]$BuildType)
+    Write-Header "Checking Installed PDB Files ($BuildType)"
 
     # Only a Debug build writes PDB files; Release has no debug information.
     if ($BuildType -ne "Debug") {
@@ -275,7 +298,8 @@ function Test-InstalledPdb {
 }
 
 function Invoke-CTest {
-    Write-Header "Running Tests"
+    param([string]$BuildType)
+    Write-Header "Running Tests ($BuildType)"
 
     Push-Location $BuildDir
     try {
@@ -294,7 +318,8 @@ function Invoke-CTest {
 }
 
 function Invoke-TestProjectBuild {
-    Write-Header "Building Test Project (find_package CONFIG)"
+    param([string]$BuildType)
+    Write-Header "Building Test Project (find_package CONFIG, $BuildType)"
 
     $TiffDir = Join-Path $InstallDir "lib\cmake\tiff"
 
@@ -334,7 +359,7 @@ function Invoke-TestProjectBuild {
     Push-Location $TestBuildDir
     try {
         $testCmakeArgs = @(
-            "-G", $Generator,
+            "-G", $TestGenerator,
             "-DCMAKE_BUILD_TYPE=$BuildType",
             "-DTiff_DIR=$TiffDir",
             "-S", (Join-Path $SourceDir "build\test_cmake"),
@@ -367,7 +392,7 @@ function Invoke-TestProjectBuild {
     Push-Location $TestNoTargetBuildDir
     try {
         $testNoTargetArgs = @(
-            "-G", $Generator,
+            "-G", $TestGenerator,
             "-DCMAKE_BUILD_TYPE=$BuildType",
             "-DTiff_DIR=$TiffDir",
             "-S", (Join-Path $SourceDir "build\test_cmake_no_target"),
@@ -402,7 +427,7 @@ function Invoke-TestProjectBuild {
     Push-Location $TestCodecsBuildDir
     try {
         $testCodecsArgs = @(
-            "-G", $Generator,
+            "-G", $TestGenerator,
             "-DCMAKE_BUILD_TYPE=$BuildType",
             "-DTiff_DIR=$TiffDir",
             "-S", (Join-Path $SourceDir "build\test_cmake_codecs"),
@@ -445,7 +470,7 @@ function Invoke-TestProjectBuild {
 # Main execution
 Write-Header "LibTIFF Windows CI Build"
 Write-Host "Generator:   $Generator"
-Write-Host "Build Type:  $BuildType"
+Write-Host "Build Types: $($Configs -join ', ')"
 Write-Host "Link Type:   $(if ($LinkType) { $LinkType } else { 'shared (default)' })"
 Write-Host "Source Dir:  $SourceDir"
 Write-Host "Build Dir:   $BuildDir"
@@ -454,10 +479,12 @@ Write-Host "Install Dir: $InstallDir"
 Initialize-Vcpkg
 Initialize-VisualStudio
 Invoke-CMakeConfigure
-Invoke-CMakeBuild
-Invoke-CMakeInstall
-Test-InstalledPdb
-Invoke-CTest
-Invoke-TestProjectBuild
+foreach ($Config in $Configs) {
+    Invoke-CMakeBuild $Config
+    Invoke-CMakeInstall $Config
+    Test-InstalledPdb $Config
+    Invoke-CTest $Config
+    Invoke-TestProjectBuild $Config
+}
 
 Write-Header "Build Completed Successfully"

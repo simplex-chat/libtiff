@@ -242,8 +242,8 @@ To promote a function:
 Command-line tool tests
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-Each supported tool has a suite (``test_tool_<name>.cpp``, built as
-``unit_tool_<name>``) which runs the tool as a child process through
+Each supported tool has a suite (``test_tool_<name>.cpp``) which runs the
+tool as a child process through
 ``test/unit/tool_runner.h`` and checks its output, diagnostics and exit
 status.  ``runTool()`` runs a tool with the given arguments and returns a
 ``ToolResult`` holding the exit code and the captured standard output and
@@ -251,11 +251,20 @@ standard error (text mode folds CRLF, ``runToolRaw()`` keeps the bytes);
 ``toolPath()`` composes the executable path from the
 ``TIFFTEST_TOOLS_DIR`` compile definition, which both build systems set.
 The tool suites therefore require the tools to be built (CMake
-``tiff-tools``, Automake ``TIFF_TOOLS``), and their build-file entries
-differ from the plain black-box pattern: follow an existing
-``unit_tool_*`` entry when adding one.  The ``unit_tool_addtiffo`` suite
-drives the contrib ``addtiffo`` tool instead, so it requires contrib to be
-built (CMake ``tiff-contrib``, Automake ``TIFF_CONTRIB``).
+``tiff-tools``, Automake ``TIFF_TOOLS``).  They link only the public
+library, so they are all built into one program, ``unit_tools``, rather
+than one program per tool: add a new suite's source file to
+``unit_tools_SOURCES`` in ``test/unit/Makefile.am`` and its tool name to
+``tiff_tool_suites`` in ``test/unit/CMakeLists.txt``.  CMake registers
+each suite as its own test, ``unit_tool_<name>``, which runs
+``unit_tools`` with a ``--gtest_filter`` of the suite names defined (by
+``TEST``, ``TEST_F`` and ``TEST_P``) in its source file, so the suites
+still run in parallel; ``unit_tool_other`` runs any test that no filter
+matched.  Give a suite's tests suite names that are unique to that file.
+The ``unit_tool_addtiffo`` suite drives the contrib ``addtiffo`` tool
+instead, which is built in another directory, so it remains a program of
+its own and requires contrib to be built (CMake ``tiff-contrib``,
+Automake ``TIFF_CONTRIB``).
 
 ``test/unit/tiff_image_compare.h`` supports these suites with the image
 corpus and output checks: ``imagePath()`` and ``refPath()`` locate the

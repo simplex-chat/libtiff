@@ -50,6 +50,8 @@ if(NOT ZSTD_LIBRARY)
                NAMES ${ZSTD_NAMES_DEBUG}
                PATH_SUFFIXES lib)
 
+  include("${CMAKE_CURRENT_LIST_DIR}/TiffLibraryConfigurations.cmake")
+  tiff_assign_library_configurations(ZSTD)
   include(SelectLibraryConfigurations)
   select_library_configurations(ZSTD)
 endif()

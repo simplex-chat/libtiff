@@ -54,6 +54,8 @@ if(NOT Deflate_LIBRARY)
                NAMES ${Deflate_NAMES_DEBUG}
                PATH_SUFFIXES lib)
 
+  include("${CMAKE_CURRENT_LIST_DIR}/TiffLibraryConfigurations.cmake")
+  tiff_assign_library_configurations(Deflate)
   include(SelectLibraryConfigurations)
   select_library_configurations(Deflate)
 endif()

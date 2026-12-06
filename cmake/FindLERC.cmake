@@ -40,6 +40,8 @@ if(NOT LERC_LIBRARY)
                NAMES ${LERC_NAMES}
                PATH_SUFFIXES lib)
 
+  include("${CMAKE_CURRENT_LIST_DIR}/TiffLibraryConfigurations.cmake")
+  tiff_assign_library_configurations(LERC)
   include(SelectLibraryConfigurations)
   select_library_configurations(LERC)
 endif()

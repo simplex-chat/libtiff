@@ -196,98 +196,85 @@ if(CXX_SUPPORT)
   target_link_libraries(unit_stream PRIVATE tiffxx)
 endif()
 # The tool subprocess suites drive the command-line tools as child
-# processes, so they need the tools to be built.
+# processes, so they need the tools to be built.  They link nothing but
+# the public library, so they are built into one program, unit_tools, to
+# save linking a program per tool.  Each suite is still registered as its
+# own test, unit_tool_<tool>, by filtering on the GoogleTest suite names
+# found in its source file, so the suites run in parallel as before.
 if(tiff-tools)
-  tiff_public_test(tool_tiffcp)
-  target_compile_definitions(unit_tool_tiffcp PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffcp>")
-  # The suite also drives tiffsplit (split/join pipeline) and thumbnail.
-  add_dependencies(unit_tool_tiffcp tiffcp tiffsplit thumbnail)
-  tiff_public_test(tool_tiffdump)
-  target_compile_definitions(unit_tool_tiffdump PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffdump>")
-  add_dependencies(unit_tool_tiffdump tiffdump)
-  tiff_public_test(tool_tiffinfo)
-  target_compile_definitions(unit_tool_tiffinfo PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffinfo>")
-  add_dependencies(unit_tool_tiffinfo tiffinfo)
-  tiff_public_test(tool_tiffsplit)
-  target_compile_definitions(unit_tool_tiffsplit PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffsplit>")
-  add_dependencies(unit_tool_tiffsplit tiffsplit)
-  tiff_public_test(tool_tiff2rgba)
-  target_compile_definitions(unit_tool_tiff2rgba PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiff2rgba>")
-  add_dependencies(unit_tool_tiff2rgba tiff2rgba)
-  tiff_public_test(tool_tiff2bw)
-  target_compile_definitions(unit_tool_tiff2bw PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiff2bw>")
-  add_dependencies(unit_tool_tiff2bw tiff2bw)
-  # The tiffcrop suite also drives tiffcp (tiled-bilevel pipeline).
-  tiff_public_test(tool_tiffcrop)
-  target_compile_definitions(unit_tool_tiffcrop PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffcrop>")
-  add_dependencies(unit_tool_tiffcrop tiffcrop tiffcp)
-  tiff_public_test(tool_tiff2ps)
-  target_compile_definitions(unit_tool_tiff2ps PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiff2ps>")
-  add_dependencies(unit_tool_tiff2ps tiff2ps)
-  # The tiff2pdf suite also drives tiffcp (JPEG passthrough inputs).
-  tiff_public_test(tool_tiff2pdf)
-  target_compile_definitions(unit_tool_tiff2pdf PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiff2pdf>")
-  add_dependencies(unit_tool_tiff2pdf tiff2pdf tiffcp)
-  tiff_public_test(tool_ppm2tiff)
-  target_compile_definitions(unit_tool_ppm2tiff PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:ppm2tiff>")
-  add_dependencies(unit_tool_ppm2tiff ppm2tiff)
-  tiff_public_test(tool_fax2tiff)
-  target_compile_definitions(unit_tool_fax2tiff PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:fax2tiff>")
-  add_dependencies(unit_tool_fax2tiff fax2tiff)
-  tiff_public_test(tool_tiffmedian)
-  target_compile_definitions(unit_tool_tiffmedian PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffmedian>")
-  add_dependencies(unit_tool_tiffmedian tiffmedian)
-  tiff_public_test(tool_pal2rgb)
-  target_compile_definitions(unit_tool_pal2rgb PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:pal2rgb>")
-  add_dependencies(unit_tool_pal2rgb pal2rgb)
-  tiff_public_test(tool_tiffcmp)
-  target_compile_definitions(unit_tool_tiffcmp PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffcmp>")
-  add_dependencies(unit_tool_tiffcmp tiffcmp)
-  tiff_public_test(tool_tiffset)
-  target_compile_definitions(unit_tool_tiffset PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffset>")
-  add_dependencies(unit_tool_tiffset tiffset)
-  tiff_public_test(tool_tiffdither)
-  target_compile_definitions(unit_tool_tiffdither PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffdither>")
-  add_dependencies(unit_tool_tiffdither tiffdither)
-  tiff_public_test(tool_raw2tiff)
-  target_compile_definitions(unit_tool_raw2tiff PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:raw2tiff>")
-  add_dependencies(unit_tool_raw2tiff raw2tiff)
-  tiff_public_test(tool_rgb2ycbcr)
-  target_compile_definitions(unit_tool_rgb2ycbcr PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:rgb2ycbcr>")
-  add_dependencies(unit_tool_rgb2ycbcr rgb2ycbcr)
-  tiff_public_test(tool_thumbnail)
-  target_compile_definitions(unit_tool_thumbnail PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:thumbnail>")
-  add_dependencies(unit_tool_thumbnail thumbnail)
-  tiff_public_test(tool_fax2ps)
-  target_compile_definitions(unit_tool_fax2ps PRIVATE
-                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:fax2ps>")
-  add_dependencies(unit_tool_fax2ps fax2ps)
+  set(tiff_tool_suites
+      tiffcp tiffdump tiffinfo tiffsplit tiff2rgba tiff2bw tiffcrop tiff2ps
+      tiff2pdf ppm2tiff fax2tiff tiffmedian pal2rgb tiffcmp tiffset
+      tiffdither raw2tiff rgb2ycbcr thumbnail fax2ps)
   # tiffgt is only built with OpenGL and GLUT; its suite tests the
   # argument checks that run before the viewer needs a display.
   if(OPENGL_SUPPORT)
-    tiff_public_test(tool_tiffgt)
-    target_compile_definitions(unit_tool_tiffgt PRIVATE
-                               TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffgt>")
-    add_dependencies(unit_tool_tiffgt tiffgt)
+    list(APPEND tiff_tool_suites tiffgt)
+  endif()
+
+  set(tiff_tool_sources)
+  foreach(tool IN LISTS tiff_tool_suites)
+    list(APPEND tiff_tool_sources test_tool_${tool}.cpp)
+  endforeach()
+  add_executable(unit_tools ${tiff_tool_sources})
+  target_link_libraries(unit_tools PRIVATE
+                        tiff_test_support tiff GTest::gtest_main)
+  target_compile_features(unit_tools PRIVATE cxx_std_20)
+  target_compile_options(unit_tools PRIVATE ${tiff_unit_warnings})
+  set_target_properties(unit_tools PROPERTIES
+                        CXX_STANDARD 20
+                        CXX_STANDARD_REQUIRED ON
+                        UNITY_BUILD OFF)
+  # Every tool is built in the same directory.  The tiffcp suite also
+  # drives tiffsplit and thumbnail, and the tiffcrop and tiff2pdf suites
+  # also drive tiffcp.
+  target_compile_definitions(unit_tools PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffcp>")
+  add_dependencies(unit_tools ${tiff_tool_suites})
+
+  # The suite names come from the TEST, TEST_F and TEST_P definitions in
+  # each source file; a value-parameterized suite is run as
+  # <prefix>/<suite>.  Rerun CMake when a source file changes, so that a
+  # new suite is registered.
+  set(tiff_tool_filters)
+  foreach(tool IN LISTS tiff_tool_suites)
+    set(source ${CMAKE_CURRENT_SOURCE_DIR}/test_tool_${tool}.cpp)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+    file(STRINGS ${source} definitions
+         REGEX "^(TEST|TEST_F|TEST_P)\\([A-Za-z0-9_]+")
+    set(suites)
+    foreach(definition IN LISTS definitions)
+      string(REGEX REPLACE "^TEST(_F|_P)?\\(([A-Za-z0-9_]+).*" "\\2" suite
+             "${definition}")
+      list(APPEND suites ${suite})
+    endforeach()
+    list(REMOVE_DUPLICATES suites)
+    if(NOT suites)
+      message(FATAL_ERROR "No GoogleTest suites found in ${source}")
+    endif()
+    set(filter)
+    foreach(suite IN LISTS suites)
+      list(APPEND filter "${suite}.*" "*/${suite}.*")
+    endforeach()
+    list(JOIN filter ":" filter)
+    list(APPEND tiff_tool_filters ${filter})
+    add_test(NAME unit_tool_${tool}
+             COMMAND unit_tools --gtest_filter=${filter})
+    set_tests_properties(unit_tool_${tool} PROPERTIES LABELS unit)
+    if(tiff_test_path_env)
+      set_property(TEST unit_tool_${tool} APPEND PROPERTY ENVIRONMENT
+                   "${tiff_test_path_env}")
+    endif()
+  endforeach()
+  # Run anything the filters above missed (for example a test defined
+  # through a macro), so that no test is silently left out.
+  list(JOIN tiff_tool_filters ":" tiff_tool_filters)
+  add_test(NAME unit_tool_other
+           COMMAND unit_tools --gtest_filter=-${tiff_tool_filters})
+  set_tests_properties(unit_tool_other PROPERTIES LABELS unit)
+  if(tiff_test_path_env)
+    set_property(TEST unit_tool_other APPEND PROPERTY ENVIRONMENT
+                 "${tiff_test_path_env}")
   endif()
 endif()
 # The addtiffo suite drives the contrib addtiffo tool, which is only built

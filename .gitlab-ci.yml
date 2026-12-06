@@ -13,24 +13,48 @@ stages:
   - static-analysis
   - pages
 
-# Basic build that runs on all repositories (including forks)
-# This acts as a gate - if this fails, other jobs won't run
-# Split into two jobs because tags cannot be set conditionally
+# Most jobs build with "Ninja Multi-Config" and build, install and test
+# each listed build type in turn (see build/gitlab-ci), so that one job
+# covers both the Debug and the Release configuration.  Ninja is the
+# default generator; job names only mention the exceptions.
+
+# Doxygen warnings log, saved for the jobs that build with -Ddoxygen=ON.
+# Later-stage jobs receive the artifacts of earlier stages, so keep the log
+# outside cmake-build: those jobs create cmake-build themselves.
+.doxygen-log:
+  after_script:
+    - mkdir -p doxygen-warnings
+    - cp cmake-build/doc/doxygen/warnings.log "doxygen-warnings/$CI_JOB_NAME.log" || true
+  artifacts:
+    name: $CI_PROJECT_NAME-$CI_JOB_NAME
+    when: always
+    paths:
+    - doxygen-warnings/
+
+# Basic build that runs on all repositories (including forks).  This acts
+# as a gate: if it fails, the other jobs do not run.  It builds the
+# library, tools, tests and the Doxygen library reference in the Debug and
+# Release configurations, runs the test suite, and fails on any Doxygen
+# warning other than a graph size limit, and on missing briefs, parameter
+# documentation, parameter directions or return contracts.
+# Split into two jobs because tags cannot be set conditionally.
+
+.basic-build:
+  extends: .doxygen-log
+  stage: pre-build
+  script:
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release doxygen
 
 basic-build-fork:
-  stage: pre-build
+  extends: .basic-build
   tags: [saas-linux-small-amd64]
   rules:
     - if: '$CI_PROJECT_PATH != "libtiff/libtiff"'
-  script:
-    - sh build/gitlab-ci cmake "Unix Makefiles" Debug static
 
 basic-build:
-  stage: pre-build
+  extends: .basic-build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-  script:
-    - sh build/gitlab-ci cmake "Unix Makefiles" Debug static
 
 # Check that the sources are formatted with the clang-format version in the
 # CI image, which must match the version pinned for pre-commit. Like the
@@ -59,50 +83,11 @@ clang-format-check:
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
 
-# Doxygen library reference with Graphviz graphs. The build fails on any
-# Doxygen warning other than a graph size limit, and on missing briefs,
-# parameter documentation, parameter directions or return contracts.
-# Like the basic build, these run in the pre-build stage and act as a gate:
-# if any fails, the main builds do not run. This also runs on forks so that
-# merge requests are checked.
-
-.doxygen-check:
-  stage: pre-build
-  script:
-    - sh build/gitlab-ci cmake "Ninja" Debug doxygen
-  # Later-stage jobs receive the artifacts of earlier stages, so keep the log
-  # outside cmake-build: those jobs create cmake-build themselves.
-  after_script:
-    - mkdir -p doxygen-warnings
-    - cp cmake-build/doc/doxygen/warnings.log "doxygen-warnings/$CI_JOB_NAME.log" || true
-  artifacts:
-    name: $CI_PROJECT_NAME-$CI_JOB_NAME
-    when: always
-    paths:
-    - doxygen-warnings/
-
-doxygen-check-fork:
-  extends: .doxygen-check
-  tags: [saas-linux-small-amd64]
-  rules:
-    - if: '$CI_PROJECT_PATH != "libtiff/libtiff"'
-
-doxygen-check:
-  extends: .doxygen-check
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-
-# Oldest supported Doxygen (Ubuntu 24.04 provides 1.9.8)
-doxygen-check-old:
-  extends: .doxygen-check
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-  image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
-
 # All jobs below only run on the main libtiff/libtiff repository
-# Forks will only run the basic-build-fork and doxygen-check-fork jobs above
+# Forks will only run the basic-build-fork and clang-format-check-fork jobs
+# above
 
-linux-ac-current:
+linux-ac:
   stage: build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
@@ -125,19 +110,12 @@ linux-ac-old:
   after_script:
     - 'cat autoconf-build/test/test-suite.log'
 
-linux-cmake-make-current:
+linux-cmake-static:
   stage: build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
-    - sh build/gitlab-ci cmake "Unix Makefiles" Release
-
-linux-cmake-make-current-static:
-  stage: build
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-  script:
-    - sh build/gitlab-ci cmake "Unix Makefiles" Release static
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release static
 
 linux-cmake-c-only:
   stage: build
@@ -146,12 +124,16 @@ linux-cmake-c-only:
   script:
     - sh build/gitlab-ci cmake "Ninja" Debug conly
 
-linux-cmake-ninja-current:
+# Oldest supported toolchain, CMake and Doxygen (Ubuntu 24.04 provides
+# GCC 13, CMake 3.28 and Doxygen 1.9.8).
+linux-cmake-old:
+  extends: .doxygen-log
   stage: build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
   script:
-    - sh build/gitlab-ci cmake "Ninja" Debug
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release doxygen
 
 # Unit tests and coverage. gcovr prints a TOTAL line, which GitLab parses for
 # the coverage percentage; the Cobertura report annotates merge request diffs.
@@ -167,7 +149,7 @@ coverage:
     - /opt/gcovr/bin/pip install --quiet gcovr==8.9
     - export PATH="/opt/gcovr/bin:$PATH"
     - gcovr --version
-    - sh build/gitlab-ci cmake "Unix Makefiles" Debug coverage
+    - sh build/gitlab-ci cmake "Ninja" Debug coverage
   coverage: '/^TOTAL.*\s(\d+(?:\.\d+)?%)/'
   artifacts:
     when: always
@@ -175,14 +157,6 @@ coverage:
       coverage_report:
         coverage_format: cobertura
         path: cmake-build/coverage/cobertura.xml
-
-linux-cmake-make-old:
-  stage: build
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-  image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
-  script:
-    - sh build/gitlab-ci cmake "Unix Makefiles" Release
 
 # Build the OSS-Fuzz harnesses exactly as the production OSS-Fuzz build
 # does (contrib/oss-fuzz/build.sh) and run each one over its seed corpus,
@@ -201,6 +175,11 @@ linux-fuzzers:
     # same libtiff configuration that OSS-Fuzz builds.
     - apt-get remove -y libzstd-dev libwebp-dev liblerc-dev libdeflate-dev
       || true
+    # Nor does it have GoogleTest.  build.sh runs a plain "make", which
+    # would otherwise build (but not run) every unit test program with the
+    # sanitizers, doubling the time this job takes.
+    - apt-get remove -y googletest libgtest-dev libgmock-dev || true
+    - '! find /usr -name GTestConfig.cmake | grep .'
     - sh build/gitlab-ci-fuzz
 
 gcc-cpp-compat:
@@ -219,21 +198,13 @@ gcc-cpp-compat:
     CC: clang23
     CXX: clang++23
 
-freebsd15-release:
+freebsd15:
   extends: .freebsd15-clang23
   stage: build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
-    - sh build/gitlab-ci cmake Ninja Release
-
-freebsd15-debug:
-  extends: .freebsd15-clang23
-  stage: build
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-  script:
-    - sh build/gitlab-ci cmake Ninja Debug
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release
 
 clang-cpp-compat:
   extends: .freebsd15-clang23
@@ -243,21 +214,13 @@ clang-cpp-compat:
   script:
     - sh build/gitlab-ci cmake Ninja Debug cxxcompat
 
-macos26-release:
+macos26:
   stage: build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   tags: [macos26]
   script:
-    - sh build/gitlab-ci cmake Ninja Release
-
-macos26-debug:
-  stage: build
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-  tags: [macos26]
-  script:
-    - sh build/gitlab-ci cmake Ninja Debug
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release
 
 # Windows jobs
 #
@@ -268,28 +231,45 @@ macos26-debug:
 #   needs) so they start as soon as possible, rather than waiting for the
 #   compat stage, but do not use the Windows runners for a revision that
 #   fails to build or is incorrectly formatted.
-# - Only the Release configuration runs automatically for merge requests
-#   and branches.  Historically, nearly every configuration-specific
-#   Windows failure was Release-only (optimizer-dependent warnings such as
-#   MSVC C4702 and GCC -Warray-bounds), with Debug-only failures being
-#   rare.  The Debug configurations run for tags and the default branch,
-#   and may be started manually on any other pipeline.
+# - Each job builds with "Ninja Multi-Config" and tests the build types in
+#   BUILD_TYPES.  For tags and the default branch, that is Debug and
+#   Release.  For merge requests and other branches, it is only Release:
+#   historically, nearly every configuration-specific Windows failure was
+#   Release-only (optimizer-dependent warnings such as MSVC C4702 and GCC
+#   -Warray-bounds), with Debug-only failures being rare.
+# - Merge requests and other branches build each Visual Studio version
+#   once: vs2026 with a shared libtiff, and vs2022 with a static one, so
+#   that both compilers and both vcpkg triplets are tested.  The other two
+#   combinations run for tags and the default branch, and may be started
+#   manually on any other pipeline, in which case they build both Debug
+#   and Release.
 
 .windows-common:
   stage: build
   needs: [basic-build, clang-format-check]
 
-.windows-release-rules:
-  rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
-
-.windows-debug-rules:
+.windows-rules:
   rules:
     - if: '$CI_PROJECT_PATH != "libtiff/libtiff"'
       when: never
     - if: '$CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      variables:
+        BUILD_TYPES: "Debug,Release"
+    - when: on_success
+      variables:
+        BUILD_TYPES: "Release"
+
+.windows-secondary-rules:
+  rules:
+    - if: '$CI_PROJECT_PATH != "libtiff/libtiff"'
+      when: never
+    - if: '$CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      variables:
+        BUILD_TYPES: "Debug,Release"
     - when: manual
       allow_failure: true
+      variables:
+        BUILD_TYPES: "Debug,Release"
 
 .windows-vs:
   extends: .windows-common
@@ -306,67 +286,52 @@ macos26-debug:
   tags: [windows, docker]
   image: registry.gitlab.com/codelibre/containers/mingw-libtiff:latest
 
-windows-vs2026-release:
-  extends: [.windows-vs, .windows-release-rules]
+# The runners use PowerShell.  Run the script with -File, so that its
+# arguments are passed as strings rather than parsed as PowerShell (which
+# would split "Ninja Multi-Config" and turn "Debug,Release" into an
+# array).
+windows-vs2026:
+  extends: [.windows-vs, .windows-rules]
   image: registry.gitlab.com/codelibre/containers/vs2026-libtiff:latest
   script:
-    - powershell build/gitlab-ci.ps1 Ninja Release
+    - powershell -NoProfile -ExecutionPolicy Bypass -File build/gitlab-ci.ps1
+      "Ninja Multi-Config" $env:BUILD_TYPES
 
 # Static libtiff, linked with the static (x64-windows-static-md) codec
 # libraries from the image; the downstream test projects then check that
 # the installed package config carries those dependencies.
-windows-vs2026-static-release:
-  extends: [.windows-vs, .windows-release-rules]
+windows-vs2026-static:
+  extends: [.windows-vs, .windows-secondary-rules]
   image: registry.gitlab.com/codelibre/containers/vs2026-libtiff:latest
   script:
-    - powershell build/gitlab-ci.ps1 Ninja Release static
+    - powershell -NoProfile -ExecutionPolicy Bypass -File build/gitlab-ci.ps1
+      "Ninja Multi-Config" $env:BUILD_TYPES static
 
-windows-vs2026-debug:
-  extends: [.windows-vs, .windows-debug-rules]
-  image: registry.gitlab.com/codelibre/containers/vs2026-libtiff:latest
-  script:
-    - powershell build/gitlab-ci.ps1 Ninja Debug
-
-windows-vs2022-release:
-  extends: [.windows-vs, .windows-release-rules]
+windows-vs2022:
+  extends: [.windows-vs, .windows-secondary-rules]
   image: registry.gitlab.com/codelibre/containers/vs2022-libtiff:latest
   script:
-    - powershell build/gitlab-ci.ps1 Ninja Release
+    - powershell -NoProfile -ExecutionPolicy Bypass -File build/gitlab-ci.ps1
+      "Ninja Multi-Config" $env:BUILD_TYPES
 
-# Static libtiff, linked with the static (x64-windows-static-md) codec
-# libraries from the image; the downstream test projects then check that
-# the installed package config carries those dependencies.
-windows-vs2022-static-release:
-  extends: [.windows-vs, .windows-release-rules]
+# Static libtiff, as for windows-vs2026-static.
+windows-vs2022-static:
+  extends: [.windows-vs, .windows-rules]
   image: registry.gitlab.com/codelibre/containers/vs2022-libtiff:latest
   script:
-    - powershell build/gitlab-ci.ps1 Ninja Release static
+    - powershell -NoProfile -ExecutionPolicy Bypass -File build/gitlab-ci.ps1
+      "Ninja Multi-Config" $env:BUILD_TYPES static
 
-windows-vs2022-debug:
-  extends: [.windows-vs, .windows-debug-rules]
-  image: registry.gitlab.com/codelibre/containers/vs2022-libtiff:latest
+windows-cygwin:
+  extends: [.windows-cygwin, .windows-rules]
   script:
-    - powershell build/gitlab-ci.ps1 Ninja Debug
+    - c:/tools/cygwin/bin/bash -l build/gitlab-ci-cygwin "Ninja Multi-Config"
+      $env:BUILD_TYPES
 
-windows-cygwin-release:
-  extends: [.windows-cygwin, .windows-release-rules]
+windows-mingw:
+  extends: [.windows-mingw, .windows-rules]
   script:
-    - c:/tools/cygwin/bin/bash -l build/gitlab-ci-cygwin Ninja Release
-
-windows-cygwin-debug:
-  extends: [.windows-cygwin, .windows-debug-rules]
-  script:
-    - c:/tools/cygwin/bin/bash -l build/gitlab-ci-cygwin Ninja Debug
-
-windows-mingw-release:
-  extends: [.windows-mingw, .windows-release-rules]
-  script:
-    - bash build/gitlab-ci-mingw Ninja Release
-
-windows-mingw-debug:
-  extends: [.windows-mingw, .windows-debug-rules]
-  script:
-    - bash build/gitlab-ci-mingw Ninja Debug
+    - bash build/gitlab-ci-mingw "Ninja Multi-Config" $env:BUILD_TYPES
 
 coverity:
   stage: static-analysis

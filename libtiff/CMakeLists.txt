@@ -191,6 +191,20 @@ function(tiff_link_dependency)
   endif()
 endfunction()
 
+# tiff_release_library(<variable> <prefix>)
+#
+# Set <variable> to the library a find module found as <prefix>_LIBRARY,
+# for Libs.private.  pkg-config has no build configurations, so where the
+# module found Debug and Release libraries (making <prefix>_LIBRARY an
+# "optimized;...;debug;..." list), use the Release one.
+function(tiff_release_library variable prefix)
+  if(${prefix}_LIBRARY_RELEASE)
+    set(${variable} "${${prefix}_LIBRARY_RELEASE}" PARENT_SCOPE)
+  else()
+    set(${variable} "${${prefix}_LIBRARY}" PARENT_SCOPE)
+  endif()
+endfunction()
+
 if(ZIP_SUPPORT)
   tiff_link_dependency(LINK ZLIB::ZLIB CMAKE ZLIB PKGCONFIG zlib)
 endif()
@@ -200,8 +214,9 @@ if(ZIP_SUPPORT AND LIBDEFLATE_SUPPORT)
     tiff_link_dependency(LINK Deflate::Deflate CMAKE Deflate
                          PKGCONFIG libdeflate)
   else()
+    tiff_release_library(_deflate_library Deflate)
     tiff_link_dependency(LINK Deflate::Deflate CMAKE Deflate
-                         LIBRARIES "${Deflate_LIBRARY}")
+                         LIBRARIES "${_deflate_library}")
   endif()
 endif()
 if(JPEG_SUPPORT)
@@ -225,16 +240,18 @@ if(JPEG_SUPPORT)
 endif()
 if(JBIG_SUPPORT)
   # jbigkit installs no pkg-config module.
+  tiff_release_library(_jbig_library JBIG)
   tiff_link_dependency(LINK JBIG::JBIG CMAKE JBIG
-                       LIBRARIES "${JBIG_LIBRARY}")
+                       LIBRARIES "${_jbig_library}")
 endif()
 if(LERC_SUPPORT)
   # LERC installs a pkg-config module from version 4.0.
   if(LERC_VERSION_STRING VERSION_GREATER_EQUAL "4.0")
     tiff_link_dependency(LINK LERC::LERC CMAKE LERC PKGCONFIG Lerc)
   else()
+    tiff_release_library(_lerc_library LERC)
     tiff_link_dependency(LINK LERC::LERC CMAKE LERC
-                         LIBRARIES "${LERC_LIBRARY}")
+                         LIBRARIES "${_lerc_library}")
   endif()
 endif()
 if(LZMA_SUPPORT)
@@ -371,6 +388,9 @@ if(tiff-install)
                 DESTINATION "${TIFF_CONFIGDIR}/modules")
       endif()
     endforeach()
+    # Used by the find modules to pick the Debug and Release libraries.
+    install(FILES "${PROJECT_SOURCE_DIR}/cmake/TiffLibraryConfigurations.cmake"
+            DESTINATION "${TIFF_CONFIGDIR}/modules")
   else()
     set(TIFF_CONFIG_DEPENDENCIES "")
   endif()

@@ -7,7 +7,11 @@
 #
 # Usage: bash build/gitlab-ci-cygwin <generator> <build_type> [static]
 #   generator:  CMake generator (e.g., "Ninja", "Unix Makefiles")
-#   build_type: Release or Debug
+#   build_type: Release, Debug, or a comma-separated list such as
+#               "Debug,Release", which needs a multi-config generator
+#               (e.g., "Ninja Multi-Config").  The build types are built,
+#               installed, tested and used to build the downstream test
+#               projects one after another.
 #   static:     Optional, use "static" for static library build
 
 set -e
@@ -25,6 +29,23 @@ if [ -z "$GENERATOR" ] || [ -z "$BUILD_TYPE" ]; then
     exit 1
 fi
 
+CONFIGS=$(echo "$BUILD_TYPE" | tr ',' ' ')
+NCONFIGS=$(echo $CONFIGS | wc -w)
+case "$GENERATOR" in
+    *"Multi-Config")
+        CONFIG_OPTS="-DCMAKE_CONFIGURATION_TYPES=$(echo $CONFIGS | tr ' ' ';')"
+        ;;
+    *)
+        if [ "$NCONFIGS" -gt 1 ]; then
+            echo "Several build types ($BUILD_TYPE) need a multi-config generator, not '$GENERATOR'" >&2
+            exit 1
+        fi
+        CONFIG_OPTS="-DCMAKE_BUILD_TYPE=$CONFIGS"
+        ;;
+esac
+# The downstream test projects are single-configuration builds.
+TEST_GENERATOR=$(echo "$GENERATOR" | sed 's/ Multi-Config$//')
+
 # Get the source directory (parent of build directory)
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SOURCE_DIR="$(dirname "$SCRIPT_DIR")"
@@ -35,7 +56,7 @@ echo "============================================================"
 echo "LibTIFF Cygwin CI Build"
 echo "============================================================"
 echo "Generator:   $GENERATOR"
-echo "Build Type:  $BUILD_TYPE"
+echo "Build Types: $BUILD_TYPE"
 echo "Link Type:   ${LINK_TYPE:-shared (default)}"
 echo "Source Dir:  $SOURCE_DIR"
 echo "Build Dir:   $BUILD_DIR"
@@ -62,13 +83,14 @@ rm -rf "$GTEST_DIR"
 # A Windows git may serve the clone, so hand it a mixed-style path.
 git clone --depth 1 --branch "$GTEST_VERSION" \
     https://github.com/google/googletest "$(cygpath -m "${GTEST_DIR}/src")"
-cmake -G "$GENERATOR" \
+# One Release GoogleTest serves every build type of libtiff.
+cmake -G "$TEST_GENERATOR" \
     -S "${GTEST_DIR}/src" -B "${GTEST_DIR}/build" \
-    -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+    -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="${GTEST_DIR}/install" \
     -DBUILD_SHARED_LIBS=OFF
-cmake --build "${GTEST_DIR}/build" --config "$BUILD_TYPE"
-cmake --build "${GTEST_DIR}/build" --config "$BUILD_TYPE" --target install
+cmake --build "${GTEST_DIR}/build" --config Release
+cmake --build "${GTEST_DIR}/build" --config Release --target install
 
 # Configure CMake options
 CMAKE_OPTS="-Dfatal-warnings=ON -Dextra-warnings=ON -Dcxx-compat-warnings=ON"
@@ -99,87 +121,92 @@ rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 
-echo "Running: cmake -G \"$GENERATOR\" -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX=$INSTALL_DIR $CMAKE_OPTS $SOURCE_DIR"
+echo "Running: cmake -G \"$GENERATOR\" $CONFIG_OPTS -DCMAKE_INSTALL_PREFIX=$INSTALL_DIR $CMAKE_OPTS $SOURCE_DIR"
 cmake -G "$GENERATOR" \
-    -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+    "$CONFIG_OPTS" \
     -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
     $CMAKE_OPTS \
     "$SOURCE_DIR"
 
-# Build
-echo ""
-echo "============================================================"
-echo "Building"
-echo "============================================================"
-cmake --build . --config "$BUILD_TYPE"
+for CONFIG in $CONFIGS; do
+    # The test projects below leave the build directory.
+    cd "$BUILD_DIR"
 
-# Install
-echo ""
-echo "============================================================"
-echo "Installing"
-echo "============================================================"
-cmake --build . --config "$BUILD_TYPE" --target install
-
-# Test
-echo ""
-echo "============================================================"
-echo "Running Tests"
-echo "============================================================"
-# Run tests in parallel; only show output for failing tests.
-ctest --output-on-failure -j "$(nproc)" -C "$BUILD_TYPE"
-
-# Build test projects (skip for static builds)
-if [ "$LINK_TYPE_LOWER" == "static" ]; then
-    echo "Skipping test project build for STATIC CI/CD build"
-else
-    TIFF_DIR="$INSTALL_DIR/lib/cmake/tiff"
-
+    # Build
     echo ""
     echo "============================================================"
-    echo "Building Test Project (find_package CONFIG)"
+    echo "Building ($CONFIG)"
     echo "============================================================"
-    TEST_BUILD_DIR="${SOURCE_DIR}/cmake-test-build"
-    rm -rf "$TEST_BUILD_DIR"
-    mkdir -p "$TEST_BUILD_DIR"
-    cd "$TEST_BUILD_DIR"
-    cmake -G "$GENERATOR" \
-        -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-        -DTiff_DIR="$TIFF_DIR" \
-        -S "${SOURCE_DIR}/build/test_cmake" \
-        -B .
-    cmake --build . --config "$BUILD_TYPE"
+    cmake --build . --config "$CONFIG"
 
+    # Install
     echo ""
     echo "============================================================"
-    echo "Building Test Project (no target)"
+    echo "Installing ($CONFIG)"
     echo "============================================================"
-    TEST_NO_TARGET_DIR="${SOURCE_DIR}/cmake-test-no-target-build"
-    rm -rf "$TEST_NO_TARGET_DIR"
-    mkdir -p "$TEST_NO_TARGET_DIR"
-    cd "$TEST_NO_TARGET_DIR"
-    cmake -G "$GENERATOR" \
-        -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-        -DTiff_DIR="$TIFF_DIR" \
-        -S "${SOURCE_DIR}/build/test_cmake_no_target" \
-        -B .
-    cmake --build . --config "$BUILD_TYPE"
+    cmake --build . --config "$CONFIG" --target install
 
+    # Test
     echo ""
     echo "============================================================"
-    echo "Building and Running Test Project (codec round trips)"
+    echo "Running Tests ($CONFIG)"
     echo "============================================================"
-    TEST_CODECS_DIR="${SOURCE_DIR}/cmake-test-codecs-build"
-    rm -rf "$TEST_CODECS_DIR"
-    mkdir -p "$TEST_CODECS_DIR"
-    cd "$TEST_CODECS_DIR"
-    cmake -G "$GENERATOR" \
-        -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-        -DTiff_DIR="$TIFF_DIR" \
-        -S "${SOURCE_DIR}/build/test_cmake_codecs" \
-        -B .
-    cmake --build . --config "$BUILD_TYPE"
-    ctest --output-on-failure -C "$BUILD_TYPE"
-fi
+    # Run tests in parallel; only show output for failing tests.
+    ctest --output-on-failure -j "$(nproc)" -C "$CONFIG"
+
+    # Build test projects (skip for static builds)
+    if [ "$LINK_TYPE_LOWER" == "static" ]; then
+        echo "Skipping test project build for STATIC CI/CD build"
+    else
+        TIFF_DIR="$INSTALL_DIR/lib/cmake/tiff"
+
+        echo ""
+        echo "============================================================"
+        echo "Building Test Project (find_package CONFIG)"
+        echo "============================================================"
+        TEST_BUILD_DIR="${SOURCE_DIR}/cmake-test-build"
+        rm -rf "$TEST_BUILD_DIR"
+        mkdir -p "$TEST_BUILD_DIR"
+        cd "$TEST_BUILD_DIR"
+        cmake -G "$TEST_GENERATOR" \
+            -DCMAKE_BUILD_TYPE="$CONFIG" \
+            -DTiff_DIR="$TIFF_DIR" \
+            -S "${SOURCE_DIR}/build/test_cmake" \
+            -B .
+        cmake --build . --config "$CONFIG"
+
+        echo ""
+        echo "============================================================"
+        echo "Building Test Project (no target)"
+        echo "============================================================"
+        TEST_NO_TARGET_DIR="${SOURCE_DIR}/cmake-test-no-target-build"
+        rm -rf "$TEST_NO_TARGET_DIR"
+        mkdir -p "$TEST_NO_TARGET_DIR"
+        cd "$TEST_NO_TARGET_DIR"
+        cmake -G "$TEST_GENERATOR" \
+            -DCMAKE_BUILD_TYPE="$CONFIG" \
+            -DTiff_DIR="$TIFF_DIR" \
+            -S "${SOURCE_DIR}/build/test_cmake_no_target" \
+            -B .
+        cmake --build . --config "$CONFIG"
+
+        echo ""
+        echo "============================================================"
+        echo "Building and Running Test Project (codec round trips)"
+        echo "============================================================"
+        TEST_CODECS_DIR="${SOURCE_DIR}/cmake-test-codecs-build"
+        rm -rf "$TEST_CODECS_DIR"
+        mkdir -p "$TEST_CODECS_DIR"
+        cd "$TEST_CODECS_DIR"
+        cmake -G "$TEST_GENERATOR" \
+            -DCMAKE_BUILD_TYPE="$CONFIG" \
+            -DTiff_DIR="$TIFF_DIR" \
+            -S "${SOURCE_DIR}/build/test_cmake_codecs" \
+            -B .
+        cmake --build . --config "$CONFIG"
+        ctest --output-on-failure -C "$CONFIG"
+    fi
+done
 
 echo ""
 echo "============================================================"
