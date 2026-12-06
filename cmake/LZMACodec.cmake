@@ -26,7 +26,11 @@
 
 # liblzma2
 set(LZMA_SUPPORT FALSE)
-find_package(liblzma)
+# Only search when the option is unset (its default comes from the
+# search) or enabled; -Dlzma=OFF skips the search entirely.
+if(NOT DEFINED lzma OR lzma)
+    find_package(liblzma)
+endif()
 
 option(lzma "use liblzma (required for LZMA2 compression)" ${LIBLZMA_FOUND})
 if(lzma AND NOT LIBLZMA_FOUND)

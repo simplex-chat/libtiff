@@ -30,42 +30,46 @@ set(JPEG_SUPPORT FALSE)
 # Option to prefer standard JPEG over TurboJPEG
 option(jpeg-prefer-standard "prefer standard JPEG library over libjpeg-turbo" OFF)
 
-# Try to find libjpeg-turbo first using CONFIG mode (more reliable, cross-platform)
-# Only do this if we're not explicitly preferring standard JPEG
-if(NOT jpeg-prefer-standard)
-    find_package(libjpeg-turbo CONFIG QUIET)
-    if(libjpeg-turbo_FOUND)
-        # libjpeg-turbo was found via CONFIG
-        # It provides targets like libjpeg-turbo::jpeg and libjpeg-turbo::turbojpeg
-        # IMPORTANT: We need libjpeg-turbo::jpeg (standard libjpeg API), NOT turbojpeg
-        # The turbojpeg target only provides the TurboJPEG API, which libtiff doesn't use
-        # Create an alias to JPEG::JPEG for consistent usage throughout the project
-        # A shared libjpeg-turbo exports libjpeg-turbo::jpeg and a static
-        # one libjpeg-turbo::jpeg-static.  The turbojpeg targets provide
-        # only the TurboJPEG API, which libtiff does not use; they are a
-        # last resort.
-        foreach(_jpeg_target IN ITEMS jpeg jpeg-static turbojpeg turbojpeg-static)
-            if(TARGET libjpeg-turbo::${_jpeg_target} AND NOT TARGET JPEG::JPEG)
-                add_library(JPEG::JPEG ALIAS libjpeg-turbo::${_jpeg_target})
-                set(JPEG_FOUND TRUE)
-                set(JPEG_LIBRARIES libjpeg-turbo::${_jpeg_target})
-                get_target_property(_jpeg_includes libjpeg-turbo::${_jpeg_target}
-                                    INTERFACE_INCLUDE_DIRECTORIES)
-                if(_jpeg_includes)
-                    set(JPEG_INCLUDE_DIRS "${_jpeg_includes}")
-                else()
-                    set(JPEG_INCLUDE_DIRS "")
+# Only search when the option is unset (its default comes from the
+# search) or enabled; -Djpeg=OFF skips the search entirely.
+if(NOT DEFINED jpeg OR jpeg)
+    # Try to find libjpeg-turbo first using CONFIG mode (more reliable, cross-platform)
+    # Only do this if we're not explicitly preferring standard JPEG
+    if(NOT jpeg-prefer-standard)
+        find_package(libjpeg-turbo CONFIG QUIET)
+        if(libjpeg-turbo_FOUND)
+            # libjpeg-turbo was found via CONFIG
+            # It provides targets like libjpeg-turbo::jpeg and libjpeg-turbo::turbojpeg
+            # IMPORTANT: We need libjpeg-turbo::jpeg (standard libjpeg API), NOT turbojpeg
+            # The turbojpeg target only provides the TurboJPEG API, which libtiff doesn't use
+            # Create an alias to JPEG::JPEG for consistent usage throughout the project
+            # A shared libjpeg-turbo exports libjpeg-turbo::jpeg and a static
+            # one libjpeg-turbo::jpeg-static.  The turbojpeg targets provide
+            # only the TurboJPEG API, which libtiff does not use; they are a
+            # last resort.
+            foreach(_jpeg_target IN ITEMS jpeg jpeg-static turbojpeg turbojpeg-static)
+                if(TARGET libjpeg-turbo::${_jpeg_target} AND NOT TARGET JPEG::JPEG)
+                    add_library(JPEG::JPEG ALIAS libjpeg-turbo::${_jpeg_target})
+                    set(JPEG_FOUND TRUE)
+                    set(JPEG_LIBRARIES libjpeg-turbo::${_jpeg_target})
+                    get_target_property(_jpeg_includes libjpeg-turbo::${_jpeg_target}
+                                        INTERFACE_INCLUDE_DIRECTORIES)
+                    if(_jpeg_includes)
+                        set(JPEG_INCLUDE_DIRS "${_jpeg_includes}")
+                    else()
+                        set(JPEG_INCLUDE_DIRS "")
+                    endif()
+                    unset(_jpeg_includes)
                 endif()
-                unset(_jpeg_includes)
-            endif()
-        endforeach()
-        unset(_jpeg_target)
+            endforeach()
+            unset(_jpeg_target)
+        endif()
     endif()
-endif()
 
-# Fall back to Find module if CONFIG didn't work
-if(NOT JPEG_FOUND)
-    find_package(JPEG)
+    # Fall back to Find module if CONFIG didn't work
+    if(NOT JPEG_FOUND)
+        find_package(JPEG)
+    endif()
 endif()
 
 option(jpeg "use libjpeg (required for JPEG compression)" ${JPEG_FOUND})

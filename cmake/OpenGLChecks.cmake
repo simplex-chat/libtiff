@@ -26,22 +26,28 @@
 # OpenGL and GLUT
 set(OpenGL_GL_PREFERENCE LEGACY)
 
-find_package(OpenGL COMPONENTS OpenGL)
-find_package(GLUT)
-
 set(OPENGL_SUPPORT FALSE)
-set(HAVE_OPENGL FALSE)
-if(OPENGL_FOUND AND OPENGL_GLU_FOUND AND GLUT_FOUND)
-    set(HAVE_OPENGL TRUE)
-endif()
 
-# Purely to satisfy the generated headers:
-check_include_file(GL/gl.h HAVE_GL_GL_H)
-check_include_file(GL/glu.h HAVE_GL_GLU_H)
-check_include_file(GL/glut.h HAVE_GL_GLUT_H)
-check_include_file(GLUT/glut.h HAVE_GLUT_GLUT_H)
-check_include_file(OpenGL/gl.h HAVE_OPENGL_GL_H)
-check_include_file(OpenGL/glu.h HAVE_OPENGL_GLU_H)
+# Only search when the option is unset (its default comes from the
+# search) or enabled; -Dtiff-opengl=OFF skips the search entirely.
+if(NOT DEFINED tiff-opengl OR tiff-opengl)
+    set(HAVE_OPENGL FALSE)
+    find_package(OpenGL COMPONENTS OpenGL)
+    find_package(GLUT)
+
+    if(OPENGL_FOUND AND OPENGL_GLU_FOUND AND GLUT_FOUND)
+        set(HAVE_OPENGL TRUE)
+    endif()
+
+    # The header locations are only used by tiffgt, which is built only
+    # with OpenGL support.
+    check_include_file(GL/gl.h HAVE_GL_GL_H)
+    check_include_file(GL/glu.h HAVE_GL_GLU_H)
+    check_include_file(GL/glut.h HAVE_GL_GLUT_H)
+    check_include_file(GLUT/glut.h HAVE_GLUT_GLUT_H)
+    check_include_file(OpenGL/gl.h HAVE_OPENGL_GL_H)
+    check_include_file(OpenGL/glu.h HAVE_OPENGL_GLU_H)
+endif()
 
 option(tiff-opengl "use OpenGL (required for tiffgt viewer)" ${HAVE_OPENGL})
 

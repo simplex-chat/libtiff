@@ -26,7 +26,11 @@
 # libwebp
 set(WEBP_SUPPORT FALSE)
 
-find_package(WebP)
+# Only search when the option is unset (its default comes from the
+# search) or enabled; -Dwebp=OFF skips the search entirely.
+if(NOT DEFINED webp OR webp)
+    find_package(WebP)
+endif()
 
 option(webp "use libwebp (required for WEBP compression)" ${WebP_FOUND})
 

@@ -26,7 +26,11 @@
 
 # ZLIB
 set(ZLIB_SUPPORT FALSE)
-find_package(ZLIB)
+# Only search when the option is unset (its default comes from the
+# search) or enabled; -Dzlib=OFF skips the search entirely.
+if(NOT DEFINED zlib OR zlib)
+    find_package(ZLIB)
+endif()
 option(zlib "use zlib (required for Deflate compression)" ${ZLIB_FOUND})
 if(zlib AND NOT ZLIB_FOUND)
     message(FATAL_ERROR "zlib support requested but zlib was not found; "
@@ -40,7 +44,11 @@ set(ZIP_SUPPORT ${ZLIB_SUPPORT})
 
 # libdeflate
 set(LIBDEFLATE_SUPPORT FALSE)
-find_package(Deflate)
+# libdeflate is only useful with zlib, so when unset it is searched for
+# only if zlib support is enabled.
+if((NOT DEFINED libdeflate AND ZIP_SUPPORT) OR libdeflate)
+    find_package(Deflate)
+endif()
 set(LIBDEFLATE_DEFAULT FALSE)
 if(Deflate_FOUND AND ZIP_SUPPORT)
     set(LIBDEFLATE_DEFAULT TRUE)
@@ -59,7 +67,4 @@ if(libdeflate AND NOT ZIP_SUPPORT)
 endif()
 if (libdeflate AND Deflate_FOUND AND ZIP_SUPPORT)
     set(LIBDEFLATE_SUPPORT TRUE)
-endif()
-if(Deflate_FOUND AND NOT ZIP_SUPPORT)
-    message(WARNING "libdeflate available but zlib is not. libdeflate cannot be used")
 endif()

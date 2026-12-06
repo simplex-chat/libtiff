@@ -26,7 +26,11 @@
 # libLerc
 set(LERC_SUPPORT FALSE)
 set(LERC_STATIC FALSE)
-find_package(LERC)
+# libLerc is only usable with zlib, so when unset it is searched for
+# only if zlib support is enabled.
+if((NOT DEFINED lerc AND ZIP_SUPPORT) OR lerc)
+    find_package(LERC)
+endif()
 set(LERC_DEFAULT FALSE)
 if(LERC_FOUND AND ZIP_SUPPORT)
     set(LERC_DEFAULT TRUE)
