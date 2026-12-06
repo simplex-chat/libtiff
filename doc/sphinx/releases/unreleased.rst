@@ -253,6 +253,13 @@ Bug fixes:
   other writers tag JPEG data in normal bit order with FillOrder=2; the JPEG
   encoder still never reverses bits
 
+* JPEG: read ITU L*a*b* (PhotometricInterpretation 10) images whose a* and b*
+  components are subsampled, as allowed by RFC 2301 (TIFF-FX), instead of
+  failing with "Improper JPEG sampling factors"; the data is returned
+  up-sampled to full resolution.  Such images are written when
+  YCbCrSubsampling (TIFF-FX's ChromaSubSampling) is set explicitly
+  (:issue:`39`)
+
 * tif_jbig: validate the source extent before encoding (:issue:`866`)
 
 * tif_predict: avoid aligned access to caller buffers (:issue:`866`)

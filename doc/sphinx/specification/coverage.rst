@@ -144,6 +144,10 @@ Baseline
 
         ``Compression`` = 7 (JPEG)
 
+        ``PhotometricInterpretation`` = 10 (ITU L*a*b*), with ``YCbCrSubsampling``
+        as the ``ChromaSubSampling`` of RFC 2301 (TIFF-FX); subsampled a* and b*
+        are up-sampled when read
+
 In addition, the library supports some optional compression algorithms
 that are, in some cases, of dubious value.
 

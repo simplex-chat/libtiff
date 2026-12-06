@@ -204,7 +204,8 @@ std::vector<uint8_t> rawStrip0(MemoryTiff &mem)
 void buildJpegFile(MemoryTiff &mem, const std::vector<uint8_t> &strip,
                    uint32_t width, uint32_t length, uint16_t samplesPerPixel,
                    uint16_t photometric, uint32_t byteCount,
-                   const std::vector<uint8_t> *jpegTables = nullptr)
+                   const std::vector<uint8_t> *jpegTables = nullptr,
+                   const std::vector<uint16_t> &ycbcrSubsampling = {})
 {
     RawTiff raw(RawTiff::ByteOrder::little, RawTiff::Variant::classic);
     const uint64_t data = raw.addData(strip.data(), strip.size());
@@ -225,6 +226,12 @@ void buildJpegFile(MemoryTiff &mem, const std::vector<uint8_t> &strip,
         entries.push_back(RawTiff::entryRaw(TIFFTAG_JPEGTABLES,
                                             7 /* UNDEFINED */,
                                             jpegTables->size(), *jpegTables));
+    }
+    if (!ycbcrSubsampling.empty())
+    {
+        entries.push_back(
+            raw.entryShort(TIFFTAG_YCBCRSUBSAMPLING,
+                           {ycbcrSubsampling.at(0), ycbcrSubsampling.at(1)}));
     }
     raw.addIfd(entries);
     mem.data() = raw.bytes();
@@ -595,6 +602,301 @@ TEST_F(Jpeg, ScanlineAccessToSubsampledDataIsRejected)
     ASSERT_FALSE(capture.errors().empty());
     EXPECT_TRUE(isDiag(capture.errors()[0], "TIFFReadScanline",
                        {"downsampled JPEG", "JPEGCOLORMODE_RGB"}));
+    TIFFClose(tif);
+}
+
+/*
+ * ITU L*a*b* (PHOTOMETRIC_ITULAB) with chroma subsampling, issue #39.
+ *
+ * RFC 2301 (TIFF-FX) allows the a* and b* components of a JPEG-compressed
+ * ITULAB image to be subsampled relative to L*, signalled by the
+ * YCbCrSubSampling tag (renamed ChromaSubSampling there; its default is
+ * 2,2).  libjpeg up-samples on decode, so the application always reads
+ * and writes full-resolution, pixel-interleaved L*a*b* samples.
+ */
+namespace
+{
+
+/* The luminance (first component) sampling factors recorded in the SOF0
+ * marker of a JPEG stream, as 0xHV; zero if there is no such marker. */
+uint8_t sofLumaSampling(const std::vector<uint8_t> &jpeg)
+{
+    for (size_t i = 0; i + 11 < jpeg.size(); i++)
+    {
+        if (jpeg[i] == 0xff && jpeg[i + 1] == 0xc0)
+        {
+            /* FF C0, length(2), precision, height(2), width(2),
+             * component count, then id and HV for component 1 */
+            return jpeg[i + 11];
+        }
+    }
+    return 0;
+}
+
+/* Write an 8-bit, three-sample ITULAB JPEG file in one contiguous strip,
+ * setting YCbCrSubSampling only when `h` is non-zero.  JPEGTables are
+ * disabled so that the strip is a self-contained JPEG stream. */
+void writeItulab(MemoryTiff &mem, uint32_t width, uint32_t length,
+                 const std::vector<uint8_t> &lab, uint16_t h = 0,
+                 uint16_t v = 0)
+{
+    TIFF *tif = mem.open("wl");
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, width), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGELENGTH, length), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_ITULAB), 1);
+    if (h != 0)
+    {
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, h, v), 1);
+    }
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_JPEG), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGTABLESMODE, 0), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, length), 1);
+    ASSERT_EQ(TIFFWriteEncodedStrip(tif, 0, const_cast<uint8_t *>(lab.data()),
+                                    static_cast<tmsize_t>(lab.size())),
+              static_cast<tmsize_t>(lab.size()));
+    TIFFClose(tif);
+}
+
+/* Read a three-sample image back through the scanline interface,
+ * expecting full-resolution scanlines and no diagnostics. */
+std::vector<uint8_t> readInterleavedScanlines(MemoryTiff &mem, uint32_t width,
+                                              uint32_t length)
+{
+    ErrorCapture capture;
+    TIFF *tif = mem.open("r", capture.options());
+    EXPECT_NE(tif, nullptr);
+    if (tif == nullptr)
+    {
+        return {};
+    }
+    EXPECT_EQ(TIFFScanlineSize(tif), static_cast<tmsize_t>(width * 3));
+    EXPECT_EQ(TIFFStripSize(tif), static_cast<tmsize_t>(width * length * 3));
+    std::vector<uint8_t> out(width * length * 3);
+    for (uint32_t y = 0; y < length; y++)
+    {
+        EXPECT_EQ(TIFFReadScanline(tif, &out[y * width * 3], y, 0), 1) << y;
+    }
+    for (const auto &e : capture.errors())
+    {
+        ADD_FAILURE() << "unexpected error: " << e;
+    }
+    EXPECT_TRUE(capture.warnings().empty());
+    TIFFClose(tif);
+    return out;
+}
+
+} // namespace
+
+TEST_F(Jpeg, ItulabSubsampledRoundTrip)
+{
+    /* An explicit YCbCrSubSampling of 2,2 produces a 2x2-subsampled JPEG
+     * stream, which reads back up-sampled at full resolution. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 16;
+    const std::vector<uint8_t> lab = rgbRamp(kWidth, kLength);
+    MemoryTiff mem;
+    writeItulab(mem, kWidth, kLength, lab, 2, 2);
+
+    EXPECT_EQ(sofLumaSampling(rawStrip0(mem)), 0x22);
+    const std::vector<uint8_t> out =
+        readInterleavedScanlines(mem, kWidth, kLength);
+    EXPECT_LE(maxAbsDiff(out, lab), kSubsampledTolerance);
+}
+
+TEST_F(Jpeg, ItulabSubsampledMaxRatioMatchesYcbcr)
+{
+    /* Subsampled ITULAB compresses like subsampled YCbCr, so the
+     * anti-decompression-bomb heuristic allows the same ratio. */
+    MemoryTiff mem;
+    TIFF *tif = mem.open("w");
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 16), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 16), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_ITULAB), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 2, 2), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_JPEG), 1);
+    EXPECT_EQ(TIFFGetMaxCompressionRatio(tif), 512u);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 1, 1), 1);
+    EXPECT_EQ(TIFFGetMaxCompressionRatio(tif), 256u);
+    /* Subsampling that TIFF-FX does not allow must not return 0, which
+     * would switch the decompression-bomb heuristic off. */
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 1, 2), 1);
+    EXPECT_EQ(TIFFGetMaxCompressionRatio(tif), 256u);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 4, 4), 1);
+    EXPECT_EQ(TIFFGetMaxCompressionRatio(tif), 256u);
+    TIFFClose(tif);
+}
+
+TEST_F(Jpeg, ItulabUnsetSubsamplingWritesUnsubsampledStream)
+{
+    /* Without an explicit YCbCrSubSampling the writer keeps its former
+     * behaviour and does not subsample, and such files (including those
+     * written by earlier libtiff releases) still read back even though
+     * the tag's default is 2,2. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 16;
+    const std::vector<uint8_t> lab = rgbRamp(kWidth, kLength);
+    MemoryTiff mem;
+    writeItulab(mem, kWidth, kLength, lab);
+
+    EXPECT_EQ(sofLumaSampling(rawStrip0(mem)), 0x11);
+    const std::vector<uint8_t> out =
+        readInterleavedScanlines(mem, kWidth, kLength);
+    EXPECT_LE(maxAbsDiff(out, lab), kRgbTolerance);
+}
+
+TEST_F(Jpeg, ItulabSubsampledStreamDecodesWithTag)
+{
+    /* The layout of the TIFF-FX conformance image c03x_02x.tif from
+     * issue #39: YCbCrSubSampling 2,2 and a 2x2-subsampled stream. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 16;
+    const std::vector<uint8_t> lab = rgbRamp(kWidth, kLength);
+    MemoryTiff src;
+    writeItulab(src, kWidth, kLength, lab, 2, 2);
+    const std::vector<uint8_t> strip = rawStrip0(src);
+    ASSERT_EQ(sofLumaSampling(strip), 0x22);
+
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, kWidth, kLength, 3, PHOTOMETRIC_ITULAB,
+                  static_cast<uint32_t>(strip.size()), nullptr, {2, 2});
+    const std::vector<uint8_t> out =
+        readInterleavedScanlines(mem, kWidth, kLength);
+    EXPECT_LE(maxAbsDiff(out, lab), kSubsampledTolerance);
+}
+
+TEST_F(Jpeg, ItulabSubsampledStreamDecodesWithDefaultTag)
+{
+    /* TIFF-FX makes 2,2 the default, so a 2x2-subsampled stream without
+     * the tag is valid. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 16;
+    const std::vector<uint8_t> lab = rgbRamp(kWidth, kLength);
+    MemoryTiff src;
+    writeItulab(src, kWidth, kLength, lab, 2, 2);
+    const std::vector<uint8_t> strip = rawStrip0(src);
+
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, kWidth, kLength, 3, PHOTOMETRIC_ITULAB,
+                  static_cast<uint32_t>(strip.size()));
+    const std::vector<uint8_t> out =
+        readInterleavedScanlines(mem, kWidth, kLength);
+    EXPECT_LE(maxAbsDiff(out, lab), kSubsampledTolerance);
+}
+
+TEST_F(Jpeg, ItulabSubsampledStreamDecodesWithMismatchedTag)
+{
+    /* The JPEG stream, not the tag, decides how libjpeg up-samples, and
+     * the decoded layout is the same either way, so a tag that disagrees
+     * with the stream is not an error. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 16;
+    const std::vector<uint8_t> lab = rgbRamp(kWidth, kLength);
+    MemoryTiff src;
+    writeItulab(src, kWidth, kLength, lab, 2, 2);
+    const std::vector<uint8_t> strip = rawStrip0(src);
+
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, kWidth, kLength, 3, PHOTOMETRIC_ITULAB,
+                  static_cast<uint32_t>(strip.size()), nullptr, {1, 1});
+    const std::vector<uint8_t> out =
+        readInterleavedScanlines(mem, kWidth, kLength);
+    EXPECT_LE(maxAbsDiff(out, lab), kSubsampledTolerance);
+}
+
+TEST_F(Jpeg, ItulabSubsampledChromaIsStillRejected)
+{
+    /* Only L* may carry sampling factors above 1: a stream whose a*
+     * component is subsampled relative to nothing is malformed. */
+    constexpr uint32_t kWidth = 32;
+    constexpr uint32_t kLength = 16;
+    MemoryTiff src;
+    writeItulab(src, kWidth, kLength, rgbRamp(kWidth, kLength), 2, 2);
+    std::vector<uint8_t> strip = rawStrip0(src);
+    /* Swap the HV bytes of components 1 and 2 in the SOF0 marker. */
+    bool patched = false;
+    for (size_t i = 0; i + 14 < strip.size(); i++)
+    {
+        if (strip[i] == 0xff && strip[i + 1] == 0xc0)
+        {
+            std::swap(strip[i + 11], strip[i + 14]);
+            patched = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(patched);
+
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, kWidth, kLength, 3, PHOTOMETRIC_ITULAB,
+                  static_cast<uint32_t>(strip.size()));
+    ErrorCapture capture;
+    TIFF *tif = mem.open("r", capture.options());
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint8_t> row(static_cast<size_t>(TIFFScanlineSize(tif)));
+    EXPECT_EQ(TIFFReadScanline(tif, row.data(), 0, 0), -1);
+    ASSERT_FALSE(capture.errors().empty());
+    EXPECT_TRUE(isDiag(capture.errors()[0], "JPEGPreDecode",
+                       {"Improper JPEG sampling factors"}));
+    TIFFClose(tif);
+}
+
+TEST_F(Jpeg, ItulabSeparatePlanesAreNotSubsampled)
+{
+    /* TIFF-FX does not define subsampled ITULAB planes, and libtiff's
+     * strip sizes for separate planes take no account of it, so each
+     * plane is written at full resolution whatever the tag says. */
+    constexpr uint32_t kDim = 16;
+    std::vector<uint8_t> plane(kDim * kDim);
+    for (uint32_t i = 0; i < kDim * kDim; i++)
+    {
+        plane[i] = static_cast<uint8_t>(i);
+    }
+    MemoryTiff mem;
+    {
+        TIFF *tif = mem.open("w");
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kDim), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kDim), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3), 1);
+        ASSERT_EQ(
+            TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_SEPARATE), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_ITULAB),
+                  1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 2, 2), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_JPEG), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGTABLESMODE, 0), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, kDim), 1);
+        for (uint32_t s = 0; s < 3; s++)
+        {
+            ASSERT_EQ(
+                TIFFWriteEncodedStrip(tif, s, plane.data(),
+                                      static_cast<tmsize_t>(plane.size())),
+                static_cast<tmsize_t>(plane.size()))
+                << s;
+        }
+        TIFFClose(tif);
+    }
+    EXPECT_EQ(sofLumaSampling(rawStrip0(mem)), 0x11);
+
+    ErrorCapture capture;
+    TIFF *tif = mem.open("r", capture.options());
+    ASSERT_NE(tif, nullptr);
+    for (uint32_t s = 0; s < 3; s++)
+    {
+        std::vector<uint8_t> out(plane.size());
+        EXPECT_EQ(TIFFReadEncodedStrip(tif, s, out.data(),
+                                       static_cast<tmsize_t>(out.size())),
+                  static_cast<tmsize_t>(out.size()))
+            << s;
+        EXPECT_LE(maxAbsDiff(out, plane), kGreyTolerance) << s;
+    }
+    EXPECT_TRUE(capture.errors().empty());
     TIFFClose(tif);
 }
 
