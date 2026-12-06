@@ -158,6 +158,17 @@ Bug fixes:
 * SGILog: check the result of the tag changes made when setting
   TIFFTAG_SGILOGDATAFMT
 
+* SGILog: **this changes the data written in two cases.** SGILog24 encoding
+  of SGILOGDATAFMT_16BIT data now uses the documented luminance offset 13314
+  instead of 3314, and clamps low values instead of wrapping them; files
+  written before this fix stored wrong luminance (:issue:`1022`,
+  :issue:`1017`). Writing SGILog data to a file of the opposite byte order no
+  longer byte-swaps the caller's buffer and stores the swapped values
+  (:issue:`1016`). SGILog24 16-bit decoding no longer lets a chroma bit change
+  the low bit of the luminance. A rejected TIFFTAG_SGILOGDATAFMT or
+  TIFFTAG_SGILOGENCODE value no longer replaces the previous one
+  (:issue:`991`)
+
 * TIFFReadDirectory(): reset TIFF_POSTENCODE when changing directory
 
 * _TIFFSetDefaultCompressionState(): reset TIFF_UPSAMPLED, which made strip and
@@ -268,6 +279,16 @@ Bug fixes:
 * Parse the LIBTIFF_STRILE_ARRAY_MAX_RESIZE_COUNT and
   LIBTIFF_JPEGMAXALLOWEDSCANNUMBER environment variables strictly, rejecting
   malformed and negative values
+
+* TIFFWriteScanline(): return -1, as documented, when the codec fails to encode
+  the row or to write buffered data, instead of 0. Callers that test for a
+  negative result, as the manual and most tools do, now see these errors;
+  callers that tested for 0 must test for a negative result instead. pal2rgb
+  now detects write errors reported as -1 (:issue:`1004`)
+
+* TIFFWriteEncodedStrip(), TIFFWriteEncodedTile(), TIFFWriteTile(): return -1
+  when the compression scheme has no encoder (an unknown or unconfigured scheme)
+  instead of the input byte count with nothing stored (:issue:`974`)
 
 Other changes:
 
