@@ -49,19 +49,20 @@
  */
 static int TIFFNoEncode(TIFF *tif, const char *method)
 {
+    static const char module[] = "TIFFNoEncode";
     const TIFFCodec *c = TIFFFindCODEC(tif->tif_dir.td_compression);
 
     if (c)
     {
-        TIFFErrorExtR(tif, tif->tif_name, "%s %s encoding is not implemented",
-                      c->name, method);
+        TIFFErrorExtR(tif, module, "%s: %s %s encoding is not implemented",
+                      tif->tif_name, c->name, method);
     }
     else
     {
-        TIFFErrorExtR(tif, tif->tif_name,
-                      "Compression scheme %" PRIu16
+        TIFFErrorExtR(tif, module,
+                      "%s: Compression scheme %" PRIu16
                       " %s encoding is not implemented",
-                      tif->tif_dir.td_compression, method);
+                      tif->tif_name, tif->tif_dir.td_compression, method);
     }
     return (0);
 }
@@ -104,19 +105,20 @@ int _TIFFNoTileEncode(TIFF *tif, uint8_t *pp, tmsize_t cc, uint16_t s)
  */
 static int TIFFNoDecode(TIFF *tif, const char *method)
 {
+    static const char module[] = "TIFFNoDecode";
     const TIFFCodec *c = TIFFFindCODEC(tif->tif_dir.td_compression);
 
     if (c)
     {
-        TIFFErrorExtR(tif, tif->tif_name, "%s %s decoding is not implemented",
-                      c->name, method);
+        TIFFErrorExtR(tif, module, "%s: %s %s decoding is not implemented",
+                      tif->tif_name, c->name, method);
     }
     else
     {
-        TIFFErrorExtR(tif, tif->tif_name,
-                      "Compression scheme %" PRIu16
+        TIFFErrorExtR(tif, module,
+                      "%s: Compression scheme %" PRIu16
                       " %s decoding is not implemented",
-                      tif->tif_dir.td_compression, method);
+                      tif->tif_name, tif->tif_dir.td_compression, method);
     }
     return (0);
 }
@@ -163,9 +165,11 @@ int _TIFFNoTileDecode(TIFF *tif, uint8_t *pp, tmsize_t cc, uint16_t s)
 
 int _TIFFNoSeek(TIFF *tif, uint32_t off)
 {
+    static const char module[] = "_TIFFNoSeek";
     (void)off;
-    TIFFErrorExtR(tif, tif->tif_name,
-                  "Compression algorithm does not support random access");
+    TIFFErrorExtR(tif, module,
+                  "%s: Compression algorithm does not support random access",
+                  tif->tif_name);
     return (0);
 }
 

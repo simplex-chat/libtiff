@@ -3101,9 +3101,9 @@ static int LogLuvVSetField(TIFF *tif, uint32_t tag, va_list ap)
                     break;
                 default:
                     TIFFErrorExtR(
-                        tif, tif->tif_name,
-                        "Unknown data format %d for LogLuv compression",
-                        datafmt);
+                        tif, module,
+                        "%s: Unknown data format %d for LogLuv compression",
+                        tif->tif_name, datafmt);
                     return (0);
             }
             /* Undo the samples/pixel change made for SGILOGDATAFMT_RAW. */

@@ -850,4 +850,128 @@ TEST(WarningExtR, LibraryWarningsReachGlobalsWithClientData)
     EXPECT_NE(events()[0].message.find("0x10b"), std::string::npos);
 }
 
+/* ===================================================================
+ * Module convention for library diagnostics
+ * =================================================================== */
+
+/*
+ * Library diagnostics pass the reporting function's name as the module
+ * and, where the file matters, start the message with the file name
+ * (MemoryTiff opens every handle as "memory.tif").  These cases used to
+ * pass the file name as the module instead (issue #71).
+ */
+::testing::AssertionResult reportedBy(const char *module, const char *phrase)
+{
+    for (const auto &e : events())
+    {
+        if (e.source != Source::Error && e.source != Source::Warning)
+        {
+            continue;
+        }
+        if (e.module == module &&
+            e.message.compare(0, 12, "memory.tif: ") == 0 &&
+            e.message.find(phrase) != std::string::npos)
+        {
+            return ::testing::AssertionSuccess();
+        }
+    }
+    ::testing::AssertionResult r = ::testing::AssertionFailure();
+    r << "no diagnostic from " << module << " with \"memory.tif: ...\" and \""
+      << phrase << "\"; saw:";
+    for (const auto &e : events())
+    {
+        r << "\n  [" << e.module << "] " << e.message;
+    }
+    return r;
+}
+
+TEST(ModuleConvention, OpenBadMagicNamesClientOpen)
+{
+    MemoryTiff mem;
+    mem.data() = {'n', 'o', 't', ' ', 'a', ' ', 't', 'i', 'f', 'f'};
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    EXPECT_EQ(tif, nullptr);
+    EXPECT_TRUE(reportedBy("TIFFClientOpenExt", "Not a TIFF"));
+}
+
+TEST(ModuleConvention, OpenEmptyNamesClientOpen)
+{
+    MemoryTiff mem;
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    EXPECT_EQ(tif, nullptr);
+    EXPECT_TRUE(reportedBy("TIFFClientOpenExt", "Cannot read TIFF header"));
+}
+
+TEST(ModuleConvention, ReadTileFromStripsNamesCheckRead)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeImage(mem));
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    ASSERT_NE(tif, nullptr);
+    events().clear();
+
+    std::vector<uint8_t> buf(64);
+    EXPECT_EQ(TIFFReadTile(tif.get(), buf.data(), 0, 0, 0, 0), -1);
+    EXPECT_TRUE(
+        reportedBy("TIFFCheckRead", "Can not read tiles from a striped image"));
+}
+
+TEST(ModuleConvention, ScanlineRowOutOfRangeNamesSeek)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeImage(mem));
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    ASSERT_NE(tif, nullptr);
+    events().clear();
+
+    std::vector<uint8_t> buf(kWidth);
+    EXPECT_EQ(TIFFReadScanline(tif.get(), buf.data(), 5, 0), -1);
+    EXPECT_TRUE(reportedBy("TIFFSeek", "Row out of range"));
+}
+
+TEST(ModuleConvention, CheckTileNamesCheckTile)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeImage(mem));
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    ASSERT_NE(tif, nullptr);
+    events().clear();
+
+    EXPECT_EQ(TIFFCheckTile(tif.get(), kWidth, 0, 0, 0), 0);
+    EXPECT_TRUE(reportedBy("TIFFCheckTile", "Col out of range"));
+}
+
+TEST(ModuleConvention, RGBATileFromStripsNamesReadRGBATile)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeImage(mem));
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    ASSERT_NE(tif, nullptr);
+    events().clear();
+
+    std::vector<uint32_t> raster(16 * 16);
+    EXPECT_EQ(TIFFReadRGBATile(tif.get(), 0, 0, raster.data()), 0);
+    EXPECT_TRUE(reportedBy("TIFFReadRGBATileExt", "with striped file"));
+}
+
+TEST(ModuleConvention, ForceStrileWritingReadOnlyNamesItself)
+{
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeImage(mem));
+    GlobalHandlers guard;
+    TiffPtr tif = adopt(mem.open("r"));
+    ASSERT_NE(tif, nullptr);
+    events().clear();
+
+    EXPECT_EQ(TIFFForceStrileArrayWriting(tif.get()), 0);
+    EXPECT_TRUE(reportedBy("TIFFForceStrileArrayWriting",
+                           "File opened in read-only mode"));
+}
+
 } // namespace

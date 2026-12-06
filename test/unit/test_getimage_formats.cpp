@@ -574,7 +574,8 @@ TEST(YCbCrFormats, UnsupportedSubsamplingRejectedByOkAndBegin)
     EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 0), 0);
     EXPECT_EQ(raster, std::vector<uint32_t>(size_t{w} * h, kPoison));
     ASSERT_EQ(cap.errors().size(), 1u);
-    EXPECT_TRUE(isDiag(cap.errors()[0], "memory.tif", {kMsg}));
+    EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFReadRGBAImageOriented",
+                       {"memory.tif", kMsg}));
     EXPECT_TRUE(cap.warnings().empty());
 }
 
@@ -623,7 +624,8 @@ void expectOkAndBeginAgree(MemoryTiff &mt, uint32_t w, uint32_t h,
     {
         EXPECT_EQ(raster, std::vector<uint32_t>(size_t{w} * h, kPoison));
         ASSERT_EQ(cap.errors().size(), 1u);
-        EXPECT_TRUE(isDiag(cap.errors()[0], "memory.tif", {reason}));
+        EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFReadRGBAImageOriented",
+                           {"memory.tif", reason}));
     }
     EXPECT_TRUE(cap.warnings().empty());
 }
@@ -1420,7 +1422,8 @@ TEST(SeparatedFormats, InkSetTagGatesSupport)
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), 2, 2, raster.data(), 0), 0);
         EXPECT_EQ(raster, std::vector<uint32_t>(4, kPoison));
         ASSERT_EQ(cap.errors().size(), 1u);
-        EXPECT_TRUE(isDiag(cap.errors()[0], "memory.tif", {"InkSet=2"}));
+        EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFReadRGBAImageOriented",
+                           {"memory.tif", "InkSet=2"}));
         EXPECT_TRUE(cap.warnings().empty());
     }
 }

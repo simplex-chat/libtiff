@@ -1246,7 +1246,7 @@ static int horDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 
     if ((cc % (2 * stride)) != 0)
     {
-        TIFFErrorExtR(tif, "horDiff8", "%s", "(cc%(2*stride))!=0");
+        TIFFErrorExtR(tif, "horDiff16", "%s", "(cc%(2*stride))!=0");
         return 0;
     }
 

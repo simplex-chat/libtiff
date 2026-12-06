@@ -51,6 +51,12 @@ New/improved functionalities:
 * TIFFFieldWithTag(), TIFFFieldWithName(): only warn about unknown tags when
   enabled with TIFFOpenOptionsSetWarnAboutUnknownTags() (:issue:`863`)
 
+* Diagnostics: library errors and warnings now always pass the reporting
+  function's name as the module and, where a file is involved, start the
+  message with the file name. About 95 diagnostics previously passed the
+  file name as the module, and a few passed a wrong or stale function name.
+  Applications that match diagnostic text may need updating (:issue:`71`)
+
 API/ABI breaks:
 
 * None

@@ -132,8 +132,9 @@ TEST_F(Thunder, EncodingIsNotImplemented)
     uint8_t row[2] = {0x12, 0x34};
     EXPECT_EQ(TIFFWriteScanline(tif, row, 0, 0), -1);
     ASSERT_FALSE(capture.errors().empty());
-    EXPECT_TRUE(isDiag(capture.errors()[0], "memory.tif",
-                       {"ThunderScan", "encoding is not implemented"}));
+    EXPECT_TRUE(
+        isDiag(capture.errors()[0], "TIFFNoEncode",
+               {"memory.tif", "ThunderScan", "encoding is not implemented"}));
     TIFFClose(tif);
 }
 

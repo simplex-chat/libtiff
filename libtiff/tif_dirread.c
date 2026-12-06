@@ -1723,6 +1723,7 @@ static enum TIFFReadDirEntryErr TIFFReadDirEntryDataAndRealloc(TIFF *tif,
                                                                tmsize_t size,
                                                                void **pdest)
 {
+    static const char module[] = "TIFFReadDirEntryDataAndRealloc";
 #if SIZEOF_SIZE_T == 8
     tmsize_t threshold = INITIAL_THRESHOLD;
 #endif
@@ -1762,12 +1763,12 @@ static enum TIFFReadDirEntryErr TIFFReadDirEntryDataAndRealloc(TIFF *tif,
             (uint8_t *)_TIFFreallocExt(tif, *pdest, already_read + to_read);
         if (new_dest == NULL)
         {
-            TIFFErrorExtR(tif, tif->tif_name,
-                          "Failed to allocate memory for %s "
+            TIFFErrorExtR(tif, module,
+                          "%s: Failed to allocate memory for %s "
                           "(%" TIFF_SSIZE_FORMAT
                           " elements of %" TIFF_SSIZE_FORMAT " bytes each)",
-                          "TIFFReadDirEntryArray", (tmsize_t)1,
-                          already_read + to_read);
+                          tif->tif_name, "TIFFReadDirEntryArrayWithLimit",
+                          (tmsize_t)1, already_read + to_read);
             return TIFFReadDirEntryErrAlloc;
         }
         *pdest = new_dest;
@@ -1879,7 +1880,7 @@ TIFFReadDirEntryArrayWithLimit(TIFF *tif, TIFFDirEntry *direntry,
         const uint64_t filesize = TIFFGetFileSize(tif);
         if (datasize > filesize)
         {
-            TIFFWarningExtR(tif, "ReadDirEntryArray",
+            TIFFWarningExtR(tif, "TIFFReadDirEntryArrayWithLimit",
                             "Requested memory size for tag %d (0x%x) %" PRIu32
                             " is greater than filesize %" PRIu64
                             ". Memory not allocated, tag not read",
@@ -8694,12 +8695,14 @@ int _TIFFRemoveEntryFromDirectoryListByOffset(TIFF *tif, uint64_t diroff)
  */
 static int CheckDirCount(TIFF *tif, TIFFDirEntry *dir, uint32_t count)
 {
+    static const char module[] = "CheckDirCount";
     if ((uint64_t)count > dir->tdir_count)
     {
         const TIFFField *fip = TIFFFieldWithTag(tif, dir->tdir_tag);
-        TIFFWarningExtR(tif, tif->tif_name,
-                        "incorrect count for field \"%s\" (%" PRIu64
+        TIFFWarningExtR(tif, module,
+                        "%s: incorrect count for field \"%s\" (%" PRIu64
                         ", expecting %" PRIu32 "); tag ignored",
+                        tif->tif_name,
                         fip ? fip->field_name : "unknown tagname",
                         dir->tdir_count, count);
         return (0);
@@ -8707,9 +8710,10 @@ static int CheckDirCount(TIFF *tif, TIFFDirEntry *dir, uint32_t count)
     else if ((uint64_t)count < dir->tdir_count)
     {
         const TIFFField *fip = TIFFFieldWithTag(tif, dir->tdir_tag);
-        TIFFWarningExtR(tif, tif->tif_name,
-                        "incorrect count for field \"%s\" (%" PRIu64
+        TIFFWarningExtR(tif, module,
+                        "%s: incorrect count for field \"%s\" (%" PRIu64
                         ", expecting %" PRIu32 "); tag trimmed",
+                        tif->tif_name,
                         fip ? fip->field_name : "unknown tagname",
                         dir->tdir_count, count);
         dir->tdir_count = count;

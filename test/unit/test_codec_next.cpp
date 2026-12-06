@@ -133,8 +133,9 @@ TEST_F(NeXT, EncodeAttemptFailsAsNotImplemented)
     EXPECT_EQ(TIFFWriteScanline(w, row, 0, 0), -1);
     ASSERT_FALSE(capture.errors().empty());
     /* TIFFNoEncode reports under the file name, not a module name. */
-    EXPECT_TRUE(isDiag(capture.errors()[0], "memory.tif",
-                       {"NeXT", "scanline encoding is not implemented"}));
+    EXPECT_TRUE(
+        isDiag(capture.errors()[0], "TIFFNoEncode",
+               {"memory.tif", "NeXT", "scanline encoding is not implemented"}));
     TIFFClose(w);
 }
 

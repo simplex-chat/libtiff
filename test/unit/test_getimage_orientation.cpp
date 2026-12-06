@@ -324,8 +324,8 @@ TEST_P(OrientationMatrix, PlacesEveryPixel)
         const int result =
             reqTransposed ? reqOrientation - 4 : reqOrientation + 4;
         ASSERT_EQ(cap.warnings().size(), 1u);
-        EXPECT_TRUE(isDiag(cap.warnings()[0], "memory.tif",
-                           {"cannot rotate but only flip",
+        EXPECT_TRUE(isDiag(cap.warnings()[0], "setorientation",
+                           {"memory.tif", "cannot rotate but only flip",
                             kOrientationNames[reqOrientation],
                             kOrientationNames[result]}));
     }
@@ -392,9 +392,9 @@ TEST(ReadRGBAImage, UsesBotLeftRequestForEveryFileOrientation)
                 << "file orientation " << fileOrientation;
             for (const auto &w : cap.warnings())
             {
-                EXPECT_TRUE(isDiag(
-                    w, "memory.tif",
-                    {"cannot rotate but only flip", "BOTLEFT", "LEFTBOT"}));
+                EXPECT_TRUE(isDiag(w, "setorientation",
+                                   {"memory.tif", "cannot rotate but only flip",
+                                    "BOTLEFT", "LEFTBOT"}));
             }
         }
         else
@@ -478,9 +478,9 @@ TEST(RGBAImageGet, ReqOrientationChangeBetweenBeginAndGetTakesEffect)
     ASSERT_NO_FATAL_FAILURE(
         expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_RIGHTBOT));
     ASSERT_EQ(cap.warnings().size(), 1u);
-    EXPECT_TRUE(
-        isDiag(cap.warnings()[0], "memory.tif",
-               {"cannot rotate but only flip", "RIGHTBOT", "BOTRIGHT"}));
+    EXPECT_TRUE(isDiag(
+        cap.warnings()[0], "setorientation",
+        {"memory.tif", "cannot rotate but only flip", "RIGHTBOT", "BOTRIGHT"}));
 
     TIFFRGBAImageEnd(&img);
     EXPECT_TRUE(cap.errors().empty());
@@ -510,9 +510,9 @@ TEST(ReadRGBAImageOriented, OutOfRangeRequestWarnsAndUsesBotLeft)
         ASSERT_NO_FATAL_FAILURE(
             expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_BOTLEFT));
         ASSERT_EQ(cap.warnings().size(), warnings + 1) << "requested " << req;
-        EXPECT_TRUE(
-            isDiag(cap.warnings()[warnings], "memory.tif",
-                   {"Requested orientation", "not within allowed range"}))
+        EXPECT_TRUE(isDiag(cap.warnings()[warnings], "setorientation",
+                           {"memory.tif", "Requested orientation",
+                            "not within allowed range"}))
             << "requested " << req;
         warnings++;
     }

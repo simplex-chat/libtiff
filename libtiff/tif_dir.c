@@ -983,9 +983,10 @@ static int _TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
                 {
                     goto badvalue32;
                 }
-                TIFFWarningExtR(
-                    tif, tif->tif_name,
-                    "Nonstandard tile width %" PRIu32 ", convert file", v32);
+                TIFFWarningExtR(tif, module,
+                                "%s: Nonstandard tile width %" PRIu32
+                                ", convert file",
+                                tif->tif_name, v32);
             }
             td->td_tilewidth = v32;
             tif->tif_flags |= TIFF_ISTILED;
@@ -998,9 +999,10 @@ static int _TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
                 {
                     goto badvalue32;
                 }
-                TIFFWarningExtR(
-                    tif, tif->tif_name,
-                    "Nonstandard tile length %" PRIu32 ", convert file", v32);
+                TIFFWarningExtR(tif, module,
+                                "%s: Nonstandard tile length %" PRIu32
+                                ", convert file",
+                                tif->tif_name, v32);
             }
             td->td_tilelength = v32;
             tif->tif_flags |= TIFF_ISTILED;

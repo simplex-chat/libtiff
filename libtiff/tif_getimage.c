@@ -682,17 +682,19 @@ fail_return:
 int TIFFRGBAImageGet(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                      uint32_t rheight)
 {
+    static const char module[] = "TIFFRGBAImageGet";
     if (img->get == NULL)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                      "No \"get\" routine setup");
+        TIFFErrorExtR(img->tif, module, "%s: No \"get\" routine setup",
+                      TIFFFileName(img->tif));
         return 0;
     }
     if (img->put.any == NULL)
     {
-        TIFFErrorExtR(
-            img->tif, TIFFFileName(img->tif),
-            "No \"put\" routine setupl; probably can not handle image format");
+        TIFFErrorExtR(img->tif, module,
+                      "%s: No \"put\" routine setupl; probably can not handle "
+                      "image format",
+                      TIFFFileName(img->tif));
         return 0;
     }
     /* Check and adaptation of parameters is done within (img->get) function. */
@@ -706,6 +708,7 @@ int TIFFRGBAImageGet(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
 int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth, uint32_t rheight,
                               uint32_t *raster, int orientation, int stop)
 {
+    static const char module[] = "TIFFReadRGBAImageOriented";
     char emsg[EMSG_BUF_SIZE] = "";
     TIFFRGBAImage img;
     int ok;
@@ -718,7 +721,7 @@ int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth, uint32_t rheight,
     }
     else
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "%s", emsg);
+        TIFFErrorExtR(tif, module, "%s: %s", TIFFFileName(tif), emsg);
         ok = 0;
     }
     return ok;
@@ -750,14 +753,16 @@ int TIFFReadRGBAImage(TIFF *tif, uint32_t rwidth, uint32_t rheight,
  */
 static int setorientation(TIFFRGBAImage *img)
 {
+    static const char module[] = "setorientation";
     int flip_ret = 0;
     if (checkedOrientation(img->req_orientation) == 0)
     {
-        TIFFWarningExtR(img->tif, TIFFFileName(img->tif),
-                        "TIFFRGBAImage ERROR: Requested orientation %d is not "
-                        "within allowed range of image orientations 1 to 8. "
-                        "Using default",
-                        img->req_orientation);
+        TIFFWarningExtR(
+            img->tif, module,
+            "%s: TIFFRGBAImage ERROR: Requested orientation %d is not "
+            "within allowed range of image orientations 1 to 8. "
+            "Using default",
+            TIFFFileName(img->tif), img->req_orientation);
         img->req_orientation = ORIENTATION_BOTLEFT; /* It is the default */
     }
     switch (img->orientation)
@@ -864,14 +869,14 @@ static int setorientation(TIFFRGBAImage *img)
      * (i.e. which raster-corner will be the raster origin).
      */
     static const char warnMsg[] =
-        "TIFFRGBAImage cannot rotate but only flip. Therefore, image "
+        "%s: TIFFRGBAImage cannot rotate but only flip. Therefore, image "
         "pixel will be moved to %s corner of the raster matrix as origin "
         "but the image pixel orientation will result in %s";
     if ((img->req_orientation <= ORIENTATION_BOTLEFT) &&
         (img->orientation >= ORIENTATION_LEFTTOP))
     {
         TIFFWarningExtR(
-            img->tif, TIFFFileName(img->tif), warnMsg,
+            img->tif, module, warnMsg, TIFFFileName(img->tif),
             orientationStrings[checkedOrientation(img->req_orientation)],
             orientationStrings[checkedOrientation(
                 (uint16_t)(img->req_orientation + 4))]);
@@ -880,7 +885,7 @@ static int setorientation(TIFFRGBAImage *img)
              (img->orientation <= ORIENTATION_BOTLEFT))
     {
         TIFFWarningExtR(
-            img->tif, TIFFFileName(img->tif), warnMsg,
+            img->tif, module, warnMsg, TIFFFileName(img->tif),
             orientationStrings[checkedOrientation(img->req_orientation)],
             orientationStrings[checkedOrientation(
                 (uint16_t)(img->req_orientation - 4))]);
@@ -938,10 +943,10 @@ static int calcCopyToRasterParameter(TIFFRGBAImage *img, uint32_t *raster,
      * or if there is a row_offset, adapt the number of lines to be copied. */
     if (img->row_offset < 0 || (uint32_t)img->row_offset >= img->height)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                      "Error in %s: row offset %d exceeds "
+        TIFFErrorExtR(img->tif, funcName,
+                      "%s: row offset %d exceeds "
                       "image height %u",
-                      funcName, img->row_offset, img->height);
+                      TIFFFileName(img->tif), img->row_offset, img->height);
         return 0;
     }
     *phcpy = TIFFmin(rheight, img->height - (uint32_t)img->row_offset);
@@ -951,10 +956,10 @@ static int calcCopyToRasterParameter(TIFFRGBAImage *img, uint32_t *raster,
      * row. */
     if (img->col_offset < 0 || (uint32_t)img->col_offset >= img->width)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                      "Error in %s: column offset %d exceeds "
+        TIFFErrorExtR(img->tif, funcName,
+                      "%s: column offset %d exceeds "
                       "image width %u",
-                      funcName, img->col_offset, img->width);
+                      TIFFFileName(img->tif), img->col_offset, img->width);
         return 0;
     }
     *pwcpy = TIFFmin(rwidth, img->width - (uint32_t)img->col_offset);
@@ -1004,8 +1009,8 @@ static int calcCopyToRasterParameter(TIFFRGBAImage *img, uint32_t *raster,
     {
         if ((int64_t)rwidth + cpywidth > INT_MAX)
         {
-            TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                          "Width overflow in %s", funcName);
+            TIFFErrorExtR(img->tif, funcName, "%s: Width overflow",
+                          TIFFFileName(img->tif));
             return 0;
         }
         /* Skew back to the raster row before the currently written row
@@ -1020,8 +1025,8 @@ static int calcCopyToRasterParameter(TIFFRGBAImage *img, uint32_t *raster,
         if (cpywidth > ((int64_t)INT_MAX + rwidth) ||
             rwidth > ((int64_t)INT_MAX + cpywidth))
         {
-            TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                          "Width underflow in %s", funcName);
+            TIFFErrorExtR(img->tif, funcName, "%s: Width underflow",
+                          TIFFFileName(img->tif));
             return 0;
         }
         *ptoskew = (int32_t)((int64_t)rwidth - (int64_t)cpywidth);
@@ -1055,10 +1060,11 @@ static int checkColOffsetByteAligned(TIFFRGBAImage *img, const char *module,
 {
     if ((bitoffset % 8) != 0)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
+        TIFFErrorExtR(img->tif, module,
                       "%s: column offset %d does not align to a byte boundary "
                       "for bitspersample %u / samplesperpixel %u",
-                      module, img->col_offset, (unsigned)img->bitspersample,
+                      TIFFFileName(img->tif), img->col_offset,
+                      (unsigned)img->bitspersample,
                       (unsigned)img->samplesperpixel);
         return 0;
     }
@@ -1103,6 +1109,7 @@ static int checkColOffsetByteAligned(TIFFRGBAImage *img, const char *module,
 static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                         uint32_t rheight)
 {
+    static const char module[] = "gtTileContig";
     TIFF *tif = img->tif;
     tileContigRoutine put = img->put.contig;
     uint32_t col, row, y, rowstoread;
@@ -1130,7 +1137,8 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
 
     if (tw == 0 || th == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "tile width or height is zero");
+        TIFFErrorExtR(tif, module, "%s: tile width or height is zero",
+                      TIFFFileName(tif));
         return 0;
     }
 
@@ -1144,7 +1152,8 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
     bufsize = TIFFTileSize(tif);
     if (bufsize == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "%s", "No space for tile buffer");
+        TIFFErrorExtR(tif, module, "%s: %s", TIFFFileName(tif),
+                      "No space for tile buffer");
         return 0;
     }
 
@@ -1157,8 +1166,8 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
     int64_t skew_i64 = (int64_t)toskew + (int64_t)(int32_t)leftmost_fromskew;
     if (skew_i64 > INT_MAX || skew_i64 < INT_MIN)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "%s %" PRId64, "Invalid skew",
-                      skew_i64);
+        TIFFErrorExtR(tif, module, "%s: %s %" PRId64, TIFFFileName(tif),
+                      "Invalid skew", skew_i64);
         return 0;
     }
     leftmost_toskew = (int32_t)skew_i64;
@@ -1181,9 +1190,8 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                               &ycbcr_ss_v);
         if (ycbcr_ss_h == 0 || ycbcr_ss_v == 0)
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "Invalid YCbCr subsampling (%d, %d)", (int)ycbcr_ss_h,
-                          (int)ycbcr_ss_v);
+            TIFFErrorExtR(tif, module, "%s: Invalid YCbCr subsampling (%d, %d)",
+                          TIFFFileName(tif), (int)ycbcr_ss_h, (int)ycbcr_ss_v);
             return 0;
         }
         if (ycbcr_ss_h > 1 || ycbcr_ss_v > 1)
@@ -1195,10 +1203,10 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
              * represented by the packed YCbCr put routines. */
             if (((uint32_t)img->col_offset % ycbcr_ss_h) != 0)
             {
-                TIFFErrorExtR(tif, TIFFFileName(tif),
-                              "gtTileContig: column offset %d does not align "
+                TIFFErrorExtR(tif, module,
+                              "%s: column offset %d does not align "
                               "to the YCbCr subsampling block",
-                              img->col_offset);
+                              TIFFFileName(tif), img->col_offset);
                 return 0;
             }
         }
@@ -1252,8 +1260,8 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
             }
             if (pos64 >= (uint64_t)bufsize)
             {
-                TIFFErrorExtR(tif, TIFFFileName(tif),
-                              "gtTileContig: tile offset out of range");
+                TIFFErrorExtR(tif, module, "%s: tile offset out of range",
+                              TIFFFileName(tif));
                 ret = 0;
                 break;
             }
@@ -1344,6 +1352,7 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
 static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                           uint32_t rheight)
 {
+    static const char module[] = "gtTileSeparate";
     TIFF *tif = img->tif;
     tileSeparateRoutine put = img->put.separate;
     uint32_t col, row, y, rowstoread;
@@ -1378,7 +1387,8 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
 
     if (tw == 0 || th == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "tile width or height is zero");
+        TIFFErrorExtR(tif, module, "%s: tile width or height is zero",
+                      TIFFFileName(tif));
         return 0;
     }
 
@@ -1418,8 +1428,8 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
     int64_t skew_i64 = (int64_t)toskew + (int64_t)(int32_t)leftmost_fromskew;
     if (skew_i64 > INT_MAX || skew_i64 < INT_MIN)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "%s %" PRId64, "Invalid skew",
-                      skew_i64);
+        TIFFErrorExtR(tif, module, "%s: %s %" PRId64, TIFFFileName(tif),
+                      "Invalid skew", skew_i64);
         return 0;
     }
     leftmost_toskew = (int32_t)skew_i64;
@@ -1519,8 +1529,8 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                 ((uint64_t)(uint32_t)fromskew * img->bitspersample) / 8;
             if (pos64 >= (uint64_t)tilesize)
             {
-                TIFFErrorExtR(tif, TIFFFileName(tif),
-                              "gtTileSeparate: tile offset out of range");
+                TIFFErrorExtR(tif, module, "%s: tile offset out of range",
+                              TIFFFileName(tif));
                 ret = 0;
                 break;
             }
@@ -1620,6 +1630,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
 static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                          uint32_t rheight)
 {
+    static const char module[] = "gtStripContig";
     TIFF *tif = img->tif;
     tileContigRoutine put = img->put.contig;
     uint32_t row, y, nrow, nrowsub, rowstoread;
@@ -1662,7 +1673,8 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                           &subsamplingver);
     if (subsamplinghor == 0 || subsamplingver == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "Invalid YCbCr subsampling");
+        TIFFErrorExtR(tif, module, "%s: Invalid YCbCr subsampling",
+                      TIFFFileName(tif));
         return 0;
     }
     if (img->photometric == PHOTOMETRIC_YCBCR && !isUpSampled(tif) &&
@@ -1675,10 +1687,10 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
          * the packed YCbCr put routines. */
         if (((uint32_t)img->col_offset % subsamplinghor) != 0)
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "gtStripContig: column offset %d does not align to "
+            TIFFErrorExtR(tif, module,
+                          "%s: column offset %d does not align to "
                           "the YCbCr subsampling block",
-                          img->col_offset);
+                          TIFFFileName(tif), img->col_offset);
             return 0;
         }
     }
@@ -1688,16 +1700,17 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
     TIFFGetFieldDefaulted(tif, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
     if (rowsperstrip == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "rowsperstrip is zero");
+        TIFFErrorExtR(tif, module, "%s: rowsperstrip is zero",
+                      TIFFFileName(tif));
         return 0;
     }
 
     scanline = TIFFScanlineSize(tif);
     if (wcpy < img->width && (img->width - wcpy) > (uint32_t)INT32_MAX)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "Too large fromskew value (width=%" PRIu32 ")",
-                      img->width);
+        TIFFErrorExtR(tif, module,
+                      "%s: Too large fromskew value (width=%" PRIu32 ")",
+                      TIFFFileName(tif), img->width);
         return 0;
     }
     fromskew = (int32_t)(wcpy < img->width ? img->width - wcpy : 0);
@@ -1726,8 +1739,8 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
         size_to_read = TIFFVStripSize(tif, temp);
         if (size_to_read <= 0)
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "Invalid strip read size in gtStripContig");
+            TIFFErrorExtR(tif, module, "%s: Invalid strip read size",
+                          TIFFFileName(tif));
             return 0;
         }
         if (_TIFFReadEncodedStripAndAllocBuffer(
@@ -1764,8 +1777,8 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
         }
         if (pos64 >= (uint64_t)maxstripsize)
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "gtStripContig: strip offset out of range");
+            TIFFErrorExtR(tif, module, "%s: strip offset out of range",
+                          TIFFFileName(tif));
             ret = 0;
             break;
         }
@@ -1842,6 +1855,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
 static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
                            uint32_t rwidth, uint32_t rheight)
 {
+    static const char module[] = "gtStripSeparate";
     TIFF *tif = img->tif;
     tileSeparateRoutine put = img->put.separate;
     unsigned char *buf = NULL;
@@ -1900,16 +1914,17 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
     TIFFGetFieldDefaulted(tif, TIFFTAG_ROWSPERSTRIP, &rowsperstrip);
     if (rowsperstrip == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "rowsperstrip is zero");
+        TIFFErrorExtR(tif, module, "%s: rowsperstrip is zero",
+                      TIFFFileName(tif));
         return 0;
     }
 
     scanline = TIFFScanlineSize(tif);
     if (wcpy < img->width && (img->width - wcpy) > (uint32_t)INT32_MAX)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "Too large fromskew value (width=%" PRIu32 ")",
-                      img->width);
+        TIFFErrorExtR(tif, module,
+                      "%s: Too large fromskew value (width=%" PRIu32 ")",
+                      TIFFFileName(tif), img->width);
         return 0;
     }
     fromskew = (int32_t)(wcpy < img->width ? img->width - wcpy : 0);
@@ -1924,8 +1939,8 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         temp = (uint32_t)((int32_t)row + img->row_offset) % rowsperstrip + nrow;
         if (scanline > 0 && temp > (size_t)(TIFF_TMSIZE_T_MAX / scanline))
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "Integer overflow in gtStripSeparate");
+            TIFFErrorExtR(tif, module, "%s: Integer overflow",
+                          TIFFFileName(tif));
             return 0;
         }
         if (buf == NULL)
@@ -1997,8 +2012,8 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
             ((uint64_t)(uint32_t)img->col_offset * img->bitspersample) / 8;
         if (pos64 >= (uint64_t)stripsize)
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "gtStripSeparate: strip offset out of range");
+            TIFFErrorExtR(tif, module, "%s: strip offset out of range",
+                          TIFFFileName(tif));
             ret = 0;
             break;
         }
@@ -4677,6 +4692,7 @@ static tileContigRoutine initCIELabConversion(TIFFRGBAImage *img)
  */
 static int makebwmap(TIFFRGBAImage *img)
 {
+    static const char module[] = "makebwmap";
     TIFFRGBValue *Map = img->Map;
     int bitspersample = img->bitspersample;
     int nsamples = 8 / bitspersample;
@@ -4694,8 +4710,8 @@ static int makebwmap(TIFFRGBAImage *img)
                    ((size_t)256 * (size_t)nsamples * sizeof(uint32_t))));
     if (img->BWmap == NULL)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                      "No space for B&W mapping table");
+        TIFFErrorExtR(img->tif, module, "%s: No space for B&W mapping table",
+                      TIFFFileName(img->tif));
         return 0;
     }
     p = (uint32_t *)(img->BWmap + 256);
@@ -4761,6 +4777,7 @@ static int makebwmap(TIFFRGBAImage *img)
  */
 static int setupMap(TIFFRGBAImage *img)
 {
+    static const char module[] = "setupMap";
     int32_t x, range;
 
     range = (int32_t)((1U << img->bitspersample) - 1U);
@@ -4775,8 +4792,9 @@ static int setupMap(TIFFRGBAImage *img)
         img->tif, (tmsize_t)((size_t)(range + 1) * sizeof(TIFFRGBValue)));
     if (img->Map == NULL)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                      "No space for photometric conversion table");
+        TIFFErrorExtR(img->tif, module,
+                      "%s: No space for photometric conversion table",
+                      TIFFFileName(img->tif));
         return 0;
     }
     if (img->photometric == PHOTOMETRIC_MINISWHITE)
@@ -4893,6 +4911,7 @@ static void cvtcmap(TIFFRGBAImage *img)
  */
 static int makecmap(TIFFRGBAImage *img)
 {
+    static const char module[] = "makecmap";
     int bitspersample = img->bitspersample;
     int nsamples = 8 / bitspersample;
     uint16_t *r = img->redcmap;
@@ -4907,8 +4926,9 @@ static int makecmap(TIFFRGBAImage *img)
                    ((size_t)256 * (size_t)nsamples * sizeof(uint32_t))));
     if (img->PALmap == NULL)
     {
-        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                      "No space for Palette mapping table");
+        TIFFErrorExtR(img->tif, module,
+                      "%s: No space for Palette mapping table",
+                      TIFFFileName(img->tif));
         return 0;
     }
     p = (uint32_t *)(img->PALmap + 256);
@@ -4974,6 +4994,7 @@ static int makecmap(TIFFRGBAImage *img)
  */
 static int buildMap(TIFFRGBAImage *img)
 {
+    static const char module[] = "buildMap";
     switch (img->photometric)
     {
         case PHOTOMETRIC_RGB:
@@ -5002,8 +5023,8 @@ static int buildMap(TIFFRGBAImage *img)
             }
             else
             {
-                TIFFWarningExtR(img->tif, TIFFFileName(img->tif),
-                                "Assuming 8-bit colormap");
+                TIFFWarningExtR(img->tif, module, "%s: Assuming 8-bit colormap",
+                                TIFFFileName(img->tif));
             }
             /*
              * Use mapping table and colormap to construct
@@ -5167,6 +5188,7 @@ static int checkYCbCrSupport(TIFF *tif, char emsg[EMSG_BUF_SIZE])
  */
 static int PickContigCase(TIFFRGBAImage *img)
 {
+    static const char module[] = "PickContigCase";
     img->get = TIFFIsTiled(img->tif) ? gtTileContig : gtStripContig;
     img->put.contig = NULL;
     switch (img->photometric)
@@ -5310,11 +5332,12 @@ static int PickContigCase(TIFFRGBAImage *img)
                     if (img->width < SubsamplingHor ||
                         img->height < SubsamplingVer)
                     {
-                        TIFFErrorExtR(img->tif, TIFFFileName(img->tif),
-                                      "YCbCr subsampling (%u,%u) incompatible "
-                                      "with image size %ux%u",
-                                      SubsamplingHor, SubsamplingVer,
-                                      img->width, img->height);
+                        TIFFErrorExtR(
+                            img->tif, module,
+                            "%s: YCbCr subsampling (%u,%u) incompatible "
+                            "with image size %ux%u",
+                            TIFFFileName(img->tif), SubsamplingHor,
+                            SubsamplingVer, img->width, img->height);
                         return 0;
                     }
                     img->put.contig =
@@ -5525,6 +5548,7 @@ int TIFFReadRGBAStripExt(TIFF *tif, uint32_t row, uint32_t *raster,
                          int stop_on_error)
 
 {
+    static const char module[] = "TIFFReadRGBAStripExt";
     char emsg[EMSG_BUF_SIZE] = "";
     TIFFRGBAImage img;
     int ok;
@@ -5532,8 +5556,9 @@ int TIFFReadRGBAStripExt(TIFF *tif, uint32_t row, uint32_t *raster,
 
     if (TIFFIsTiled(tif))
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "Can't use TIFFReadRGBAStrip() with tiled file.");
+        TIFFErrorExtR(tif, module,
+                      "%s: Can't use TIFFReadRGBAStrip() with tiled file.",
+                      TIFFFileName(tif));
         return 0;
     }
 
@@ -5541,15 +5566,17 @@ int TIFFReadRGBAStripExt(TIFF *tif, uint32_t row, uint32_t *raster,
 
     if (rowsperstrip == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "rowsperstrip is zero");
+        TIFFErrorExtR(tif, module, "%s: rowsperstrip is zero",
+                      TIFFFileName(tif));
         return 0;
     }
 
     if ((row % rowsperstrip) != 0)
     {
         TIFFErrorExtR(
-            tif, TIFFFileName(tif),
-            "Row passed to TIFFReadRGBAStrip() must be first in a strip.");
+            tif, module,
+            "%s: Row passed to TIFFReadRGBAStrip() must be first in a strip.",
+            TIFFFileName(tif));
         return 0;
     }
 
@@ -5557,8 +5584,9 @@ int TIFFReadRGBAStripExt(TIFF *tif, uint32_t row, uint32_t *raster,
     {
         if (row >= img.height)
         {
-            TIFFErrorExtR(tif, TIFFFileName(tif),
-                          "Invalid row passed to TIFFReadRGBAStrip().");
+            TIFFErrorExtR(tif, module,
+                          "%s: Invalid row passed to TIFFReadRGBAStrip().",
+                          TIFFFileName(tif));
             TIFFRGBAImageEnd(&img);
             return 0;
         }
@@ -5581,7 +5609,7 @@ int TIFFReadRGBAStripExt(TIFF *tif, uint32_t row, uint32_t *raster,
     }
     else
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "%s", emsg);
+        TIFFErrorExtR(tif, module, "%s: %s", TIFFFileName(tif), emsg);
         ok = 0;
     }
 
@@ -5603,6 +5631,7 @@ int TIFFReadRGBATile(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster)
 int TIFFReadRGBATileExt(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster,
                         int stop_on_error)
 {
+    static const char module[] = "TIFFReadRGBATileExt";
     char emsg[EMSG_BUF_SIZE] = "";
     TIFFRGBAImage img;
     int ok;
@@ -5617,8 +5646,9 @@ int TIFFReadRGBATileExt(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster,
 
     if (!TIFFIsTiled(tif))
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "Can't use TIFFReadRGBATile() with striped file.");
+        TIFFErrorExtR(tif, module,
+                      "%s: Can't use TIFFReadRGBATile() with striped file.",
+                      TIFFFileName(tif));
         return 0;
     }
 
@@ -5626,16 +5656,17 @@ int TIFFReadRGBATileExt(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster,
     TIFFGetFieldDefaulted(tif, TIFFTAG_TILELENGTH, &tile_ysize);
     if (tile_xsize == 0 || tile_ysize == 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "tile_xsize or tile_ysize is zero");
+        TIFFErrorExtR(tif, module, "%s: tile_xsize or tile_ysize is zero",
+                      TIFFFileName(tif));
         return 0;
     }
 
     if ((col % tile_xsize) != 0 || (row % tile_ysize) != 0)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "Row/col passed to TIFFReadRGBATile() must be top"
-                      "left corner of a tile.");
+        TIFFErrorExtR(tif, module,
+                      "%s: Row/col passed to TIFFReadRGBATile() must be top"
+                      "left corner of a tile.",
+                      TIFFFileName(tif));
         return 0;
     }
 
@@ -5645,14 +5676,15 @@ int TIFFReadRGBATileExt(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster,
 
     if (!TIFFRGBAImageBegin(&img, tif, stop_on_error, emsg))
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif), "%s", emsg);
+        TIFFErrorExtR(tif, module, "%s: %s", TIFFFileName(tif), emsg);
         return 0;
     }
 
     if (col >= img.width || row >= img.height)
     {
-        TIFFErrorExtR(tif, TIFFFileName(tif),
-                      "Invalid row/col passed to TIFFReadRGBATile().");
+        TIFFErrorExtR(tif, module,
+                      "%s: Invalid row/col passed to TIFFReadRGBATile().",
+                      TIFFFileName(tif));
         TIFFRGBAImageEnd(&img);
         return 0;
     }

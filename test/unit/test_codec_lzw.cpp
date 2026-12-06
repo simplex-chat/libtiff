@@ -436,8 +436,8 @@ TEST_F(Lzw, ScanlineSkipAheadIsRejected)
     /* The seek is refused by _TIFFNoSeek, which reports under the file
      * name rather than a module name. */
     ASSERT_EQ(capture.errors().size(), 1u);
-    EXPECT_TRUE(isDiag(capture.errors()[0], "memory.tif",
-                       {"does not support random access"}));
+    EXPECT_TRUE(isDiag(capture.errors()[0], "_TIFFNoSeek",
+                       {"memory.tif", "does not support random access"}));
     /* Restarting the strip from row 0 still works... */
     ASSERT_EQ(TIFFReadScanline(r, row, 0, 0), 1);
     EXPECT_EQ(row[0], 0);
@@ -499,8 +499,8 @@ TEST_F(Lzw, CodeBeyondNextFreeEntryFails)
     EXPECT_EQ(out[2], 0);
     EXPECT_EQ(out[3], 0);
     ASSERT_EQ(capture.errors().size(), 1u);
-    EXPECT_TRUE(
-        isDiag(capture.errors()[0], "memory.tif", {"code not yet in table"}));
+    EXPECT_TRUE(isDiag(capture.errors()[0], "LZWDecode",
+                       {"memory.tif", "code not yet in table"}));
     TIFFClose(tif);
 }
 
@@ -627,6 +627,31 @@ TEST_F(Lzw, OldStyleLsbStreamDecodesWithWarning)
     EXPECT_TRUE(
         isDiag(capture.warnings()[0], "LZWPreDecode", {"Old-style LZW"}));
     EXPECT_TRUE(capture.errors().empty());
+    TIFFClose(tif);
+}
+
+TEST_F(Lzw, OldStyleCodeAfterClearOutsideTableFails)
+{
+    /* In an old-style (LSB-first) stream, a code above CODE_CLEAR right
+     * after a clear refers to a table entry that cannot exist yet.
+     * LZWDecodeCompat reports it under its own name, with the file name
+     * at the start of the message. */
+    LsbCodeWriter codes;
+    codes.putCode(kClear, 9);
+    codes.putCode(300, 9);
+    codes.putCode(kEoi, 9);
+    const std::vector<uint8_t> strip = codes.finish();
+
+    MemoryTiff mem;
+    buildLzwFile(mem, strip, 2, 1, 1);
+    ErrorCapture capture;
+    TIFF *tif = mem.open("r", capture.options());
+    ASSERT_NE(tif, nullptr);
+    uint8_t out[2] = {0xEE, 0xEE};
+    EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out, 2), -1);
+    ASSERT_FALSE(capture.errors().empty());
+    EXPECT_TRUE(isDiag(capture.errors()[0], "LZWDecodeCompat",
+                       {"memory.tif", "Corrupted LZW table at scanline 0"}));
     TIFFClose(tif);
 }
 

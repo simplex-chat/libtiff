@@ -574,8 +574,9 @@ TEST_P(DirReadMalformed, ZeroEntryFirstIfdFailsOpen)
     ErrorCapture cap;
     EXPECT_EQ(mem.open("r", cap.options()), nullptr);
     ASSERT_EQ(cap.errors().size(), 2u);
-    EXPECT_TRUE(isDiag(cap.errors()[0], "memory.tif",
-                       {"Failed to allocate memory", "read TIFF directory"}));
+    EXPECT_TRUE(isDiag(
+        cap.errors()[0], "_TIFFCheckRealloc",
+        {"memory.tif", "Failed to allocate memory", "read TIFF directory"}));
     EXPECT_TRUE(isDiag(cap.errors()[1], "TIFFReadDirectory",
                        {"Failed to read directory"}));
 }
@@ -600,8 +601,9 @@ TEST(DirReadMalformedFixed, ZeroEntryLaterIfdIsCountedButUnreadable)
     EXPECT_TRUE(cap.errors().empty());
     EXPECT_EQ(TIFFReadDirectory(tif.get()), 0);
     ASSERT_EQ(cap.errors().size(), 2u);
-    EXPECT_TRUE(isDiag(cap.errors()[0], "memory.tif",
-                       {"Failed to allocate memory", "read TIFF directory"}));
+    EXPECT_TRUE(isDiag(
+        cap.errors()[0], "_TIFFCheckRealloc",
+        {"memory.tif", "Failed to allocate memory", "read TIFF directory"}));
     EXPECT_TRUE(isDiag(cap.errors()[1], "TIFFReadDirectory",
                        {"Failed to read directory"}));
     /* The first directory stays current and intact. */

@@ -38,6 +38,17 @@ string that, if non-zero, should be printed before the message; it
 typically is used to identify the software module in which an error is
 detected.
 
+Diagnostics raised by ``libtiff`` itself pass the name of the reporting
+function as *module*. When the message concerns a particular file, the
+message text starts with the file name, as given to
+:c:func:`TIFFClientOpen` or one of the other open functions, followed by
+``": "``; for example ``TIFFClientOpenExt: foo.tif: Not a TIFF file, bad
+magic number 0 (0x0)``. Handlers installed with
+:c:func:`TIFFOpenOptionsSetErrorHandlerExtR` or
+:c:func:`TIFFOpenOptionsSetWarningHandlerExtR` can also obtain the file name
+with :c:func:`TIFFFileName`. In earlier releases, some diagnostics passed
+the file name as *module* instead.
+
 Applications that desire to capture control in the event of an error
 should use :c:func:`TIFFSetErrorHandler` to override the default
 error handler. A :c:macro:`NULL` (0) error handler function may be

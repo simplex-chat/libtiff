@@ -230,8 +230,8 @@ TEST(StreamWrite, FailedStreamFailsToOpen)
     /* The header cannot be written, and the open reports it under the
      * stream name given to TIFFStreamOpen(). */
     ASSERT_FALSE(GlobalDiagnostics::errors().empty());
-    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "failed-w.tif",
-                       {"Error writing TIFF header"}));
+    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "TIFFClientOpenExt",
+                       {"failed-w.tif", "Error writing TIFF header"}));
 }
 
 TEST(StreamWrite, ReadProcReturnsZero)
@@ -464,8 +464,8 @@ TEST(StreamRead, OpenAtWrongPositionFails)
         TIFFClose(tif);
     }
     ASSERT_FALSE(GlobalDiagnostics::errors().empty());
-    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "misplaced.tif",
-                       {"Not a TIFF"}));
+    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "TIFFClientOpenExt",
+                       {"misplaced.tif", "Not a TIFF"}));
 }
 
 TEST(StreamRead, EmptyStreamFailsToOpen)
@@ -479,8 +479,8 @@ TEST(StreamRead, EmptyStreamFailsToOpen)
         TIFFClose(tif);
     }
     ASSERT_FALSE(GlobalDiagnostics::errors().empty());
-    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "empty.tif",
-                       {"Cannot read TIFF header"}));
+    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "TIFFClientOpenExt",
+                       {"empty.tif", "Cannot read TIFF header"}));
 }
 
 TEST(StreamRead, GarbageStreamFailsToOpen)
@@ -494,8 +494,8 @@ TEST(StreamRead, GarbageStreamFailsToOpen)
         TIFFClose(tif);
     }
     ASSERT_FALSE(GlobalDiagnostics::errors().empty());
-    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "garbage.tif",
-                       {"Not a TIFF"}));
+    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "TIFFClientOpenExt",
+                       {"garbage.tif", "Not a TIFF"}));
 }
 
 TEST(StreamRead, FailedStreamFailsToOpen)
@@ -513,8 +513,8 @@ TEST(StreamRead, FailedStreamFailsToOpen)
         TIFFClose(tif);
     }
     ASSERT_FALSE(GlobalDiagnostics::errors().empty());
-    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "failed-r.tif",
-                       {"Cannot read TIFF header"}));
+    EXPECT_TRUE(isDiag(GlobalDiagnostics::errors().front(), "TIFFClientOpenExt",
+                       {"failed-r.tif", "Cannot read TIFF header"}));
 }
 
 TEST(StreamRead, WriteScanlineFails)

@@ -448,7 +448,8 @@ TEST(GetImageOK, RejectsUnsupportedBitDepths)
             << "bps " << bps;
         const auto errors = errorsSince(cap, m);
         ASSERT_EQ(errors.size(), 1u) << "bps " << bps;
-        EXPECT_TRUE(isDiag(errors[0], "memory.tif", {phrase}));
+        EXPECT_TRUE(isDiag(errors[0], "TIFFReadRGBAImageOriented",
+                           {"memory.tif", phrase}));
         EXPECT_EQ(raster, std::vector<uint32_t>(4, kPoison)) << "bps " << bps;
     }
 }
@@ -684,7 +685,8 @@ TEST(GetImageOK, YCbCrUnsupportedSubsamplingFailsOkAndBegin)
             << c.hor << "x" << c.ver;
         const auto errors = errorsSince(cap, m);
         ASSERT_EQ(errors.size(), 1u) << c.hor << "x" << c.ver;
-        EXPECT_TRUE(isDiag(errors[0], "memory.tif", {msg.c_str()}));
+        EXPECT_TRUE(isDiag(errors[0], "TIFFReadRGBAImageOriented",
+                           {"memory.tif", msg.c_str()}));
         EXPECT_EQ(raster, std::vector<uint32_t>(64, kPoison))
             << c.hor << "x" << c.ver;
     }
