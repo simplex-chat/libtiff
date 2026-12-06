@@ -1729,21 +1729,20 @@ static int PixarLogPreEncode(TIFF *tif, uint16_t s)
 }
 
 /**
- * @brief Compand finite native float32 samples and difference eleven-bit codes.
+ * @brief Compand native float32 samples and difference eleven-bit codes.
  * @ingroup libtiff_private_pixarlog
  *
  * Requires positive stride and n complete interleaved samples, disjoint
  * input/code storage and initialised mapping coefficients/tables. Keeps
  * first-pixel codes then stores horizontal code differences modulo 2048.
- * Float negatives clamp to zero, values above 24.2 cap at 2047 and
- * intermediate values use linear/log mapping; NaNs are not safe for casts.
+ * Float negatives and NaNs clamp to zero, values above 24.2 cap at 2047 and
+ * intermediate values use linear/log mapping.
  * Reads global coefficients that table setup writes. Native memcpy load
  * helpers allow unaligned public wide input; code output remains uint16_t
  * aligned. No allocation, I/O, diagnostics, retained pointers, ownership
  * transfer or status result.
  *
- * @param[in] ip Borrowed complete n-sample input, finite when floating
- * point, native byte order.
+ * @param[in] ip Borrowed complete n-sample input, native byte order.
  * @param[in] n Nonnegative sample count divisible by positive stride;
  * buffers must cover complete rows.
  * @param[in] stride Positive samples per interleaved pixel, or one for
@@ -1759,7 +1758,7 @@ static void horizontalDifferenceF(const uint8_t *ip, tmsize_t n, int stride,
     float fltsize = Fltsize;
 
 #define CLAMP(v)                                                               \
-    ((v < (float)0.)   ? 0                                                     \
+    (!(v >= (float)0.) ? 0                                                     \
      : (v < (float)2.) ? FromLT2[(int)(v * fltsize)]                           \
      : (v > (float)24.2)                                                       \
          ? 2047                                                                \
@@ -2079,9 +2078,9 @@ static void horizontalDifference8(unsigned char *ip, tmsize_t n, int stride,
  * sample, while shorter input with them skips conversion and calls deflate with
  * no new input. Writes owned tbuf, swaps the code words to file byte order
  * when needed, feeds bounded zlib input and flushes full
- * raw buffers. Caller input remains unchanged; float samples must be finite for
- * companding casts. Dependency/I/O failure can leave partial cache/file state;
- * no rollback or ownership transfer.
+ * raw buffers. Caller input remains unchanged; NaN float samples clamp to
+ * zero during companding. Dependency/I/O failure can leave partial cache/file
+ * state; no rollback or ownership transfer.
  *
  * @param[in,out] tif Non-NULL live PixarLog handle with valid
  * state/geometry; serialise handle operations. The float path reads the
@@ -2808,8 +2807,9 @@ bad:
  * enclosing converter.
  * @ingroup libtiff_private_pixarlog
  *
- * Defined three times as a local helper. In horizontalDifferenceF it maps a
- * float through FromLT2 below 2.0, returns 2047 above 24.2, and otherwise
+ * Defined three times as a local helper. In horizontalDifferenceF it clamps
+ * negatives and NaNs to 0, maps a float through FromLT2 below 2.0, returns
+ * 2047 above 24.2, and otherwise
  * applies the LogK1/LogK2 logarithm; it evaluates v (unparenthesised) up to
  * four times. In horizontalDifference16 it indexes From14 with v >> 2, and
  * in horizontalDifference8 it indexes From8 with v; both evaluate v once.
