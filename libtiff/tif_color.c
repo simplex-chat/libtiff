@@ -1,1 +1,471 @@
-LyoKICogQ29weXJpZ2h0IChjKSAxOTg4LTE5OTcgU2FtIExlZmZsZXIKICogQ29weXJpZ2h0IChjKSAxOTkxLTE5OTcgU2lsaWNvbiBHcmFwaGljcywgSW5jLgogKgogKiBQZXJtaXNzaW9uIHRvIHVzZSwgY29weSwgbW9kaWZ5LCBkaXN0cmlidXRlLCBhbmQgc2VsbCB0aGlzIHNvZnR3YXJlIGFuZAogKiBpdHMgZG9jdW1lbnRhdGlvbiBmb3IgYW55IHB1cnBvc2UgaXMgaGVyZWJ5IGdyYW50ZWQgd2l0aG91dCBmZWUsIHByb3ZpZGVkCiAqIHRoYXQgKGkpIHRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlcyBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBhcHBlYXIgaW4KICogYWxsIGNvcGllcyBvZiB0aGUgc29mdHdhcmUgYW5kIHJlbGF0ZWQgZG9jdW1lbnRhdGlvbiwgYW5kIChpaSkgdGhlIG5hbWVzIG9mCiAqIFNhbSBMZWZmbGVyIGFuZCBTaWxpY29uIEdyYXBoaWNzIG1heSBub3QgYmUgdXNlZCBpbiBhbnkgYWR2ZXJ0aXNpbmcgb3IKICogcHVibGljaXR5IHJlbGF0aW5nIHRvIHRoZSBzb2Z0d2FyZSB3aXRob3V0IHRoZSBzcGVjaWZpYywgcHJpb3Igd3JpdHRlbgogKiBwZXJtaXNzaW9uIG9mIFNhbSBMZWZmbGVyIGFuZCBTaWxpY29uIEdyYXBoaWNzLgogKgogKiBUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTLUlTIiBBTkQgV0lUSE9VVCBXQVJSQU5UWSBPRiBBTlkgS0lORCwKICogRVhQUkVTUywgSU1QTElFRCBPUiBPVEhFUldJU0UsIElOQ0xVRElORyBXSVRIT1VUIExJTUlUQVRJT04sIEFOWQogKiBXQVJSQU5UWSBPRiBNRVJDSEFOVEFCSUxJVFkgT1IgRklUTkVTUyBGT1IgQSBQQVJUSUNVTEFSIFBVUlBPU0UuCiAqCiAqIElOIE5PIEVWRU5UIFNIQUxMIFNBTSBMRUZGTEVSIE9SIFNJTElDT04gR1JBUEhJQ1MgQkUgTElBQkxFIEZPUgogKiBBTlkgU1BFQ0lBTCwgSU5DSURFTlRBTCwgSU5ESVJFQ1QgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9GIEFOWSBLSU5ELAogKiBPUiBBTlkgREFNQUdFUyBXSEFUU09FVkVSIFJFU1VMVElORyBGUk9NIExPU1MgT0YgVVNFLCBEQVRBIE9SIFBST0ZJVFMsCiAqIFdIRVRIRVIgT1IgTk9UIEFEVklTRUQgT0YgVEhFIFBPU1NJQklMSVRZIE9GIERBTUFHRSwgQU5EIE9OIEFOWSBUSEVPUlkgT0YKICogTElBQklMSVRZLCBBUklTSU5HIE9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRQogKiBPRiBUSElTIFNPRlRXQVJFLgogKi8KCi8qCiAqIENJRSBMKmEqYiogdG8gQ0lFIFhZWiBhbmQgQ0lFIFhZWiB0byBSR0IgY29udmVyc2lvbiByb3V0aW5lcyBhcmUgdGFrZW4KICogZnJvbSB0aGUgVklQUyBsaWJyYXJ5IChodHRwOi8vd3d3LnZpcHMuZWNzLnNvdG9uLmFjLnVrKSB3aXRoCiAqIHRoZSBwZXJtaXNzaW9uIG9mIEpvaG4gQ3VwaXR0LCB0aGUgVklQUyBhdXRob3IuCiAqLwoKLyoKICogVElGRiBMaWJyYXJ5LgogKgogKiBDb2xvciBzcGFjZSBjb252ZXJzaW9uIHJvdXRpbmVzLgogKi8KCi8qKgogKiBAZmlsZSB0aWZfY29sb3IuYwogKiBAYnJpZWYgQ29udmVydCBMYWIsIFhZWiwgYW5kIFlDYkNyIGNvbG91ciBjb21wb25lbnRzLgogKiBAaW5ncm91cCBsaWJ0aWZmX3ByaXZhdGVfY29udmVyc2lvbgogKi8KCiNpbmNsdWRlICJ0aWZmaW9wLmgiCiNpbmNsdWRlIDxtYXRoLmg+CgovKgogKiBDb252ZXJ0IGNvbG9yIHZhbHVlIGZyb20gdGhlIENJRSBMKmEqYiogMTk3NiBzcGFjZSB0byBDSUUgWFlaLgogKi8KVElGRl9OT1NBTklUSVpFX1VOU0lHTkVEX0lOVF9PVkVSRkxPVwp2b2lkIFRJRkZDSUVMYWJUb1hZWihUSUZGQ0lFTGFiVG9SR0IgKmNpZWxhYiwgdWludDMyX3QgbCwgaW50MzJfdCBhLCBpbnQzMl90IGIsCiAgICAgICAgICAgICAgICAgICAgIGZsb2F0ICpYLCBmbG9hdCAqWSwgZmxvYXQgKlopCnsKICAgIC8qCiAgICAgKiBLZWVwIHRoZSBoaXN0b3JpY2FsIHNpZ25lZCBhICogMjU2IGFuZCBiICogMjU2IHNjYWxpbmcuIE91dC1vZi1yYW5nZQogICAgICogY2FsbGVycyBtYXkgdHJpZ2dlciBVQlNhbiBzaWduZWQtb3ZlcmZsb3cgcmVwb3J0cyBoZXJlLCBidXQgdGhpcwogICAgICogcGVyLXBpeGVsIHBhdGggaW50ZW50aW9uYWxseSBkb2VzIG5vdCBhZGQgZXh0cmEgaGFuZGxpbmc7IHNlZSAhOTI2IGZvcgogICAgICogZGV0YWlscy4KICAgICAqLwogICAgVElGRkNJRUxhYjE2VG9YWVooY2llbGFiLCBsICogMjU3VSwgYSAqIDI1NiwgYiAqIDI1NiwgWCwgWSwgWik7Cn0KCi8qCiAqIEZvciBDSUVMYWIgZW5jb2RlZCBpbiAxNiBiaXRzLCBMIGlzIGFuIHVuc2lnbmVkIGludGVnZXIgcmFuZ2UgWzAsNjU1MzVdLgogKiBUaGUgYSogYW5kIGIqIGNvbXBvbmVudHMgYXJlIHNpZ25lZCBpbnRlZ2VycyByYW5nZSBbLTMyNzY4LDMyNzY3XS4gVGhlIDE2CiAqIGJpdCBjaHJvbWluYW5jZSB2YWx1ZXMgYXJlIGVuY29kZWQgYXMgMjU2IHRpbWVzIHRoZSAxOTc2IENJRSBhKiBhbmQgYioKICogdmFsdWVzCiAqLwp2b2lkIFRJRkZDSUVMYWIxNlRvWFlaKFRJRkZDSUVMYWJUb1JHQiAqY2llbGFiLCB1aW50MzJfdCBsLCBpbnQzMl90IGEsCiAgICAgICAgICAgICAgICAgICAgICAgaW50MzJfdCBiLCBmbG9hdCAqWCwgZmxvYXQgKlksIGZsb2F0ICpaKQp7CiAgICBmbG9hdCBMID0gKGZsb2F0KWwgKiAxMDAuMGYgLyA2NTUzNS4wZjsKICAgIGZsb2F0IGNieSwgdG1wOwoKICAgIGlmIChMIDwgOC44NTZmKQogICAgewogICAgICAgICpZID0gKEwgKiBjaWVsYWItPlkwKSAvIDkwMy4yOTJmOwogICAgICAgIGNieSA9IDcuNzg3ZiAqICgqWSAvIGNpZWxhYi0+WTApICsgMTYuMGYgLyAxMTYuMGY7CiAgICB9CiAgICBlbHNlCiAgICB7CiAgICAgICAgY2J5ID0gKEwgKyAxNi4wZikgLyAxMTYuMGY7CiAgICAgICAgKlkgPSBjaWVsYWItPlkwICogY2J5ICogY2J5ICogY2J5OwogICAgfQoKICAgIHRtcCA9IChmbG9hdClhIC8gMjU2LjBmIC8gNTAwLjBmICsgY2J5OwogICAgaWYgKHRtcCA8IDAuMjA2OWYpCiAgICB7CiAgICAgICAgKlggPSBjaWVsYWItPlgwICogKHRtcCAtIDAuMTM3OTNmKSAvIDcuNzg3ZjsKICAgIH0KICAgIGVsc2UKICAgIHsKICAgICAgICAqWCA9IGNpZWxhYi0+WDAgKiB0bXAgKiB0bXAgKiB0bXA7CiAgICB9CgogICAgdG1wID0gY2J5IC0gKGZsb2F0KWIgLyAyNTYuMGYgLyAyMDAuMGY7CiAgICBpZiAodG1wIDwgMC4yMDY5ZikKICAgIHsKICAgICAgICAqWiA9IGNpZWxhYi0+WjAgKiAodG1wIC0gMC4xMzc5M2YpIC8gNy43ODdmOwogICAgfQogICAgZWxzZQogICAgewogICAgICAgICpaID0gY2llbGFiLT5aMCAqIHRtcCAqIHRtcCAqIHRtcDsKICAgIH0KfQoKLyoqCiAqIEBicmllZiBSb3VuZCBhIG5vbm5lZ2F0aXZlIHRhYmxlIHZhbHVlIHRvIGFuIHVuc2lnbmVkIGNoYW5uZWwuCiAqIEBpbmdyb3VwIGxpYnRpZmZfcHJpdmF0ZV9jb252ZXJzaW9uCiAqCiAqIFJlcXVpcmVzIHJlcHJlc2VudGFibGUgbm9ubmVnYXRpdmUgaW5wdXQ7IGFyZ3VtZW50IG1heSBiZSBldmFsdWF0ZWQgbW9yZQogKiB0aGFuIG9uY2UuIE5vIGFsbG9jYXRpb24sIEkvTywgZGlhZ25vc3RpY3MsIG9yIG93bmVyc2hpcCB0cmFuc2Zlci4KICoKICogQHBhcmFtW2luXSBSIEZsb2F0aW5nLXBvaW50IHRhYmxlIHZhbHVlLCBub3JtYWxseSAwLi4yNTUgYWZ0ZXIgbG9va3VwLgogKiBAcmV0dXJuIFIgcm91bmRlZCBoYWxmIGF3YXkgZnJvbSB6ZXJvIGFuZCBjb252ZXJ0ZWQgdG8gdWludDMyX3QuCiAqLwojZGVmaW5lIFJJTlQoUikgKCh1aW50MzJfdCkoKFIpID4gMCA/ICgoUikgKyAwLjVmKSA6ICgoUikgLSAwLjVmKSkpCi8qCiAqIENvbnZlcnQgY29sb3IgdmFsdWUgZnJvbSB0aGUgWFlaIHNwYWNlIHRvIFJHQi4KICovCnZvaWQgVElGRlhZWlRvUkdCKFRJRkZDSUVMYWJUb1JHQiAqY2llbGFiLCBmbG9hdCBYLCBmbG9hdCBZLCBmbG9hdCBaLAogICAgICAgICAgICAgICAgICB1aW50MzJfdCAqciwgdWludDMyX3QgKmcsIHVpbnQzMl90ICpiKQp7CiAgICBzaXplX3QgaTsKICAgIGZsb2F0IFlyLCBZZywgWWI7CiAgICBmbG9hdCAqbWF0cml4ID0gJmNpZWxhYi0+ZGlzcGxheS5kX21hdFswXVswXTsKCiAgICAvKiBNdWx0aXBseSB0aHJvdWdoIHRoZSBtYXRyaXggdG8gZ2V0IGx1bWlub3NpdHkgdmFsdWVzLiAqLwogICAgWXIgPSBtYXRyaXhbMF0gKiBYICsgbWF0cml4WzFdICogWSArIG1hdHJpeFsyXSAqIFo7CiAgICBZZyA9IG1hdHJpeFszXSAqIFggKyBtYXRyaXhbNF0gKiBZICsgbWF0cml4WzVdICogWjsKICAgIFliID0gbWF0cml4WzZdICogWCArIG1hdHJpeFs3XSAqIFkgKyBtYXRyaXhbOF0gKiBaOwoKICAgIC8qIENsaXAgaW5wdXQgKi8KICAgIFlyID0gVElGRm1heChZciwgY2llbGFiLT5kaXNwbGF5LmRfWTBSKTsKICAgIFlnID0gVElGRm1heChZZywgY2llbGFiLT5kaXNwbGF5LmRfWTBHKTsKICAgIFliID0gVElGRm1heChZYiwgY2llbGFiLT5kaXNwbGF5LmRfWTBCKTsKCiAgICAvKiBBdm9pZCBvdmVyZmxvdyBpbiBjYXNlIG9mIHdyb25nIGlucHV0IHZhbHVlcyAqLwogICAgWXIgPSBUSUZGbWluKFlyLCBjaWVsYWItPmRpc3BsYXkuZF9ZQ1IpOwogICAgWWcgPSBUSUZGbWluKFlnLCBjaWVsYWItPmRpc3BsYXkuZF9ZQ0cpOwogICAgWWIgPSBUSUZGbWluKFliLCBjaWVsYWItPmRpc3BsYXkuZF9ZQ0IpOwoKICAgIC8qIFR1cm4gbHVtaW5vc2l0eSB0byBjb2xvdXIgdmFsdWUuICovCiAgICBpID0gKHNpemVfdCkoKFlyIC0gY2llbGFiLT5kaXNwbGF5LmRfWTBSKSAvIGNpZWxhYi0+cnN0ZXApOwogICAgaSA9IFRJRkZtaW4oKHNpemVfdCljaWVsYWItPnJhbmdlLCBpKTsKICAgICpyID0gUklOVChjaWVsYWItPllyMnJbaV0pOwoKICAgIGkgPSAoc2l6ZV90KSgoWWcgLSBjaWVsYWItPmRpc3BsYXkuZF9ZMEcpIC8gY2llbGFiLT5nc3RlcCk7CiAgICBpID0gVElGRm1pbigoc2l6ZV90KWNpZWxhYi0+cmFuZ2UsIGkpOwogICAgKmcgPSBSSU5UKGNpZWxhYi0+WWcyZ1tpXSk7CgogICAgaSA9IChzaXplX3QpKChZYiAtIGNpZWxhYi0+ZGlzcGxheS5kX1kwQikgLyBjaWVsYWItPmJzdGVwKTsKICAgIGkgPSBUSUZGbWluKChzaXplX3QpY2llbGFiLT5yYW5nZSwgaSk7CiAgICAqYiA9IFJJTlQoY2llbGFiLT5ZYjJiW2ldKTsKCiAgICAvKiBDbGlwIG91dHB1dC4gKi8KICAgICpyID0gVElGRm1pbigqciwgY2llbGFiLT5kaXNwbGF5LmRfVnJ3cik7CiAgICAqZyA9IFRJRkZtaW4oKmcsIGNpZWxhYi0+ZGlzcGxheS5kX1Zyd2cpOwogICAgKmIgPSBUSUZGbWluKCpiLCBjaWVsYWItPmRpc3BsYXkuZF9WcndiKTsKfQojdW5kZWYgUklOVAoKLyoKICogQWxsb2NhdGUgY29udmVyc2lvbiBzdGF0ZSBzdHJ1Y3R1cmVzIGFuZCBtYWtlIGxvb2tfdXAgdGFibGVzIGZvcgogKiB0aGUgWXIsWWIsWWcgPD0+IHIsZyxiIGNvbnZlcnNpb25zLgogKi8KaW50IFRJRkZDSUVMYWJUb1JHQkluaXQoVElGRkNJRUxhYlRvUkdCICpjaWVsYWIsIGNvbnN0IFRJRkZEaXNwbGF5ICpkaXNwbGF5LAogICAgICAgICAgICAgICAgICAgICAgICBmbG9hdCAqcmVmV2hpdGUpCnsKICAgIHNpemVfdCBpOwogICAgZG91YmxlIGRmR2FtbWE7CgogICAgaWYgKCFpc2Zpbml0ZShyZWZXaGl0ZVswXSkgfHwgIWlzZmluaXRlKHJlZldoaXRlWzFdKSB8fAogICAgICAgICFpc2Zpbml0ZShyZWZXaGl0ZVsyXSkpCiAgICAgICAgcmV0dXJuIC0xOwogICAgaWYgKHJlZldoaXRlWzFdIDw9IDAuMGYpCiAgICAgICAgcmV0dXJuIC0xOwoKICAgIGNpZWxhYi0+cmFuZ2UgPSBDSUVMQUJUT1JHQl9UQUJMRV9SQU5HRTsKCiAgICBfVElGRm1lbWNweSgmY2llbGFiLT5kaXNwbGF5LCBkaXNwbGF5LCBzaXplb2YoVElGRkRpc3BsYXkpKTsKCiAgICAvKiBSZWQgKi8KICAgIGRmR2FtbWEgPSAxLjAgLyAoZG91YmxlKWNpZWxhYi0+ZGlzcGxheS5kX2dhbW1hUjsKICAgIGNpZWxhYi0+cnN0ZXAgPQogICAgICAgIChjaWVsYWItPmRpc3BsYXkuZF9ZQ1IgLSBjaWVsYWItPmRpc3BsYXkuZF9ZMFIpIC8gKGZsb2F0KWNpZWxhYi0+cmFuZ2U7CiAgICBmb3IgKGkgPSAwOyBpIDw9IChzaXplX3QpY2llbGFiLT5yYW5nZTsgaSsrKQogICAgewogICAgICAgIGNpZWxhYi0+WXIycltpXSA9IChmbG9hdCljaWVsYWItPmRpc3BsYXkuZF9WcndyICoKICAgICAgICAgICAgICAgICAgICAgICAgICAoKGZsb2F0KXBvdygoZG91YmxlKWkgLyBjaWVsYWItPnJhbmdlLCBkZkdhbW1hKSk7CiAgICB9CgogICAgLyogR3JlZW4gKi8KICAgIGRmR2FtbWEgPSAxLjAgLyAoZG91YmxlKWNpZWxhYi0+ZGlzcGxheS5kX2dhbW1hRzsKICAgIGNpZWxhYi0+Z3N0ZXAgPQogICAgICAgIChjaWVsYWItPmRpc3BsYXkuZF9ZQ0cgLSBjaWVsYWItPmRpc3BsYXkuZF9ZMEcpIC8gKGZsb2F0KWNpZWxhYi0+cmFuZ2U7CiAgICBmb3IgKGkgPSAwOyBpIDw9IChzaXplX3QpY2llbGFiLT5yYW5nZTsgaSsrKQogICAgewogICAgICAgIGNpZWxhYi0+WWcyZ1tpXSA9IChmbG9hdCljaWVsYWItPmRpc3BsYXkuZF9WcndnICoKICAgICAgICAgICAgICAgICAgICAgICAgICAoKGZsb2F0KXBvdygoZG91YmxlKWkgLyBjaWVsYWItPnJhbmdlLCBkZkdhbW1hKSk7CiAgICB9CgogICAgLyogQmx1ZSAqLwogICAgZGZHYW1tYSA9IDEuMCAvIChkb3VibGUpY2llbGFiLT5kaXNwbGF5LmRfZ2FtbWFCOwogICAgY2llbGFiLT5ic3RlcCA9CiAgICAgICAgKGNpZWxhYi0+ZGlzcGxheS5kX1lDQiAtIGNpZWxhYi0+ZGlzcGxheS5kX1kwQikgLyAoZmxvYXQpY2llbGFiLT5yYW5nZTsKICAgIGZvciAoaSA9IDA7IGkgPD0gKHNpemVfdCljaWVsYWItPnJhbmdlOyBpKyspCiAgICB7CiAgICAgICAgY2llbGFiLT5ZYjJiW2ldID0gKGZsb2F0KWNpZWxhYi0+ZGlzcGxheS5kX1Zyd2IgKgogICAgICAgICAgICAgICAgICAgICAgICAgICgoZmxvYXQpcG93KChkb3VibGUpaSAvIGNpZWxhYi0+cmFuZ2UsIGRmR2FtbWEpKTsKICAgIH0KCiAgICAvKiBJbml0IHJlZmVyZW5jZSB3aGl0ZSBwb2ludCAqLwogICAgY2llbGFiLT5YMCA9IHJlZldoaXRlWzBdOwogICAgY2llbGFiLT5ZMCA9IHJlZldoaXRlWzFdOwogICAgY2llbGFiLT5aMCA9IHJlZldoaXRlWzJdOwoKICAgIHJldHVybiAwOwp9CgovKgogKiBDb252ZXJ0IGNvbG9yIHZhbHVlIGZyb20gdGhlIFlDYkNyIHNwYWNlIHRvIFJHQi4KICogVGhlIGNvbG9yc3BhY2UgY29udmVyc2lvbiBhbGdvcml0aG0gY29tZXMgZnJvbSB0aGUgSUpHIHY1YSBjb2RlOwogKiBzZWUgYmVsb3cgZm9yIG1vcmUgaW5mb3JtYXRpb24gb24gaG93IGl0IHdvcmtzLgogKi8KLyoqCiAqIEBicmllZiBTZWxlY3Qgc2l4dGVlbiBmcmFjdGlvbmFsIGJpdHMgZm9yIFlDYkNyIGNvbnRyaWJ1dGlvbnMuCiAqIEBpbmdyb3VwIGxpYnRpZmZfcHJpdmF0ZV9jb252ZXJzaW9uCiAqCiAqIE51bWJlciBvZiBmcmFjdGlvbmFsIGJpdHMgaW4gdGhlIGZpeGVkLXBvaW50IGNvZWZmaWNpZW50cyBidWlsdCBieQogKiBUSUZGWUNiQ3JUb1JHQkluaXQoKTsgdGFibGUgc3VtcyBhcmUgc2hpZnRlZCByaWdodCBieSB0aGlzIGFtb3VudC4KICovCiNkZWZpbmUgU0hJRlQgMTYKLyoqCiAqIEBicmllZiBDb252ZXJ0IGEgYm91bmRlZCBjb2VmZmljaWVudCB0byBmaXhlZC1wb2ludCBmb3JtLgogKiBAaW5ncm91cCBsaWJ0aWZmX3ByaXZhdGVfY29udmVyc2lvbgogKgogKiBSZXF1aXJlcyBhIHJlcHJlc2VudGFibGUgZmluaXRlIHJlc3VsdDsgYXJndW1lbnQgaXMgZXZhbHVhdGVkIG9uY2UuIE5vCiAqIGFsbG9jYXRpb24sIEkvTywgZGlhZ25vc3RpY3MsIG9yIG93bmVyc2hpcCB0cmFuc2Zlci4KICoKICogQHBhcmFtW2luXSB4IENvZWZmaWNpZW50IHRvIGNvbnZlcnQ7IGNhbGxlcnMgY2xhbXAgaXQgdG8gMC4uMi4KICogQHJldHVybiB4IHNjYWxlZCBieSAyXlNISUZUIGFuZCByb3VuZGVkLCBhcyBpbnQzMl90LgogKi8KI2RlZmluZSBGSVgoeCkgKChpbnQzMl90KSgoZG91YmxlKSh4KSAqICgxTCA8PCBTSElGVCkgKyAwLjUpKQovKioKICogQGJyaWVmIFJlcHJlc2VudCBhIGhhbGYtdW5pdCByb3VuZGluZyBiaWFzIGluIGZpeGVkLXBvaW50IGZvcm0uCiAqIEBpbmdyb3VwIGxpYnRpZmZfcHJpdmF0ZV9jb252ZXJzaW9uCiAqCiAqIFZhbHVlIDEgPDwgKFNISUZUIC0gMSksIGFkZGVkIGJlZm9yZSBzaGlmdGluZyByaWdodCBieSBTSElGVCBzbyB0aGUKICogZml4ZWQtcG9pbnQgcHJvZHVjdHMgcm91bmQgdG8gbmVhcmVzdC4KICovCiNkZWZpbmUgT05FX0hBTEYgKChpbnQzMl90KSgxIDw8IChTSElGVCAtIDEpKSkKLyoqCiAqIEBicmllZiBTY2FsZSBhIGNvZGUgYmV0d2VlbiByZWZlcmVuY2UgYmxhY2sgYW5kIHdoaXRlIGVuZHBvaW50cy4KICogQGluZ3JvdXAgbGlidGlmZl9wcml2YXRlX2NvbnZlcnNpb24KICoKICogVXNlcyBkZW5vbWluYXRvciBvbmUgd2hlbiB0aGUgZW5kcG9pbnRzIGNvbXBhcmUgZXhhY3RseSBlcXVhbCAob3IgdGhlaXIKICogZGlmZmVyZW5jZSBpcyBOYU4pOyBuZWFybHkgZXF1YWwgZW5kcG9pbnRzIHN0aWxsIGRpdmlkZSBieSB0aGUgc21hbGwKICogZGlmZmVyZW5jZS4gTWFjcm8gYXJndW1lbnRzIGNhbiBiZSBldmFsdWF0ZWQgcmVwZWF0ZWRseSBhbmQgbXVzdCBiZQogKiBzaWRlLWVmZmVjdCBmcmVlLiBObyBhbGxvY2F0aW9uLCBJL08sIGRpYWdub3N0aWNzLCBvciBvd25lcnNoaXAgdHJhbnNmZXIuCiAqCiAqIEBwYXJhbVtpbl0gYyBJbnRlZ2VyIGNvZGUgdmFsdWUuCiAqIEBwYXJhbVtpbl0gUkIgUmVmZXJlbmNlIGJsYWNrIGVuZHBvaW50OyB0cnVuY2F0ZWQgdG8gaW50MzJfdCB3aGVuCiAqIHN1YnRyYWN0ZWQgZnJvbSBjLCBidXQgdXNlZCB1bmNvbnZlcnRlZCBpbiB0aGUgZGVub21pbmF0b3IuCiAqIEBwYXJhbVtpbl0gUlcgUmVmZXJlbmNlIHdoaXRlIGVuZHBvaW50LgogKiBAcGFyYW1baW5dIENSIE91dHB1dCBjb2RlIHJhbmdlICgxMjcgZm9yIGNocm9tYSwgMjU1IGZvciBsdW1hKS4KICogQHJldHVybiAoYyAtIFJCKSAqIENSIC8gKFJXIC0gUkIpIGFzIGZsb2F0LgogKi8KI2RlZmluZSBDb2RlMlYoYywgUkIsIFJXLCBDUikgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFwKICAgICgoKGZsb2F0KSgoYykgLSAoaW50MzJfdCkoUkIpKSAqIChmbG9hdCkoQ1IpKSAvICAgICAgICAgICAgICAgICAgICAgICAgICAgIFwKICAgICAoKCFUSUZGX0ZMT0FUX0VRKChSVyksIChSQikpKSA/ICgoUlcpIC0gKFJCKSkgOiAxLjBmKSkKLyogISgoZik+PShtaW4pKSB3cml0dGVuIHRoYXQgd2F5IHRvIGRlYWwgd2l0aCBOYU4gKi8KLyoqCiAqIEBicmllZiBDbGFtcCBhIHZhbHVlIGFuZCBtYXAgTmFOIHRvIHRoZSBsb3dlciBib3VuZC4KICogQGluZ3JvdXAgbGlidGlmZl9wcml2YXRlX2NvbnZlcnNpb24KICoKICogQXJndW1lbnRzIGNhbiBiZSBldmFsdWF0ZWQgcmVwZWF0ZWRseSBhbmQgbXVzdCBiZSBzaWRlLWVmZmVjdCBmcmVlLiBObwogKiBhbGxvY2F0aW9uLCBJL08sIGRpYWdub3N0aWNzLCBvciBvd25lcnNoaXAgdHJhbnNmZXIuCiAqCiAqIEBwYXJhbVtpbl0gZiBWYWx1ZSB0byBjbGFtcC4KICogQHBhcmFtW2luXSBtaW4gTG93ZXIgYm91bmQsIGFsc28gcmV0dXJuZWQgd2hlbiBmIGlzIE5hTi4KICogQHBhcmFtW2luXSBtYXggVXBwZXIgYm91bmQuCiAqIEByZXR1cm4gbWluIGlmIGYgaXMgYmVsb3cgbWluIG9yIE5hTiwgbWF4IGlmIGYgZXhjZWVkcyBtYXgsIG90aGVyd2lzZSBmLgogKi8KI2RlZmluZSBDTEFNUChmLCBtaW4sIG1heCkgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFwKICAgICgoISgoZikgPj0gKG1pbikpKSA/IChtaW4pIDogKGYpID4gKG1heCkgPyAobWF4KSA6IChmKSkKLyoqCiAqIEBicmllZiBBcHBseSBvbmx5IGFuIHVwcGVyIGJvdW5kLgogKiBAaW5ncm91cCBsaWJ0aWZmX3ByaXZhdGVfY29udmVyc2lvbgogKgogKiBBcmd1bWVudHMgY2FuIGJlIGV2YWx1YXRlZCByZXBlYXRlZGx5IGFuZCBtdXN0IGJlIHNpZGUtZWZmZWN0IGZyZWUuIE5vCiAqIGFsbG9jYXRpb24sIEkvTywgZGlhZ25vc3RpY3MsIG9yIG93bmVyc2hpcCB0cmFuc2Zlci4KICoKICogQHBhcmFtW2luXSBmIFZhbHVlIHRvIGJvdW5kLgogKiBAcGFyYW1baW5dIG1heCBVcHBlciBib3VuZC4KICogQHJldHVybiBtYXggaWYgZiBleGNlZWRzIG1heCwgb3RoZXJ3aXNlIGYuCiAqLwojZGVmaW5lIEhJQ0xBTVAoZiwgbWF4KSAoKGYpID4gKG1heCkgPyAobWF4KSA6IChmKSkKCnZvaWQgVElGRllDYkNydG9SR0IoVElGRllDYkNyVG9SR0IgKnljYmNyLCB1aW50MzJfdCBZLCBpbnQzMl90IENiLCBpbnQzMl90IENyLAogICAgICAgICAgICAgICAgICAgIHVpbnQzMl90ICpyLCB1aW50MzJfdCAqZywgdWludDMyX3QgKmIpCnsKICAgIGludDMyX3QgaTsKCiAgICAvKiBYWFg6IE9ubHkgOC1iaXQgWUNiQ3IgaW5wdXQgc3VwcG9ydGVkIGZvciBub3cgKi8KICAgIFkgPSBISUNMQU1QKFksIDI1NSk7CiAgICBDYiA9IENMQU1QKENiLCAwLCAyNTUpOwogICAgQ3IgPSBDTEFNUChDciwgMCwgMjU1KTsKCiAgICBpID0geWNiY3ItPllfdGFiW1ldICsgeWNiY3ItPkNyX3JfdGFiW0NyXTsKICAgICpyID0gKHVpbnQzMl90KUNMQU1QKGksIDAsIDI1NSk7CiAgICBpID0geWNiY3ItPllfdGFiW1ldICsKICAgICAgICAoKHljYmNyLT5DYl9nX3RhYltDYl0gKyB5Y2Jjci0+Q3JfZ190YWJbQ3JdKSA+PiBTSElGVCk7CiAgICAqZyA9ICh1aW50MzJfdClDTEFNUChpLCAwLCAyNTUpOwogICAgaSA9IHljYmNyLT5ZX3RhYltZXSArIHljYmNyLT5DYl9iX3RhYltDYl07CiAgICAqYiA9ICh1aW50MzJfdClDTEFNUChpLCAwLCAyNTUpOwp9CgovKiBDbGFtcCBmdW5jdGlvbiBmb3Igc2FuaXRpemF0aW9uIHB1cnBvc2VzLiBOb3JtYWxseSBjbGFtcGluZyBzaG91bGQgbm90ICovCi8qIG9jY3VyIGZvciB3ZWxsIGJlaGF2ZWQgY2hyb21hIGFuZCByZWZCbGFja1doaXRlIGNvZWZmaWNpZW50cyAqLwovKioKICogQGJyaWVmIENsYW1wIGEgZmluaXRlIGNvZWZmaWNpZW50IHRvIGFuIGluY2x1c2l2ZSBpbnRlcnZhbC4KICogQGluZ3JvdXAgbGlidGlmZl9wcml2YXRlX2NvbnZlcnNpb24KICoKICogQ29tcGFyaXNvbnMgbGVhdmUgTmFOIHVuY2hhbmdlZC4gUHVyZSBhcml0aG1ldGljIHdpdGggbm8gYWxsb2NhdGlvbiwgSS9PLAogKiBkaWFnbm9zdGljcywgb3Igb3duZXJzaGlwIGVmZmVjdHM7IGNhbGxlciBlc3RhYmxpc2hlcyBvcmRlcmVkIGZpbml0ZQogKiBsaW1pdHMuCiAqCiAqIEBwYXJhbVtpbl0gdiBWYWx1ZSB0byBjbGFtcC4KICogQHBhcmFtW2luXSB2bWluIExvd2VyIGJvdW5kLgogKiBAcGFyYW1baW5dIHZtYXggVXBwZXIgYm91bmQuCiAqIEByZXR1cm4gQ2xhbXBlZCB2YWx1ZSwgb3IgdGhlIG9yaWdpbmFsIE5hTi4KICovCnN0YXRpYyBmbG9hdCBDTEFNUHcoZmxvYXQgdiwgZmxvYXQgdm1pbiwgZmxvYXQgdm1heCkKewogICAgaWYgKHYgPCB2bWluKQogICAgewogICAgICAgIC8qIHByaW50ZigiJWYgY2xhbXBlZCB0byAlZlxuIiwgdiwgdm1pbik7ICovCiAgICAgICAgcmV0dXJuIHZtaW47CiAgICB9CiAgICBpZiAodiA+IHZtYXgpCiAgICB7CiAgICAgICAgLyogcHJpbnRmKCIlZiBjbGFtcGVkIHRvICVmXG4iLCB2LCB2bWF4KTsgKi8KICAgICAgICByZXR1cm4gdm1heDsKICAgIH0KICAgIHJldHVybiB2Owp9CgovKgogKiBJbml0aWFsaXplIHRoZSBZQ2JDci0+UkdCIGNvbnZlcnNpb24gdGFibGVzLiAgVGhlIGNvbnZlcnNpb24KICogaXMgZG9uZSBhY2NvcmRpbmcgdG8gdGhlIDYuMCBzcGVjOgogKgogKiAgICBSID0gWSArIENyKigyIC0gMipMdW1hUmVkKQogKiAgICBCID0gWSArIENiKigyIC0gMipMdW1hQmx1ZSkKICogICAgRyA9ICAgWQogKiAgICAgICAgLSBMdW1hQmx1ZSpDYiooMi0yKkx1bWFCbHVlKS9MdW1hR3JlZW4KICogICAgICAgIC0gTHVtYVJlZCpDciooMi0yKkx1bWFSZWQpL0x1bWFHcmVlbgogKgogKiBUbyBhdm9pZCBmbG9hdGluZyBwb2ludCBhcml0aG1ldGljIHRoZSBmcmFjdGlvbmFsIGNvbnN0YW50cyB0aGF0CiAqIGNvbWUgb3V0IG9mIHRoZSBlcXVhdGlvbnMgYXJlIHJlcHJlc2VudGVkIGFzIGZpeGVkIHBvaW50IHZhbHVlcwogKiBpbiB0aGUgcmFuZ2UgMC4uLjJeMTYuICBXZSBhbHNvIGVsaW1pbmF0ZSBtdWx0aXBsaWNhdGlvbnMgYnkKICogcHJlLWNhbGN1bGF0aW5nIHBvc3NpYmxlIHZhbHVlcyBpbmRleGVkIGJ5IENiIGFuZCBDciAodGhpcyBjb2RlCiAqIGFzc3VtZXMgY29udmVyc2lvbiBpcyBiZWluZyBkb25lIGZvciA4LWJpdCBzYW1wbGVzKS4KICovCmludCBUSUZGWUNiQ3JUb1JHQkluaXQoVElGRllDYkNyVG9SR0IgKnljYmNyLCBmbG9hdCAqbHVtYSwgZmxvYXQgKnJlZkJsYWNrV2hpdGUpCnsKICAgIFRJRkZSR0JWYWx1ZSAqY2xhbXB0YWI7CiAgICBpbnQgaTsKCiAgICBpZiAoIWlzZmluaXRlKGx1bWFbMF0pIHx8ICFpc2Zpbml0ZShsdW1hWzFdKSB8fCAhaXNmaW5pdGUobHVtYVsyXSkpCiAgICAgICAgcmV0dXJuIC0xOwogICAgaWYgKGx1bWFbMV0gPT0gMC4wZikKICAgICAgICByZXR1cm4gLTE7CiAgICBmb3IgKGkgPSAwOyBpIDwgNjsgaSsrKQogICAgewogICAgICAgIGlmICghaXNmaW5pdGUocmVmQmxhY2tXaGl0ZVtpXSkpCiAgICAgICAgICAgIHJldHVybiAtMTsKICAgIH0KCiNkZWZpbmUgTHVtYVJlZCBsdW1hWzBdCiNkZWZpbmUgTHVtYUdyZWVuIGx1bWFbMV0KI2RlZmluZSBMdW1hQmx1ZSBsdW1hWzJdCgogICAgY2xhbXB0YWIgPQogICAgICAgICh1aW50OF90ICopeWNiY3IgKyBUSUZGcm91bmR1cF8zMihzaXplb2YoVElGRllDYkNyVG9SR0IpLCBzaXplb2YobG9uZykpOwogICAgX1RJRkZtZW1zZXQoY2xhbXB0YWIsIDAsIDI1Nik7IC8qIHYgPCAwID0+IDAgKi8KICAgIHljYmNyLT5jbGFtcHRhYiA9IChjbGFtcHRhYiArPSAyNTYpOwogICAgZm9yIChpID0gMDsgaSA8IDI1NjsgaSsrKQogICAgewogICAgICAgIGNsYW1wdGFiW2ldID0gKFRJRkZSR0JWYWx1ZSlpOwogICAgfQogICAgX1RJRkZtZW1zZXQoY2xhbXB0YWIgKyAyNTYsIDI1NSwgMiAqIDI1Nik7IC8qIHYgPiAyNTUgPT4gMjU1ICovCiAgICB5Y2Jjci0+Q3Jfcl90YWIgPSAoaW50ICopKGNsYW1wdGFiICsgMyAqIDI1Nik7CiAgICB5Y2Jjci0+Q2JfYl90YWIgPSB5Y2Jjci0+Q3Jfcl90YWIgKyAyNTY7CiAgICB5Y2Jjci0+Q3JfZ190YWIgPSAoaW50MzJfdCAqKSh5Y2Jjci0+Q2JfYl90YWIgKyAyNTYpOwogICAgeWNiY3ItPkNiX2dfdGFiID0geWNiY3ItPkNyX2dfdGFiICsgMjU2OwogICAgeWNiY3ItPllfdGFiID0geWNiY3ItPkNiX2dfdGFiICsgMjU2OwoKICAgIHsKICAgICAgICBmbG9hdCBmMSA9IDIgLSAyICogTHVtYVJlZDsKICAgICAgICBpbnQzMl90IEQxID0gRklYKENMQU1QKGYxLCAwLjBmLCAyLjBmKSk7CiAgICAgICAgZmxvYXQgZjIgPSBMdW1hUmVkICogZjEgLyBMdW1hR3JlZW47CiAgICAgICAgaW50MzJfdCBEMiA9IC1GSVgoQ0xBTVAoZjIsIDAuMGYsIDIuMGYpKTsKICAgICAgICBmbG9hdCBmMyA9IDIgLSAyICogTHVtYUJsdWU7CiAgICAgICAgaW50MzJfdCBEMyA9IEZJWChDTEFNUChmMywgMC4wZiwgMi4wZikpOwogICAgICAgIGZsb2F0IGY0ID0gTHVtYUJsdWUgKiBmMyAvIEx1bWFHcmVlbjsKICAgICAgICBpbnQzMl90IEQ0ID0gLUZJWChDTEFNUChmNCwgMC4wZiwgMi4wZikpOwogICAgICAgIGludCB4OwoKI3VuZGVmIEx1bWFCbHVlCiN1bmRlZiBMdW1hR3JlZW4KI3VuZGVmIEx1bWFSZWQKCiAgICAgICAgLyoKICAgICAgICAgKiBpIGlzIHRoZSBhY3R1YWwgaW5wdXQgcGl4ZWwgdmFsdWUgaW4gdGhlIHJhbmdlIDAuLjI1NQogICAgICAgICAqIENiIGFuZCBDciB2YWx1ZXMgYXJlIGluIHRoZSByYW5nZSAtMTI4Li4xMjcgKGFjdHVhbGx5CiAgICAgICAgICogdGhleSBhcmUgaW4gYSByYW5nZSBkZWZpbmVkIGJ5IHRoZSBSZWZlcmVuY2VCbGFja1doaXRlCiAgICAgICAgICogdGFnKSBzbyB0aGVyZSBpcyBzb21lIHJhbmdlIHNoaWZ0aW5nIHRvIGRvIGhlcmUgd2hlbgogICAgICAgICAqIGNvbnN0cnVjdGluZyB0YWJsZXMgaW5kZXhlZCBieSB0aGUgcmF3IHBpeGVsIGRhdGEuCiAgICAgICAgICovCiAgICAgICAgZm9yIChpID0gMCwgeCA9IC0xMjg7IGkgPCAyNTY7IGkrKywgeCsrKQogICAgICAgIHsKICAgICAgICAgICAgaW50MzJfdCBDciA9IChpbnQzMl90KUNMQU1QdyhDb2RlMlYoeCwgcmVmQmxhY2tXaGl0ZVs0XSAtIDEyOC4wZiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgcmVmQmxhY2tXaGl0ZVs1XSAtIDEyOC4wZiwgMTI3KSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAtMTI4LjBmICogMzIsIDEyOC4wZiAqIDMyKTsKICAgICAgICAgICAgaW50MzJfdCBDYiA9IChpbnQzMl90KUNMQU1QdyhDb2RlMlYoeCwgcmVmQmxhY2tXaGl0ZVsyXSAtIDEyOC4wZiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgcmVmQmxhY2tXaGl0ZVszXSAtIDEyOC4wZiwgMTI3KSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAtMTI4LjBmICogMzIsIDEyOC4wZiAqIDMyKTsKCiAgICAgICAgICAgIHljYmNyLT5Dcl9yX3RhYltpXSA9IChpbnQzMl90KSgoRDEgKiBDciArIE9ORV9IQUxGKSA+PiBTSElGVCk7CiAgICAgICAgICAgIHljYmNyLT5DYl9iX3RhYltpXSA9IChpbnQzMl90KSgoRDMgKiBDYiArIE9ORV9IQUxGKSA+PiBTSElGVCk7CiAgICAgICAgICAgIHljYmNyLT5Dcl9nX3RhYltpXSA9IEQyICogQ3I7CiAgICAgICAgICAgIHljYmNyLT5DYl9nX3RhYltpXSA9IEQ0ICogQ2IgKyBPTkVfSEFMRjsKICAgICAgICAgICAgeWNiY3ItPllfdGFiW2ldID0gKGludDMyX3QpQ0xBTVB3KAogICAgICAgICAgICAgICAgQ29kZTJWKHggKyAxMjgsIHJlZkJsYWNrV2hpdGVbMF0sIHJlZkJsYWNrV2hpdGVbMV0sIDI1NSksCiAgICAgICAgICAgICAgICAtMTI4LjBmICogMzIsIDEyOC4wZiAqIDMyKTsKICAgICAgICB9CiAgICB9CgogICAgcmV0dXJuIDA7Cn0KI3VuZGVmIEhJQ0xBTVAKI3VuZGVmIENMQU1QCiN1bmRlZiBDb2RlMlYKI3VuZGVmIFNISUZUCiN1bmRlZiBPTkVfSEFMRgojdW5kZWYgRklYCgovKioKICogQGRlZiBMdW1hUmVkCiAqIEBicmllZiBSZWFkIHRoZSByZWQgY29lZmZpY2llbnQgZnJvbSB0aGUgbG9jYWwgbHVtYSBhcnJheS4KICogQGluZ3JvdXAgbGlidGlmZl9wcml2YXRlX2NvbnZlcnNpb24KICoKICogRXhwYW5kcyB0byBsdW1hWzBdLCB0aGUgcmVkIFlDYkNyQ29lZmZpY2llbnRzIGVudHJ5IHBhc3NlZCB0bwogKiBUSUZGWUNiQ3JUb1JHQkluaXQoKTsgZGVmaW5lZCBvbmx5IGluc2lkZSB0aGF0IGZ1bmN0aW9uLgogKi8KLyoqCiAqIEBkZWYgTHVtYUdyZWVuCiAqIEBicmllZiBSZWFkIHRoZSBncmVlbiBjb2VmZmljaWVudCBmcm9tIHRoZSBsb2NhbCBsdW1hIGFycmF5LgogKiBAaW5ncm91cCBsaWJ0aWZmX3ByaXZhdGVfY29udmVyc2lvbgogKgogKiBFeHBhbmRzIHRvIGx1bWFbMV0sIHRoZSBncmVlbiBZQ2JDckNvZWZmaWNpZW50cyBlbnRyeSBwYXNzZWQgdG8KICogVElGRllDYkNyVG9SR0JJbml0KCk7IGRlZmluZWQgb25seSBpbnNpZGUgdGhhdCBmdW5jdGlvbi4KICovCi8qKgogKiBAZGVmIEx1bWFCbHVlCiAqIEBicmllZiBSZWFkIHRoZSBibHVlIGNvZWZmaWNpZW50IGZyb20gdGhlIGxvY2FsIGx1bWEgYXJyYXkuCiAqIEBpbmdyb3VwIGxpYnRpZmZfcHJpdmF0ZV9jb252ZXJzaW9uCiAqCiAqIEV4cGFuZHMgdG8gbHVtYVsyXSwgdGhlIGJsdWUgWUNiQ3JDb2VmZmljaWVudHMgZW50cnkgcGFzc2VkIHRvCiAqIFRJRkZZQ2JDclRvUkdCSW5pdCgpOyBkZWZpbmVkIG9ubHkgaW5zaWRlIHRoYXQgZnVuY3Rpb24uCiAqLwo=
+/*
+ * Copyright (c) 1988-1997 Sam Leffler
+ * Copyright (c) 1991-1997 Silicon Graphics, Inc.
+ *
+ * Permission to use, copy, modify, distribute, and sell this software and
+ * its documentation for any purpose is hereby granted without fee, provided
+ * that (i) the above copyright notices and this permission notice appear in
+ * all copies of the software and related documentation, and (ii) the names of
+ * Sam Leffler and Silicon Graphics may not be used in any advertising or
+ * publicity relating to the software without the specific, prior written
+ * permission of Sam Leffler and Silicon Graphics.
+ *
+ * THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY
+ * WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE LIABLE FOR
+ * ANY SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND,
+ * OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+ * WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF
+ * LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
+ * OF THIS SOFTWARE.
+ */
+
+/*
+ * CIE L*a*b* to CIE XYZ and CIE XYZ to RGB conversion routines are taken
+ * from the VIPS library (http://www.vips.ecs.soton.ac.uk) with
+ * the permission of John Cupitt, the VIPS author.
+ */
+
+/*
+ * TIFF Library.
+ *
+ * Color space conversion routines.
+ */
+
+/**
+ * @file tif_color.c
+ * @brief Convert Lab, XYZ, and YCbCr colour components.
+ * @ingroup libtiff_private_conversion
+ */
+
+#include "tiffiop.h"
+#include <math.h>
+
+/*
+ * Convert color value from the CIE L*a*b* 1976 space to CIE XYZ.
+ */
+TIFF_NOSANITIZE_UNSIGNED_INT_OVERFLOW
+void TIFFCIELabToXYZ(TIFFCIELabToRGB *cielab, uint32_t l, int32_t a, int32_t b,
+                     float *X, float *Y, float *Z)
+{
+    /*
+     * Keep the historical signed a * 256 and b * 256 scaling. Out-of-range
+     * callers may trigger UBSan signed-overflow reports here, but this
+     * per-pixel path intentionally does not add extra handling; see !926 for
+     * details.
+     */
+    TIFFCIELab16ToXYZ(cielab, l * 257U, a * 256, b * 256, X, Y, Z);
+}
+
+/*
+ * For CIELab encoded in 16 bits, L is an unsigned integer range [0,65535].
+ * The a* and b* components are signed integers range [-32768,32767]. The 16
+ * bit chrominance values are encoded as 256 times the 1976 CIE a* and b*
+ * values
+ */
+void TIFFCIELab16ToXYZ(TIFFCIELabToRGB *cielab, uint32_t l, int32_t a,
+                       int32_t b, float *X, float *Y, float *Z)
+{
+    float L = (float)l * 100.0f / 65535.0f;
+    float cby, tmp;
+
+    if (L < 8.856f)
+    {
+        *Y = (L * cielab->Y0) / 903.292f;
+        cby = 7.787f * (*Y / cielab->Y0) + 16.0f / 116.0f;
+    }
+    else
+    {
+        cby = (L + 16.0f) / 116.0f;
+        *Y = cielab->Y0 * cby * cby * cby;
+    }
+
+    tmp = (float)a / 256.0f / 500.0f + cby;
+    if (tmp < 0.2069f)
+    {
+        *X = cielab->X0 * (tmp - 0.13793f) / 7.787f;
+    }
+    else
+    {
+        *X = cielab->X0 * tmp * tmp * tmp;
+    }
+
+    tmp = cby - (float)b / 256.0f / 200.0f;
+    if (tmp < 0.2069f)
+    {
+        *Z = cielab->Z0 * (tmp - 0.13793f) / 7.787f;
+    }
+    else
+    {
+        *Z = cielab->Z0 * tmp * tmp * tmp;
+    }
+}
+
+/**
+ * @brief Round a nonnegative table value to an unsigned channel.
+ * @ingroup libtiff_private_conversion
+ *
+ * Requires representable nonnegative input; argument may be evaluated more
+ * than once. No allocation, I/O, diagnostics, or ownership transfer.
+ *
+ * @param[in] R Floating-point table value, normally 0..255 after lookup.
+ * @return R rounded half away from zero and converted to uint32_t.
+ */
+#define RINT(R) ((uint32_t)((R) > 0 ? ((R) + 0.5f) : ((R) - 0.5f)))
+/*
+ * Convert color value from the XYZ space to RGB.
+ */
+void TIFFXYZToRGB(TIFFCIELabToRGB *cielab, float X, float Y, float Z,
+                  uint32_t *r, uint32_t *g, uint32_t *b)
+{
+    size_t i;
+    float Yr, Yg, Yb;
+    float *matrix = &cielab->display.d_mat[0][0];
+
+    /* Multiply through the matrix to get luminosity values. */
+    Yr = matrix[0] * X + matrix[1] * Y + matrix[2] * Z;
+    Yg = matrix[3] * X + matrix[4] * Y + matrix[5] * Z;
+    Yb = matrix[6] * X + matrix[7] * Y + matrix[8] * Z;
+
+    /* Clip input */
+    Yr = TIFFmax(Yr, cielab->display.d_Y0R);
+    Yg = TIFFmax(Yg, cielab->display.d_Y0G);
+    Yb = TIFFmax(Yb, cielab->display.d_Y0B);
+
+    /* Avoid overflow in case of wrong input values */
+    Yr = TIFFmin(Yr, cielab->display.d_YCR);
+    Yg = TIFFmin(Yg, cielab->display.d_YCG);
+    Yb = TIFFmin(Yb, cielab->display.d_YCB);
+
+    /* Turn luminosity to colour value. */
+    i = (size_t)((Yr - cielab->display.d_Y0R) / cielab->rstep);
+    i = TIFFmin((size_t)cielab->range, i);
+    *r = RINT(cielab->Yr2r[i]);
+
+    i = (size_t)((Yg - cielab->display.d_Y0G) / cielab->gstep);
+    i = TIFFmin((size_t)cielab->range, i);
+    *g = RINT(cielab->Yg2g[i]);
+
+    i = (size_t)((Yb - cielab->display.d_Y0B) / cielab->bstep);
+    i = TIFFmin((size_t)cielab->range, i);
+    *b = RINT(cielab->Yb2b[i]);
+
+    /* Clip output. */
+    *r = TIFFmin(*r, cielab->display.d_Vrwr);
+    *g = TIFFmin(*g, cielab->display.d_Vrwg);
+    *b = TIFFmin(*b, cielab->display.d_Vrwb);
+}
+#undef RINT
+
+/*
+ * Allocate conversion state structures and make look_up tables for
+ * the Yr,Yb,Yg <=> r,g,b conversions.
+ */
+int TIFFCIELabToRGBInit(TIFFCIELabToRGB *cielab, const TIFFDisplay *display,
+                        float *refWhite)
+{
+    size_t i;
+    double dfGamma;
+
+    if (!isfinite(refWhite[0]) || !isfinite(refWhite[1]) ||
+        !isfinite(refWhite[2]))
+        return -1;
+    if (refWhite[1] <= 0.0f)
+        return -1;
+
+    cielab->range = CIELABTORGB_TABLE_RANGE;
+
+    _TIFFmemcpy(&cielab->display, display, sizeof(TIFFDisplay));
+
+    /* Red */
+    dfGamma = 1.0 / (double)cielab->display.d_gammaR;
+    cielab->rstep =
+        (cielab->display.d_YCR - cielab->display.d_Y0R) / (float)cielab->range;
+    for (i = 0; i <= (size_t)cielab->range; i++)
+    {
+        cielab->Yr2r[i] = (float)cielab->display.d_Vrwr *
+                          ((float)pow((double)i / cielab->range, dfGamma));
+    }
+
+    /* Green */
+    dfGamma = 1.0 / (double)cielab->display.d_gammaG;
+    cielab->gstep =
+        (cielab->display.d_YCG - cielab->display.d_Y0G) / (float)cielab->range;
+    for (i = 0; i <= (size_t)cielab->range; i++)
+    {
+        cielab->Yg2g[i] = (float)cielab->display.d_Vrwg *
+                          ((float)pow((double)i / cielab->range, dfGamma));
+    }
+
+    /* Blue */
+    dfGamma = 1.0 / (double)cielab->display.d_gammaB;
+    cielab->bstep =
+        (cielab->display.d_YCB - cielab->display.d_Y0B) / (float)cielab->range;
+    for (i = 0; i <= (size_t)cielab->range; i++)
+    {
+        cielab->Yb2b[i] = (float)cielab->display.d_Vrwb *
+                          ((float)pow((double)i / cielab->range, dfGamma));
+    }
+
+    /* Init reference white point */
+    cielab->X0 = refWhite[0];
+    cielab->Y0 = refWhite[1];
+    cielab->Z0 = refWhite[2];
+
+    return 0;
+}
+
+/*
+ * Convert color value from the YCbCr space to RGB.
+ * The colorspace conversion algorithm comes from the IJG v5a code;
+ * see below for more information on how it works.
+ */
+/**
+ * @brief Select sixteen fractional bits for YCbCr contributions.
+ * @ingroup libtiff_private_conversion
+ *
+ * Number of fractional bits in the fixed-point coefficients built by
+ * TIFFYCbCrToRGBInit(); table sums are shifted right by this amount.
+ */
+#define SHIFT 16
+/**
+ * @brief Convert a bounded coefficient to fixed-point form.
+ * @ingroup libtiff_private_conversion
+ *
+ * Requires a representable finite result; argument is evaluated once. No
+ * allocation, I/O, diagnostics, or ownership transfer.
+ *
+ * @param[in] x Coefficient to convert; callers clamp it to 0..2.
+ * @return x scaled by 2^SHIFT and rounded, as int32_t.
+ */
+#define FIX(x) ((int32_t)((double)(x) * (1L << SHIFT) + 0.5))
+/**
+ * @brief Represent a half-unit rounding bias in fixed-point form.
+ * @ingroup libtiff_private_conversion
+ *
+ * Value 1 << (SHIFT - 1), added before shifting right by SHIFT so the
+ * fixed-point products round to nearest.
+ */
+#define ONE_HALF ((int32_t)(1 << (SHIFT - 1)))
+/**
+ * @brief Scale a code between reference black and white endpoints.
+ * @ingroup libtiff_private_conversion
+ *
+ * Uses denominator one when the endpoints compare exactly equal (or their
+ * difference is NaN); nearly equal endpoints still divide by the small
+ * difference. Macro arguments can be evaluated repeatedly and must be
+ * side-effect free. No allocation, I/O, diagnostics, or ownership transfer.
+ *
+ * @param[in] c Integer code value.
+ * @param[in] RB Reference black endpoint; truncated to int32_t when
+ * subtracted from c, but used unconverted in the denominator.
+ * @param[in] RW Reference white endpoint.
+ * @param[in] CR Output code range (127 for chroma, 255 for luma).
+ * @return (c - RB) * CR / (RW - RB) as float.
+ */
+#define Code2V(c, RB, RW, CR)                                                  \
+    (((float)((c) - (int32_t)(RB)) * (float)(CR)) /                            \
+     ((!TIFF_FLOAT_EQ((RW), (RB))) ? ((RW) - (RB)) : 1.0f))
+/* !((f)>=(min)) written that way to deal with NaN */
+/**
+ * @brief Clamp a value and map NaN to the lower bound.
+ * @ingroup libtiff_private_conversion
+ *
+ * Arguments can be evaluated repeatedly and must be side-effect free. No
+ * allocation, I/O, diagnostics, or ownership transfer.
+ *
+ * @param[in] f Value to clamp.
+ * @param[in] min Lower bound, also returned when f is NaN.
+ * @param[in] max Upper bound.
+ * @return min if f is below min or NaN, max if f exceeds max, otherwise f.
+ */
+#define CLAMP(f, min, max)                                                     \
+    ((!((f) >= (min))) ? (min) : (f) > (max) ? (max) : (f))
+/**
+ * @brief Apply only an upper bound.
+ * @ingroup libtiff_private_conversion
+ *
+ * Arguments can be evaluated repeatedly and must be side-effect free. No
+ * allocation, I/O, diagnostics, or ownership transfer.
+ *
+ * @param[in] f Value to bound.
+ * @param[in] max Upper bound.
+ * @return max if f exceeds max, otherwise f.
+ */
+#define HICLAMP(f, max) ((f) > (max) ? (max) : (f))
+
+void TIFFYCbCrtoRGB(TIFFYCbCrToRGB *ycbcr, uint32_t Y, int32_t Cb, int32_t Cr,
+                    uint32_t *r, uint32_t *g, uint32_t *b)
+{
+    int32_t i;
+
+    /* XXX: Only 8-bit YCbCr input supported for now */
+    Y = HICLAMP(Y, 255);
+    Cb = CLAMP(Cb, 0, 255);
+    Cr = CLAMP(Cr, 0, 255);
+
+    i = ycbcr->Y_tab[Y] + ycbcr->Cr_r_tab[Cr];
+    *r = (uint32_t)CLAMP(i, 0, 255);
+    i = ycbcr->Y_tab[Y] +
+        ((ycbcr->Cb_g_tab[Cb] + ycbcr->Cr_g_tab[Cr]) >> SHIFT);
+    *g = (uint32_t)CLAMP(i, 0, 255);
+    i = ycbcr->Y_tab[Y] + ycbcr->Cb_b_tab[Cb];
+    *b = (uint32_t)CLAMP(i, 0, 255);
+}
+
+/* Clamp function for sanitization purposes. Normally clamping should not */
+/* occur for well behaved chroma and refBlackWhite coefficients */
+/**
+ * @brief Clamp a finite coefficient to an inclusive interval.
+ * @ingroup libtiff_private_conversion
+ *
+ * Comparisons leave NaN unchanged. Pure arithmetic with no allocation, I/O,
+ * diagnostics, or ownership effects; caller establishes ordered finite
+ * limits.
+ *
+ * @param[in] v Value to clamp.
+ * @param[in] vmin Lower bound.
+ * @param[in] vmax Upper bound.
+ * @return Clamped value, or the original NaN.
+ */
+static float CLAMPw(float v, float vmin, float vmax)
+{
+    if (v < vmin)
+    {
+        /* printf("%f clamped to %f\n", v, vmin); */
+        return vmin;
+    }
+    if (v > vmax)
+    {
+        /* printf("%f clamped to %f\n", v, vmax); */
+        return vmax;
+    }
+    return v;
+}
+
+/*
+ * Initialize the YCbCr->RGB conversion tables.  The conversion
+ * is done according to the 6.0 spec:
+ *
+ *    R = Y + Cr*(2 - 2*LumaRed)
+ *    B = Y + Cb*(2 - 2*LumaBlue)
+ *    G =   Y
+ *        - LumaBlue*Cb*(2-2*LumaBlue)/LumaGreen
+ *        - LumaRed*Cr*(2-2*LumaRed)/LumaGreen
+ *
+ * To avoid floating point arithmetic the fractional constants that
+ * come out of the equations are represented as fixed point values
+ * in the range 0...2^16.  We also eliminate multiplications by
+ * pre-calculating possible values indexed by Cb and Cr (this code
+ * assumes conversion is being done for 8-bit samples).
+ */
+int TIFFYCbCrToRGBInit(TIFFYCbCrToRGB *ycbcr, float *luma, float *refBlackWhite)
+{
+    TIFFRGBValue *clamptab;
+    int i;
+
+    if (!isfinite(luma[0]) || !isfinite(luma[1]) || !isfinite(luma[2]))
+        return -1;
+    if (luma[1] == 0.0f)
+        return -1;
+    for (i = 0; i < 6; i++)
+    {
+        if (!isfinite(refBlackWhite[i]))
+            return -1;
+    }
+
+#define LumaRed luma[0]
+#define LumaGreen luma[1]
+#define LumaBlue luma[2]
+
+    clamptab =
+        (uint8_t *)ycbcr + TIFFroundup_32(sizeof(TIFFYCbCrToRGB), sizeof(long));
+    _TIFFmemset(clamptab, 0, 256); /* v < 0 => 0 */
+    ycbcr->clamptab = (clamptab += 256);
+    for (i = 0; i < 256; i++)
+    {
+        clamptab[i] = (TIFFRGBValue)i;
+    }
+    _TIFFmemset(clamptab + 256, 255, 2 * 256); /* v > 255 => 255 */
+    ycbcr->Cr_r_tab = (int *)(clamptab + 3 * 256);
+    ycbcr->Cb_b_tab = ycbcr->Cr_r_tab + 256;
+    ycbcr->Cr_g_tab = (int32_t *)(ycbcr->Cb_b_tab + 256);
+    ycbcr->Cb_g_tab = ycbcr->Cr_g_tab + 256;
+    ycbcr->Y_tab = ycbcr->Cb_g_tab + 256;
+
+    {
+        float f1 = 2 - 2 * LumaRed;
+        int32_t D1 = FIX(CLAMP(f1, 0.0f, 2.0f));
+        float f2 = LumaRed * f1 / LumaGreen;
+        int32_t D2 = -FIX(CLAMP(f2, 0.0f, 2.0f));
+        float f3 = 2 - 2 * LumaBlue;
+        int32_t D3 = FIX(CLAMP(f3, 0.0f, 2.0f));
+        float f4 = LumaBlue * f3 / LumaGreen;
+        int32_t D4 = -FIX(CLAMP(f4, 0.0f, 2.0f));
+        int x;
+
+#undef LumaBlue
+#undef LumaGreen
+#undef LumaRed
+
+        /*
+         * i is the actual input pixel value in the range 0..255
+         * Cb and Cr values are in the range -128..127 (actually
+         * they are in a range defined by the ReferenceBlackWhite
+         * tag) so there is some range shifting to do here when
+         * constructing tables indexed by the raw pixel data.
+         */
+        for (i = 0, x = -128; i < 256; i++, x++)
+        {
+            int32_t Cr = (int32_t)CLAMPw(Code2V(x, refBlackWhite[4] - 128.0f,
+                                                refBlackWhite[5] - 128.0f, 127),
+                                         -128.0f * 32, 128.0f * 32);
+            int32_t Cb = (int32_t)CLAMPw(Code2V(x, refBlackWhite[2] - 128.0f,
+                                                refBlackWhite[3] - 128.0f, 127),
+                                         -128.0f * 32, 128.0f * 32);
+
+            ycbcr->Cr_r_tab[i] = (int32_t)((D1 * Cr + ONE_HALF) >> SHIFT);
+            ycbcr->Cb_b_tab[i] = (int32_t)((D3 * Cb + ONE_HALF) >> SHIFT);
+            ycbcr->Cr_g_tab[i] = D2 * Cr;
+            ycbcr->Cb_g_tab[i] = D4 * Cb + ONE_HALF;
+            ycbcr->Y_tab[i] = (int32_t)CLAMPw(
+                Code2V(x + 128, refBlackWhite[0], refBlackWhite[1], 255),
+                -128.0f * 32, 128.0f * 32);
+        }
+    }
+
+    return 0;
+}
+#undef HICLAMP
+#undef CLAMP
+#undef Code2V
+#undef SHIFT
+#undef ONE_HALF
+#undef FIX
+
+/**
+ * @def LumaRed
+ * @brief Read the red coefficient from the local luma array.
+ * @ingroup libtiff_private_conversion
+ *
+ * Expands to luma[0], the red YCbCrCoefficients entry passed to
+ * TIFFYCbCrToRGBInit(); defined only inside that function.
+ */
+/**
+ * @def LumaGreen
+ * @brief Read the green coefficient from the local luma array.
+ * @ingroup libtiff_private_conversion
+ *
+ * Expands to luma[1], the green YCbCrCoefficients entry passed to
+ * TIFFYCbCrToRGBInit(); defined only inside that function.
+ */
+/**
+ * @def LumaBlue
+ * @brief Read the blue coefficient from the local luma array.
+ * @ingroup libtiff_private_conversion
+ *
+ * Expands to luma[2], the blue YCbCrCoefficients entry passed to
+ * TIFFYCbCrToRGBInit(); defined only inside that function.
+ */
