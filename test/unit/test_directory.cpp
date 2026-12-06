@@ -31,6 +31,7 @@
 
 #include <gtest/gtest.h>
 
+#include "raw_tiff.h"
 #include "tiff_test_support.h"
 #include "tiffio.h"
 
@@ -40,6 +41,7 @@ namespace
 using tifftest::ErrorCapture;
 using tifftest::isDiag;
 using tifftest::MemoryTiff;
+using tifftest::RawTiff;
 
 /* Owns a TIFF handle so that a failed ASSERT cannot leak it. */
 using TiffPtr = std::unique_ptr<TIFF, decltype(&TIFFClose)>;
@@ -3259,6 +3261,200 @@ TEST(IfdEnlargementCustom, OddDataSizes)
     ASSERT_EQ(TIFFSetDirectory(t, 0), 1);
     EXPECT_NE(TIFFCurrentDirOffset(t), offsetBase)
         << "IFD was not re-written although it grew";
+}
+
+/*
+ * Issue #1045: TIFFAdvanceDirectory() on a memory-mapped handle must reject
+ * mappings shorter than the directory entry count (without unsigned underflow
+ * on tif_size - sizeof(dircount)) as well as mappings truncated before the
+ * trailing next-IFD link, across ClassicTIFF/BigTIFF and both byte orders.
+ */
+TEST(DirectoryMappedBounds, AdvanceDirectoryRejectsSmallAndTruncatedMappings)
+{
+    struct ShortMapStream
+    {
+        std::vector<uint8_t> data;
+        uint64_t pos = 0;
+        uint8_t *mappedBase = nullptr;
+        toff_t mappedSize = 0;
+        int mapCalls = 0;
+        int unmapCalls = 0;
+
+        static tmsize_t readProc(thandle_t h, void *buf, tmsize_t size)
+        {
+            auto *s = static_cast<ShortMapStream *>(h);
+            if (size < 0 || (size > 0 && buf == nullptr))
+            {
+                return -1;
+            }
+            if (size == 0 || s->pos >= s->data.size())
+            {
+                return 0;
+            }
+            const uint64_t avail = s->data.size() - s->pos;
+            const uint64_t n = static_cast<uint64_t>(size) < avail
+                                   ? static_cast<uint64_t>(size)
+                                   : avail;
+            std::memcpy(buf, s->data.data() + s->pos, static_cast<size_t>(n));
+            s->pos += n;
+            return static_cast<tmsize_t>(n);
+        }
+
+        static tmsize_t writeProc(thandle_t, void *, tmsize_t) { return -1; }
+
+        static toff_t seekProc(thandle_t h, toff_t off, int whence)
+        {
+            auto *s = static_cast<ShortMapStream *>(h);
+            switch (whence)
+            {
+                case SEEK_SET:
+                    s->pos = off;
+                    break;
+                case SEEK_CUR:
+                    s->pos += off;
+                    break;
+                case SEEK_END:
+                    s->pos = s->data.size() + off;
+                    break;
+                default:
+                    return static_cast<toff_t>(-1);
+            }
+            return s->pos;
+        }
+
+        static int closeProc(thandle_t) { return 0; }
+
+        static toff_t sizeProc(thandle_t h)
+        {
+            return static_cast<ShortMapStream *>(h)->data.size();
+        }
+
+        static int mapProc(thandle_t h, void **pbase, toff_t *psize)
+        {
+            auto *s = static_cast<ShortMapStream *>(h);
+            s->mapCalls++;
+            *pbase = s->mappedBase;
+            *psize = s->mappedSize;
+            return 1;
+        }
+
+        static void unmapProc(thandle_t h, void *, toff_t)
+        {
+            static_cast<ShortMapStream *>(h)->unmapCalls++;
+        }
+    };
+
+    for (const auto order :
+         {RawTiff::ByteOrder::little, RawTiff::ByteOrder::big})
+    {
+        SCOPED_TRACE(order == RawTiff::ByteOrder::little ? "little-endian"
+                                                         : "big-endian");
+        for (const auto variant :
+             {RawTiff::Variant::classic, RawTiff::Variant::bigtiff})
+        {
+            const bool isBig = (variant == RawTiff::Variant::bigtiff);
+            SCOPED_TRACE(isBig ? "BigTIFF" : "ClassicTIFF");
+
+            /* Part A: tiny mappings (< sizeof(uint16_t) / < sizeof(uint64_t))
+             * previously underflowed tif_size - sizeof(uint16_t) in
+             * TIFFAdvanceDirectory() (commit f91d5622). */
+            RawTiff hdrOnly(order, variant);
+            hdrOnly.setFirstIfd(isBig ? 16U : 8U);
+
+            const std::vector<toff_t> tinySizes =
+                isBig ? std::vector<toff_t>{0, 1, 4, 7}
+                      : std::vector<toff_t>{0, 1};
+            for (const toff_t mapLen : tinySizes)
+            {
+                SCOPED_TRACE("tiny mapLen=" + std::to_string(mapLen));
+                const size_t allocSz =
+                    mapLen > 0 ? static_cast<size_t>(mapLen) : 1U;
+                /* Exact-sized heap allocation so ASan catches any OOB read. */
+                auto tiny = std::make_unique<uint8_t[]>(allocSz);
+
+                ShortMapStream s;
+                s.data = hdrOnly.bytes();
+                s.mappedBase = tiny.get();
+                s.mappedSize = mapLen;
+
+                ErrorCapture cap;
+                {
+                    TiffPtr tif = adopt(TIFFClientOpenExt(
+                        "tiny.tif", "rh", &s, ShortMapStream::readProc,
+                        ShortMapStream::writeProc, ShortMapStream::seekProc,
+                        ShortMapStream::closeProc, ShortMapStream::sizeProc,
+                        ShortMapStream::mapProc, ShortMapStream::unmapProc,
+                        cap.options()));
+                    ASSERT_NE(tif, nullptr);
+                    EXPECT_EQ(s.mapCalls, 1);
+
+                    EXPECT_EQ(TIFFNumberOfDirectories(tif.get()), 0);
+                    EXPECT_EQ(TIFFSetDirectory(tif.get(), 1), 0);
+                    ASSERT_FALSE(cap.errors().empty());
+                    EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFAdvanceDirectory",
+                                       {"Error fetching directory count"}));
+                }
+                EXPECT_EQ(s.unmapCalls, 1);
+            }
+
+            /* Part B: mapped buffer holds the IFD entry count, but ends
+             * before the trailing next-IFD offset link. */
+            RawTiff twoIfds(order, variant);
+            const uint8_t pixel = 0x5AU;
+            const uint64_t dataOff = twoIfds.addData(&pixel, 1);
+            auto makeEntries = [&]() -> std::vector<RawTiff::Entry>
+            {
+                return {
+                    twoIfds.entryLong(TIFFTAG_IMAGEWIDTH, {1}),
+                    twoIfds.entryLong(TIFFTAG_IMAGELENGTH, {1}),
+                    twoIfds.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+                    twoIfds.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_NONE}),
+                    twoIfds.entryShort(TIFFTAG_PHOTOMETRIC,
+                                       {PHOTOMETRIC_MINISBLACK}),
+                    twoIfds.entryLong(TIFFTAG_STRIPOFFSETS,
+                                      {static_cast<uint32_t>(dataOff)}),
+                    twoIfds.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
+                    twoIfds.entryLong(TIFFTAG_ROWSPERSTRIP, {1}),
+                    twoIfds.entryLong(TIFFTAG_STRIPBYTECOUNTS, {1}),
+                };
+            };
+            const uint64_t ifd0Off = twoIfds.addIfd(makeEntries());
+            (void)twoIfds.addIfd(makeEntries());
+
+            /* IFD 0 has 9 entries; truncate 1 byte before the end of its
+             * trailing next-IFD pointer so dircount reads succeed and link
+             * read is rejected by _TIFFReadMapped(). */
+            const size_t linkEnd =
+                static_cast<size_t>(ifd0Off) +
+                (isBig ? (8U + 9U * 20U + 8U) : (2U + 9U * 12U + 4U));
+            ASSERT_LE(linkEnd, twoIfds.bytes().size());
+            const size_t cutLen = linkEnd - 1U;
+            auto cutBuf = std::make_unique<uint8_t[]>(cutLen);
+            std::memcpy(cutBuf.get(), twoIfds.bytes().data(), cutLen);
+
+            ShortMapStream s;
+            s.data = twoIfds.bytes();
+            s.mappedBase = cutBuf.get();
+            s.mappedSize = static_cast<toff_t>(cutLen);
+
+            ErrorCapture cap;
+            {
+                TiffPtr tif = adopt(TIFFClientOpenExt(
+                    "cut_link.tif", "rh", &s, ShortMapStream::readProc,
+                    ShortMapStream::writeProc, ShortMapStream::seekProc,
+                    ShortMapStream::closeProc, ShortMapStream::sizeProc,
+                    ShortMapStream::mapProc, ShortMapStream::unmapProc,
+                    cap.options()));
+                ASSERT_NE(tif, nullptr);
+                EXPECT_EQ(s.mapCalls, 1);
+                EXPECT_EQ(TIFFSetDirectory(tif.get(), 1), 0);
+                ASSERT_FALSE(cap.errors().empty());
+                EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFAdvanceDirectory",
+                                   {"Error fetching directory link"}));
+            }
+            EXPECT_EQ(s.unmapCalls, 1);
+        }
+    }
 }
 
 } // namespace

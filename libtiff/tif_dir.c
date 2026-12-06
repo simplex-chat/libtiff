@@ -2668,11 +2668,11 @@ static int TIFFAdvanceDirectory(TIFF *tif, uint64_t *nextdiroff, uint64_t *off,
         uint64_t poff = *nextdiroff;
         if (!(tif->tif_flags & TIFF_BIGTIFF))
         {
-            tmsize_t poffa, poffb, poffc, poffd;
             uint16_t dircount;
             uint32_t nextdir32;
-            if (poff > (uint64_t)TIFF_TMSIZE_T_MAX - sizeof(uint16_t) ||
-                poff > (uint64_t)tif->tif_size - sizeof(uint16_t))
+            uint64_t nextoff;
+            if (!_TIFFReadMapped(tif, poff, &dircount,
+                                 (tmsize_t)sizeof(uint16_t)))
             {
                 TIFFErrorExtR(tif, module,
                               "%s:%d: %s: Error fetching directory count",
@@ -2680,31 +2680,26 @@ static int TIFFAdvanceDirectory(TIFF *tif, uint64_t *nextdiroff, uint64_t *off,
                 *nextdiroff = 0;
                 return (0);
             }
-            poffa = (tmsize_t)poff;
-            poffb = poffa + (tmsize_t)sizeof(uint16_t);
-            _TIFFmemcpy(&dircount, tif->tif_base + poffa, sizeof(uint16_t));
             if (tif->tif_flags & TIFF_SWAB)
             {
                 TIFFSwabShort(&dircount);
             }
-            if (poffb >
-                TIFF_TMSIZE_T_MAX - dircount * 12 - (tmsize_t)sizeof(uint32_t))
+            if (poff > UINT64_MAX - sizeof(uint16_t) - (uint64_t)dircount * 12U)
             {
                 TIFFErrorExtR(tif, module, "Error fetching directory link");
                 return (0);
             }
-            poffc = poffb + dircount * 12;
-            poffd = poffc + (tmsize_t)sizeof(uint32_t);
-            if (poffd > tif->tif_size)
+            nextoff = poff + sizeof(uint16_t) + (uint64_t)dircount * 12U;
+            if (!_TIFFReadMapped(tif, nextoff, &nextdir32,
+                                 (tmsize_t)sizeof(uint32_t)))
             {
                 TIFFErrorExtR(tif, module, "Error fetching directory link");
                 return (0);
             }
             if (off != NULL)
             {
-                *off = (uint64_t)poffc;
+                *off = nextoff;
             }
-            _TIFFmemcpy(&nextdir32, tif->tif_base + poffc, sizeof(uint32_t));
             if (tif->tif_flags & TIFF_SWAB)
             {
                 TIFFSwabLong(&nextdir32);
@@ -2713,25 +2708,16 @@ static int TIFFAdvanceDirectory(TIFF *tif, uint64_t *nextdiroff, uint64_t *off,
         }
         else
         {
-            tmsize_t poffa, poffb, poffc, poffd;
             uint64_t dircount64;
-            if (poff > (uint64_t)TIFF_TMSIZE_T_MAX - sizeof(uint64_t))
+            uint64_t nextoff;
+            if (!_TIFFReadMapped(tif, poff, &dircount64,
+                                 (tmsize_t)sizeof(uint64_t)))
             {
                 TIFFErrorExtR(tif, module,
                               "%s:%d: %s: Error fetching directory count",
                               __FILE__, __LINE__, tif->tif_name);
                 return (0);
             }
-            poffa = (tmsize_t)poff;
-            poffb = poffa + (tmsize_t)sizeof(uint64_t);
-            if (poffb > tif->tif_size)
-            {
-                TIFFErrorExtR(tif, module,
-                              "%s:%d: %s: Error fetching directory count",
-                              __FILE__, __LINE__, tif->tif_name);
-                return (0);
-            }
-            _TIFFmemcpy(&dircount64, tif->tif_base + poffa, sizeof(uint64_t));
             if (tif->tif_flags & TIFF_SWAB)
             {
                 TIFFSwabLong8(&dircount64);
@@ -2742,24 +2728,22 @@ static int TIFFAdvanceDirectory(TIFF *tif, uint64_t *nextdiroff, uint64_t *off,
                               "Sanity check on directory count failed");
                 return (0);
             }
-            if (poffb > TIFF_TMSIZE_T_MAX - (tmsize_t)(dircount64 * 20) -
-                            (tmsize_t)sizeof(uint64_t))
+            if (poff > UINT64_MAX - sizeof(uint64_t) - dircount64 * 20U)
             {
                 TIFFErrorExtR(tif, module, "Error fetching directory link");
                 return (0);
             }
-            poffc = poffb + (tmsize_t)(dircount64 * 20);
-            poffd = poffc + (tmsize_t)sizeof(uint64_t);
-            if (poffd > tif->tif_size)
+            nextoff = poff + sizeof(uint64_t) + dircount64 * 20U;
+            if (!_TIFFReadMapped(tif, nextoff, nextdiroff,
+                                 (tmsize_t)sizeof(uint64_t)))
             {
                 TIFFErrorExtR(tif, module, "Error fetching directory link");
                 return (0);
             }
             if (off != NULL)
             {
-                *off = (uint64_t)poffc;
+                *off = nextoff;
             }
-            _TIFFmemcpy(nextdiroff, tif->tif_base + poffc, sizeof(uint64_t));
             if (tif->tif_flags & TIFF_SWAB)
             {
                 TIFFSwabLong8(nextdiroff);

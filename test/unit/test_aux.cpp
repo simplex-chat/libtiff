@@ -701,3 +701,155 @@ TEST(ParseUInt32, ValidMalformedNegativeAndOutOfRangeInput)
             << c.maxValue;
     }
 }
+
+/* ---- _TIFFMappedSlice / _TIFFReadMapped / _TIFFMappedAvailable ------- */
+
+TEST(AuxMappedTest, SliceAndReadValidRanges)
+{
+    uint8_t backing[16];
+    for (uint8_t i = 0; i < sizeof(backing); i++)
+    {
+        backing[i] = static_cast<uint8_t>(0x10U + i);
+    }
+
+    TIFF fake;
+    std::memset(&fake, 0, sizeof(fake));
+    fake.tif_flags = TIFF_MAPPED;
+    fake.tif_base = backing;
+    fake.tif_size = static_cast<tmsize_t>(sizeof(backing));
+
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 1), backing);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 4, 6), backing + 4);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 15, 1), backing + 15);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 16), backing);
+
+    uint8_t out[6] = {0};
+    EXPECT_EQ(_TIFFReadMapped(&fake, 4, out, 6), 1);
+    EXPECT_EQ(std::memcmp(out, backing + 4, 6), 0);
+
+    uint8_t full[16] = {0};
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, full, 16), 1);
+    EXPECT_EQ(std::memcmp(full, backing, 16), 0);
+}
+
+TEST(AuxMappedTest, RejectsUnderflowAndOverflowBoundaries)
+{
+    uint8_t one_byte[1] = {0x5AU};
+    uint8_t out[4] = {0xAAU, 0xBBU, 0xCCU, 0xDDU};
+    const uint8_t sentinel[4] = {0xAAU, 0xBBU, 0xCCU, 0xDDU};
+
+    TIFF fake;
+    std::memset(&fake, 0, sizeof(fake));
+    fake.tif_flags = TIFF_MAPPED;
+    fake.tif_base = one_byte;
+    fake.tif_size = 1;
+
+    /* Previously triggered unsigned underflow (tif_size - sizeof(uint16_t)). */
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 2), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 8, 2), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 8, out, 2), 0);
+    EXPECT_EQ(std::memcmp(out, sentinel, sizeof(out)), 0);
+
+    /* Exact 1-byte read at offset 0 succeeds; offset 1 fails. */
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 1), one_byte);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 1, 1), nullptr);
+
+    /* Zero-sized mapped buffer must reject any positive read. */
+    fake.tif_size = 0;
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 1), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, out, 1), 0);
+
+    /* Large and wrapping offsets/sizes must be rejected without UB. */
+    uint8_t buf[16] = {0};
+    fake.tif_base = buf;
+    fake.tif_size = static_cast<tmsize_t>(sizeof(buf));
+
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 15, 2), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 16, 1), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 17), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, UINT64_MAX, 1), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, UINT64_MAX - 1, 2), nullptr);
+    EXPECT_EQ(
+        _TIFFMappedSlice(&fake, static_cast<uint64_t>(TIFF_TMSIZE_T_MAX), 1),
+        nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake,
+                               static_cast<uint64_t>(TIFF_TMSIZE_T_MAX) + 1, 1),
+              nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, UINT64_C(1) << 32, 1), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, opaque(TIFF_TMSIZE_T_MAX)), nullptr);
+    EXPECT_EQ(std::memcmp(out, sentinel, sizeof(out)), 0);
+}
+
+TEST(AuxMappedTest, RejectsInvalidHandleAndArguments)
+{
+    uint8_t buf[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    uint8_t out[4] = {0xEEU, 0xEEU, 0xEEU, 0xEEU};
+    const uint8_t sentinel[4] = {0xEEU, 0xEEU, 0xEEU, 0xEEU};
+
+    TIFF fake;
+    std::memset(&fake, 0, sizeof(fake));
+    fake.tif_flags = TIFF_MAPPED;
+    fake.tif_base = buf;
+    fake.tif_size = static_cast<tmsize_t>(sizeof(buf));
+
+    EXPECT_EQ(_TIFFMappedSlice(nullptr, 0, 1), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(nullptr, 0, out, 1), 0);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, nullptr, 1), 0);
+
+    /* Non-positive sizes rejected. */
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 0), nullptr);
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, opaque(-1)), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, out, 0), 0);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, out, opaque(-4)), 0);
+
+    /* Unmapped handle rejected even with non-NULL base. */
+    fake.tif_flags = 0;
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 1), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, out, 1), 0);
+
+    /* NULL base rejected even with TIFF_MAPPED set. */
+    fake.tif_flags = TIFF_MAPPED;
+    fake.tif_base = nullptr;
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 1), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, out, 1), 0);
+
+    /* Negative tif_size rejected defensively. */
+    fake.tif_base = buf;
+    fake.tif_size = -1;
+    EXPECT_EQ(_TIFFMappedSlice(&fake, 0, 1), nullptr);
+    EXPECT_EQ(_TIFFReadMapped(&fake, 0, out, 1), 0);
+
+    EXPECT_EQ(std::memcmp(out, sentinel, sizeof(out)), 0);
+}
+
+TEST(AuxMappedTest, MappedAvailableClampsSafely)
+{
+    uint8_t buf[10] = {0};
+    TIFF fake;
+    std::memset(&fake, 0, sizeof(fake));
+    fake.tif_flags = TIFF_MAPPED;
+    fake.tif_base = buf;
+    fake.tif_size = static_cast<tmsize_t>(sizeof(buf));
+
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 4), 4);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 10), 10);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 20), 10);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 7, 10), 3);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 10, 10), 0);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 11, 10), 0);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, UINT64_MAX, 10), 0);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 0), 0);
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, opaque(-1)), 0);
+    EXPECT_EQ(_TIFFMappedAvailable(nullptr, 0, 4), 0);
+
+    fake.tif_size = -5;
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 4), 0);
+
+    fake.tif_size = 10;
+    fake.tif_base = nullptr;
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 4), 0);
+
+    fake.tif_base = buf;
+    fake.tif_flags = 0;
+    EXPECT_EQ(_TIFFMappedAvailable(&fake, 0, 4), 0);
+}

@@ -47,6 +47,7 @@ namespace
 using tifftest::ErrorCapture;
 using tifftest::isDiag;
 using tifftest::MemoryTiff;
+using tifftest::RawTiff;
 
 /* Owns a TIFF handle so that a failed ASSERT cannot leak it. */
 using TiffPtr = std::unique_ptr<TIFF, decltype(&TIFFClose)>;
@@ -3180,5 +3181,309 @@ INSTANTIATE_TEST_SUITE_P(Cases, ClearUnwrittenBuffer,
                              }
                              return name;
                          });
+
+/*
+ * Issue #1045: Memory-mapped strip read bounds checks across
+ * TIFFReadRawStrip1() and TIFFFillStrip() — valid reads (both byte orders,
+ * ClassicTIFF/BigTIFF, MSB2LSB and LSB2MSB bit-reversal with a non-symmetric
+ * fill byte), out-of-bounds and partially-overlapping StripOffsets, and
+ * zero-byte-count strips.
+ */
+TEST(StripIOMappedBounds, ValidReadsAcrossByteOrdersVariantsAndFillOrders)
+{
+    constexpr uint8_t kFillByte = 0x96U; /* non-palindromic under bit-rev */
+    constexpr size_t kStripBytes = 256;
+
+    for (const char *wmode : {"wl", "wb", "w8l", "w8b"})
+    {
+        SCOPED_TRACE(wmode);
+        for (const uint16_t fillorder :
+             {uint16_t{FILLORDER_MSB2LSB}, uint16_t{FILLORDER_LSB2MSB}})
+        {
+            SCOPED_TRACE(fillorder == FILLORDER_LSB2MSB ? "LSB2MSB"
+                                                        : "MSB2LSB");
+            MemoryTiff mem;
+            ErrorCapture cap;
+            {
+                TiffPtr wtif = adopt(mem.open(wmode, cap.options()));
+                ASSERT_NE(wtif, nullptr);
+                ASSERT_EQ(
+                    TIFFSetField(wtif.get(), TIFFTAG_IMAGEWIDTH, uint32_t{16}),
+                    1);
+                ASSERT_EQ(
+                    TIFFSetField(wtif.get(), TIFFTAG_IMAGELENGTH, uint32_t{16}),
+                    1);
+                ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_BITSPERSAMPLE,
+                                       uint16_t{8}),
+                          1);
+                ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_SAMPLESPERPIXEL,
+                                       uint16_t{1}),
+                          1);
+                ASSERT_EQ(
+                    TIFFSetField(wtif.get(), TIFFTAG_PHOTOMETRIC,
+                                 static_cast<uint16_t>(PHOTOMETRIC_MINISBLACK)),
+                    1);
+                ASSERT_EQ(
+                    TIFFSetField(wtif.get(), TIFFTAG_PLANARCONFIG,
+                                 static_cast<uint16_t>(PLANARCONFIG_CONTIG)),
+                    1);
+                ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_COMPRESSION,
+                                       static_cast<uint16_t>(COMPRESSION_NONE)),
+                          1);
+                ASSERT_EQ(
+                    TIFFSetField(wtif.get(), TIFFTAG_FILLORDER, fillorder), 1);
+                ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_ROWSPERSTRIP,
+                                       uint32_t{16}),
+                          1);
+                std::vector<uint8_t> pixels(kStripBytes, kFillByte);
+                ASSERT_EQ(
+                    TIFFWriteEncodedStrip(wtif.get(), 0, pixels.data(),
+                                          static_cast<tmsize_t>(pixels.size())),
+                    static_cast<tmsize_t>(pixels.size()));
+            }
+
+            const uint8_t expectedRaw =
+                (fillorder == FILLORDER_LSB2MSB) ? uint8_t{0x69U} : kFillByte;
+            mem.enableMap(true);
+            {
+                TiffPtr rtif = adopt(mem.open("rM", cap.options()));
+                ASSERT_NE(rtif, nullptr);
+                ASSERT_EQ(mem.mapCalls(), 1u);
+                ASSERT_EQ(mem.unmapCalls(), 0u);
+
+                uint16_t actualFillOrder = 0;
+                ASSERT_EQ(TIFFGetFieldDefaulted(rtif.get(), TIFFTAG_FILLORDER,
+                                                &actualFillOrder),
+                          1);
+                ASSERT_EQ(actualFillOrder, fillorder);
+
+                const uint64_t readsBefore = mem.readCalls();
+                std::vector<uint8_t> rawOut(kStripBytes, 0);
+                ASSERT_EQ(
+                    TIFFReadRawStrip(rtif.get(), 0, rawOut.data(),
+                                     static_cast<tmsize_t>(rawOut.size())),
+                    static_cast<tmsize_t>(rawOut.size()));
+                EXPECT_EQ(rawOut,
+                          std::vector<uint8_t>(kStripBytes, expectedRaw));
+                EXPECT_EQ(mem.readCalls(), readsBefore);
+
+                std::vector<uint8_t> out(kStripBytes, 0);
+                ASSERT_EQ(
+                    TIFFReadEncodedStrip(rtif.get(), 0, out.data(),
+                                         static_cast<tmsize_t>(out.size())),
+                    static_cast<tmsize_t>(out.size()));
+                EXPECT_EQ(out, std::vector<uint8_t>(kStripBytes, kFillByte));
+                EXPECT_EQ(mem.readCalls(), readsBefore);
+                EXPECT_EQ(mem.unmapCalls(), 0u);
+            }
+            EXPECT_EQ(mem.unmapCalls(), 1u);
+            EXPECT_TRUE(cap.errors().empty());
+        }
+    }
+}
+
+TEST(StripIOMappedBounds, OutOfBoundsAndPartialOverlapOffsetsFailCleanly)
+{
+    constexpr size_t kStripBytes = 256;
+    const std::vector<uint8_t> pixels(kStripBytes, 0x55U);
+
+    for (const auto order :
+         {RawTiff::ByteOrder::little, RawTiff::ByteOrder::big})
+    {
+        SCOPED_TRACE(order == RawTiff::ByteOrder::little ? "little-endian"
+                                                         : "big-endian");
+        for (const auto variant :
+             {RawTiff::Variant::classic, RawTiff::Variant::bigtiff})
+        {
+            const bool isBig = (variant == RawTiff::Variant::bigtiff);
+            SCOPED_TRACE(isBig ? "BigTIFF" : "ClassicTIFF");
+
+            /* Measure exact serialized size first so the partial-overlap case
+             * places StripOffsets[0] 16 bytes before EOF. */
+            RawTiff sizing(order, variant);
+            const uint64_t dummyOff =
+                sizing.addData(pixels.data(), pixels.size());
+            sizing.addIfd({
+                sizing.entryLong(TIFFTAG_IMAGEWIDTH, {16}),
+                sizing.entryLong(TIFFTAG_IMAGELENGTH, {16}),
+                sizing.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+                sizing.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_NONE}),
+                sizing.entryShort(TIFFTAG_PHOTOMETRIC,
+                                  {PHOTOMETRIC_MINISBLACK}),
+                isBig ? sizing.entryLong8(TIFFTAG_STRIPOFFSETS, {dummyOff})
+                      : sizing.entryLong(TIFFTAG_STRIPOFFSETS,
+                                         {static_cast<uint32_t>(dummyOff)}),
+                sizing.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
+                sizing.entryLong(TIFFTAG_ROWSPERSTRIP, {16}),
+                sizing.entryLong(TIFFTAG_STRIPBYTECOUNTS, {256}),
+            });
+            const uint64_t totalSize = sizing.bytes().size();
+            ASSERT_GT(totalSize, 16u);
+
+            std::vector<uint64_t> badOffsets = {totalSize - 16U, 0x7FFFFFF0ULL};
+            if (isBig)
+            {
+                badOffsets.push_back(0x100000010ULL);
+            }
+
+            for (const uint64_t badOff : badOffsets)
+            {
+                SCOPED_TRACE("badOff=" + std::to_string(badOff));
+                RawTiff raw(order, variant);
+                (void)raw.addData(pixels.data(), pixels.size());
+                raw.addIfd({
+                    raw.entryLong(TIFFTAG_IMAGEWIDTH, {16}),
+                    raw.entryLong(TIFFTAG_IMAGELENGTH, {16}),
+                    raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+                    raw.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_NONE}),
+                    raw.entryShort(TIFFTAG_PHOTOMETRIC,
+                                   {PHOTOMETRIC_MINISBLACK}),
+                    isBig ? raw.entryLong8(TIFFTAG_STRIPOFFSETS, {badOff})
+                          : raw.entryLong(TIFFTAG_STRIPOFFSETS,
+                                          {static_cast<uint32_t>(badOff)}),
+                    raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
+                    raw.entryLong(TIFFTAG_ROWSPERSTRIP, {16}),
+                    raw.entryLong(TIFFTAG_STRIPBYTECOUNTS, {256}),
+                });
+                ASSERT_EQ(raw.bytes().size(), totalSize);
+
+                MemoryTiff mem;
+                mem.data() = raw.bytes();
+                mem.enableMap(true);
+                ErrorCapture cap;
+                {
+                    TiffPtr tif = adopt(mem.open("r", cap.options()));
+                    ASSERT_NE(tif, nullptr);
+                    EXPECT_EQ(mem.mapCalls(), 1u);
+                    EXPECT_EQ(TIFFGetStrileOffset(tif.get(), 0), badOff);
+                    EXPECT_EQ(TIFFGetStrileByteCount(tif.get(), 0),
+                              kStripBytes);
+
+                    std::vector<uint8_t> out(kStripBytes, 0xCCU);
+                    const size_t errsBeforeRaw = cap.errors().size();
+                    EXPECT_EQ(
+                        TIFFReadRawStrip(tif.get(), 0, out.data(),
+                                         static_cast<tmsize_t>(out.size())),
+                        -1);
+                    ASSERT_GT(cap.errors().size(), errsBeforeRaw);
+                    EXPECT_TRUE(isDiag(cap.errors().back(), "TIFFReadRawStrip",
+                                       {"Read error"}));
+                    EXPECT_EQ(out, std::vector<uint8_t>(kStripBytes, 0xCCU));
+
+                    const size_t errsBeforeEnc = cap.errors().size();
+                    EXPECT_EQ(
+                        TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                             static_cast<tmsize_t>(out.size())),
+                        -1);
+                    ASSERT_GT(cap.errors().size(), errsBeforeEnc);
+                    if (badOff >= totalSize)
+                    {
+                        /* Must report 0 available bytes, not wrapped uint64. */
+                        EXPECT_TRUE(
+                            isDiag(cap.errors().back(), "TIFFFillStrip",
+                                   {"Read error on strip 0", "got 0 bytes"}));
+                    }
+                    else
+                    {
+                        EXPECT_TRUE(
+                            isDiag(cap.errors().back(), "TIFFFillStrip",
+                                   {"Read error on strip 0", "got 16 bytes"}));
+                    }
+                    EXPECT_EQ(out, std::vector<uint8_t>(kStripBytes, 0x00U));
+                }
+                EXPECT_EQ(mem.unmapCalls(), 1u);
+            }
+        }
+    }
+}
+
+TEST(StripIOMappedBounds, ZeroByteCountStripRejectedWhileSiblingSucceeds)
+{
+    constexpr size_t kStripBytes = 128;
+    constexpr uint8_t kFillByte = 0x96U;
+    const std::vector<uint8_t> invalidData(kStripBytes, 0x37U);
+    const std::vector<uint8_t> stripData(kStripBytes, kFillByte);
+
+    for (const auto order :
+         {RawTiff::ByteOrder::little, RawTiff::ByteOrder::big})
+    {
+        SCOPED_TRACE(order == RawTiff::ByteOrder::little ? "little-endian"
+                                                         : "big-endian");
+        for (const auto variant :
+             {RawTiff::Variant::classic, RawTiff::Variant::bigtiff})
+        {
+            SCOPED_TRACE(variant == RawTiff::Variant::bigtiff ? "BigTIFF"
+                                                              : "ClassicTIFF");
+            RawTiff raw(order, variant);
+            const uint64_t off0 =
+                raw.addData(invalidData.data(), invalidData.size());
+            const uint64_t off1 =
+                raw.addData(stripData.data(), stripData.size());
+            raw.addIfd({
+                raw.entryLong(TIFFTAG_IMAGEWIDTH, {16}),
+                raw.entryLong(TIFFTAG_IMAGELENGTH, {16}),
+                raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+                raw.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_NONE}),
+                raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_MINISBLACK}),
+                raw.entryLong(
+                    TIFFTAG_STRIPOFFSETS,
+                    {static_cast<uint32_t>(off0), static_cast<uint32_t>(off1)}),
+                raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
+                raw.entryLong(TIFFTAG_ROWSPERSTRIP, {8}),
+                raw.entryLong(TIFFTAG_STRIPBYTECOUNTS,
+                              {0U, static_cast<uint32_t>(kStripBytes)}),
+            });
+
+            MemoryTiff mem;
+            mem.data() = raw.bytes();
+            mem.enableMap(true);
+            ErrorCapture cap;
+            {
+                TiffPtr tif = adopt(mem.open("r", cap.options()));
+                ASSERT_NE(tif, nullptr);
+                EXPECT_EQ(mem.mapCalls(), 1u);
+                EXPECT_EQ(TIFFGetStrileByteCount(tif.get(), 0), 0u);
+                EXPECT_EQ(TIFFGetStrileByteCount(tif.get(), 1), kStripBytes);
+
+                std::vector<uint8_t> out(256, 0xCCU);
+                EXPECT_EQ(TIFFReadRawStrip(tif.get(), 0, out.data(),
+                                           static_cast<tmsize_t>(kStripBytes)),
+                          -1);
+                EXPECT_EQ(out, std::vector<uint8_t>(256, 0xCCU));
+                EXPECT_EQ(TIFFReadRawStrip(tif.get(), 0, out.data(),
+                                           static_cast<tmsize_t>(-1)),
+                          -1);
+                EXPECT_EQ(out, std::vector<uint8_t>(256, 0xCCU));
+
+                const size_t errsBefore = cap.errors().size();
+                EXPECT_EQ(
+                    TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                         static_cast<tmsize_t>(kStripBytes)),
+                    -1);
+                ASSERT_GT(cap.errors().size(), errsBefore);
+                EXPECT_TRUE(isDiag(cap.errors().back(), "TIFFFillStrip",
+                                   {"Invalid strip byte count"}));
+                for (size_t j = 0; j < kStripBytes; j++)
+                {
+                    EXPECT_EQ(out[j], 0x00U);
+                }
+                for (size_t j = kStripBytes; j < out.size(); j++)
+                {
+                    EXPECT_EQ(out[j], 0xCCU);
+                }
+
+                ASSERT_EQ(
+                    TIFFReadEncodedStrip(tif.get(), 1, out.data(),
+                                         static_cast<tmsize_t>(kStripBytes)),
+                    static_cast<tmsize_t>(kStripBytes));
+                for (size_t j = 0; j < kStripBytes; j++)
+                {
+                    EXPECT_EQ(out[j], kFillByte);
+                }
+            }
+            EXPECT_EQ(mem.unmapCalls(), 1u);
+        }
+    }
+}
 
 } // namespace

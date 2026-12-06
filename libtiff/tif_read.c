@@ -968,31 +968,10 @@ static tmsize_t TIFFReadRawStrip1(TIFF *tif, uint32_t strip, void *buf,
     }
     else
     {
-        tmsize_t ma = 0;
-        tmsize_t n;
-        if ((TIFFGetStrileOffset(tif, strip) > (uint64_t)TIFF_TMSIZE_T_MAX) ||
-            ((ma = (tmsize_t)TIFFGetStrileOffset(tif, strip)) > tif->tif_size))
+        const uint64_t strile_offset = TIFFGetStrileOffset(tif, strip);
+        if (!_TIFFReadMapped(tif, strile_offset, buf, size))
         {
-            n = 0;
-        }
-        else if (ma > TIFF_TMSIZE_T_MAX - size)
-        {
-            n = 0;
-        }
-        else
-        {
-            tmsize_t mb = ma + size;
-            if (mb > tif->tif_size)
-            {
-                n = tif->tif_size - ma;
-            }
-            else
-            {
-                n = size;
-            }
-        }
-        if (n != size)
-        {
+            const tmsize_t n = _TIFFMappedAvailable(tif, strile_offset, size);
             TIFFErrorExtR(tif, module,
                           "Read error at scanline %" PRIu32 ", strip %" PRIu32
                           "; got %" TIFF_SSIZE_FORMAT
@@ -1000,7 +979,6 @@ static tmsize_t TIFFReadRawStrip1(TIFF *tif, uint32_t strip, void *buf,
                           tif->tif_dir.td_row, strip, n, size);
             return ((tmsize_t)(-1));
         }
-        _TIFFmemcpy(buf, tif->tif_base + ma, size);
     }
     return (size);
 }
@@ -1111,23 +1089,6 @@ tmsize_t TIFFReadRawStrip(TIFF *tif, uint32_t strip, void *buf, tmsize_t size)
     return (TIFFReadRawStrip1(tif, strip, buf, bytecountm, module));
 }
 /**
- * @brief Count the mapped bytes available from a file offset.
- * @ingroup libtiff_private_image_transfers
- *
- * Used for the "Read error" diagnostic when a strip or tile does not fit
- * in the memory mapping. Pure; no diagnostics, allocation or state changes.
- *
- * @param[in] tif Non-NULL TIFF handle with a current mapping size.
- * @param[in] offset File offset of the strip or tile.
- * @return Bytes between offset and the end of the mapping, or 0 when
- * offset is at or past the end.
- */
-static uint64_t MappedBytesAvailable(const TIFF *tif, uint64_t offset)
-{
-    return offset < (uint64_t)tif->tif_size ? (uint64_t)tif->tif_size - offset
-                                            : 0;
-}
-/**
  * @brief Load raw strip bytes and initialise codec decoding.
  * @ingroup libtiff_private_image_transfers
  *
@@ -1218,41 +1179,38 @@ int TIFFFillStrip(TIFF *tif, uint32_t strip)
             }
         }
 
+        uint8_t *mapped_rawdata = NULL;
         if (isMapped(tif))
         {
-            /*
-             * We must check for overflow, potentially causing
-             * an OOB read. Instead of simple
-             *
-             *  TIFFGetStrileOffset(tif, strip)+bytecount > tif->tif_size
-             *
-             * comparison (which can overflow) we do the following
-             * two comparisons:
-             */
-            if (bytecount > (uint64_t)tif->tif_size ||
-                TIFFGetStrileOffset(tif, strip) >
-                    (uint64_t)tif->tif_size - bytecount)
+            const uint64_t strile_offset = TIFFGetStrileOffset(tif, strip);
+            if (bytecount <= (uint64_t)TIFF_TMSIZE_T_MAX)
+            {
+                mapped_rawdata =
+                    _TIFFMappedSlice(tif, strile_offset, (tmsize_t)bytecount);
+            }
+            if (mapped_rawdata == NULL)
             {
                 /*
                  * This error message might seem strange, but
                  * it's what would happen if a read were done
                  * instead.
                  */
-                TIFFErrorExtR(
-                    tif, module,
-
-                    "Read error on strip %" PRIu32 "; "
-                    "got %" PRIu64 " bytes, expected %" PRIu64,
-                    strip,
-                    MappedBytesAvailable(tif, TIFFGetStrileOffset(tif, strip)),
-                    bytecount);
+                const tmsize_t avail = _TIFFMappedAvailable(
+                    tif, strile_offset,
+                    bytecount <= (uint64_t)TIFF_TMSIZE_T_MAX
+                        ? (tmsize_t)bytecount
+                        : TIFF_TMSIZE_T_MAX);
+                TIFFErrorExtR(tif, module,
+                              "Read error on strip %" PRIu32 "; "
+                              "got %" PRIu64 " bytes, expected %" PRIu64,
+                              strip, (uint64_t)avail, bytecount);
                 tif->tif_dir.td_curstrip = NOSTRIP;
                 return (0);
             }
         }
 
-        if (isMapped(tif) && (isFillOrder(tif, td->td_fillorder) ||
-                              (tif->tif_flags & TIFF_NOBITREV)))
+        if (mapped_rawdata != NULL && (isFillOrder(tif, td->td_fillorder) ||
+                                       (tif->tif_flags & TIFF_NOBITREV)))
         {
             /*
              * The image is mapped into memory and we either don't
@@ -1272,8 +1230,6 @@ int TIFFFillStrip(TIFF *tif, uint32_t strip)
                 tif->tif_rawdatasize = 0;
             }
             tif->tif_flags &= ~TIFF_MYBUFFER;
-            uint8_t *mapped_rawdata =
-                tif->tif_base + (tmsize_t)TIFFGetStrileOffset(tif, strip);
             tif->tif_rawdatasize = (tmsize_t)bytecount;
             tif->tif_rawdata = mapped_rawdata;
             tif->tif_rawdataoff = 0;
@@ -1665,31 +1621,10 @@ static tmsize_t TIFFReadRawTile1(TIFF *tif, uint32_t tile, void *buf,
     }
     else
     {
-        tmsize_t ma = 0; /* assigned in if-condition below */
-        tmsize_t n;
-        if ((TIFFGetStrileOffset(tif, tile) > (uint64_t)TIFF_TMSIZE_T_MAX) ||
-            ((ma = (tmsize_t)TIFFGetStrileOffset(tif, tile)) > tif->tif_size))
+        const uint64_t strile_offset = TIFFGetStrileOffset(tif, tile);
+        if (!_TIFFReadMapped(tif, strile_offset, buf, size))
         {
-            n = 0;
-        }
-        else if (ma > TIFF_TMSIZE_T_MAX - size)
-        {
-            n = 0;
-        }
-        else
-        {
-            tmsize_t mb = ma + size;
-            if (mb > tif->tif_size)
-            {
-                n = tif->tif_size - ma;
-            }
-            else
-            {
-                n = size;
-            }
-        }
-        if (n != size)
-        {
+            const tmsize_t n = _TIFFMappedAvailable(tif, strile_offset, size);
             TIFFErrorExtR(tif, module,
                           "Read error at row %" PRIu32 ", col %" PRIu32
                           ", tile %" PRIu32 "; got %" TIFF_SSIZE_FORMAT
@@ -1698,7 +1633,6 @@ static tmsize_t TIFFReadRawTile1(TIFF *tif, uint32_t tile, void *buf,
                           size);
             return ((tmsize_t)(-1));
         }
-        _TIFFmemcpy(buf, tif->tif_base + ma, size);
     }
     return (size);
 }
@@ -1839,40 +1773,38 @@ int TIFFFillTile(TIFF *tif, uint32_t tile)
             }
         }
 
+        uint8_t *mapped_rawdata = NULL;
         if (isMapped(tif))
         {
-            /*
-             * We must check for overflow, potentially causing
-             * an OOB read. Instead of simple
-             *
-             *  TIFFGetStrileOffset(tif, tile)+bytecount > tif->tif_size
-             *
-             * comparison (which can overflow) we do the following
-             * two comparisons:
-             */
-            if (bytecount > (uint64_t)tif->tif_size ||
-                TIFFGetStrileOffset(tif, tile) >
-                    (uint64_t)tif->tif_size - bytecount)
+            const uint64_t strile_offset = TIFFGetStrileOffset(tif, tile);
+            if (bytecount <= (uint64_t)TIFF_TMSIZE_T_MAX)
+            {
+                mapped_rawdata =
+                    _TIFFMappedSlice(tif, strile_offset, (tmsize_t)bytecount);
+            }
+            if (mapped_rawdata == NULL)
             {
                 /*
                  * This error message might seem strange, but
                  * it's what would happen if a read were done
                  * instead.
                  */
-                TIFFErrorExtR(
-                    tif, module,
-                    "Read error on tile %" PRIu32 "; "
-                    "got %" PRIu64 " bytes, expected %" PRIu64,
-                    tile,
-                    MappedBytesAvailable(tif, TIFFGetStrileOffset(tif, tile)),
-                    bytecount);
+                const tmsize_t avail = _TIFFMappedAvailable(
+                    tif, strile_offset,
+                    bytecount <= (uint64_t)TIFF_TMSIZE_T_MAX
+                        ? (tmsize_t)bytecount
+                        : TIFF_TMSIZE_T_MAX);
+                TIFFErrorExtR(tif, module,
+                              "Read error on tile %" PRIu32 "; "
+                              "got %" PRIu64 " bytes, expected %" PRIu64,
+                              tile, (uint64_t)avail, bytecount);
                 tif->tif_dir.td_curtile = NOTILE;
                 return (0);
             }
         }
 
-        if (isMapped(tif) && (isFillOrder(tif, td->td_fillorder) ||
-                              (tif->tif_flags & TIFF_NOBITREV)))
+        if (mapped_rawdata != NULL && (isFillOrder(tif, td->td_fillorder) ||
+                                       (tif->tif_flags & TIFF_NOBITREV)))
         {
             /*
              * The image is mapped into memory and we either don't
@@ -1893,8 +1825,6 @@ int TIFFFillTile(TIFF *tif, uint32_t tile)
             }
             tif->tif_flags &= ~TIFF_MYBUFFER;
 
-            uint8_t *mapped_rawdata =
-                tif->tif_base + (tmsize_t)TIFFGetStrileOffset(tif, tile);
             tif->tif_rawdatasize = (tmsize_t)bytecount;
             tif->tif_rawdata = mapped_rawdata;
             tif->tif_rawdataoff = 0;

@@ -6137,18 +6137,10 @@ static enum TIFFReadDirEntryErr TIFFReadDirEntryData(TIFF *tif, uint64_t offset,
     }
     else
     {
-        size_t ma, mb;
-        ma = (size_t)offset;
-        if ((uint64_t)ma != offset || ma > (~(size_t)0) - (size_t)size)
-        {
-            return TIFFReadDirEntryErrIo;
-        }
-        mb = (uint64_t)ma + (uint64_t)size;
-        if (mb > (uint64_t)tif->tif_size)
+        if (!_TIFFReadMapped(tif, offset, dest, size))
         {
             return (TIFFReadDirEntryErrIo);
         }
-        _TIFFmemcpy(dest, tif->tif_base + ma, size);
     }
     return (TIFFReadDirEntryErrOk);
 }
@@ -8874,38 +8866,17 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
     }
     else
     {
-        tmsize_t m;
-        tmsize_t off;
-        if (tif->tif_diroff > (uint64_t)INT64_MAX)
-        {
-            TIFFErrorExtR(tif, module, "Can not read TIFF directory count");
-            return (0);
-        }
-        off = (tmsize_t)tif->tif_diroff;
+        uint64_t off = tif->tif_diroff;
 
-        /*
-         * Check for integer overflow when validating the dir_off,
-         * otherwise a very high offset may cause an OOB read and
-         * crash the client. Make two comparisons instead of
-         *
-         *  off + sizeof(uint16_t) > tif->tif_size
-         *
-         * to avoid overflow.
-         */
         if (!(tif->tif_flags & TIFF_BIGTIFF))
         {
-            m = (tmsize_t)((uint64_t)off + sizeof(uint16_t));
-            if ((m < off) || ((uint64_t)m < sizeof(uint16_t)) ||
-                ((uint64_t)m > (uint64_t)tif->tif_size))
+            if (!_TIFFReadMapped(tif, off, &dircount16,
+                                 (tmsize_t)sizeof(uint16_t)))
             {
                 TIFFErrorExtR(tif, module, "Can not read TIFF directory count");
                 return 0;
             }
-            else
-            {
-                _TIFFmemcpy(&dircount16, tif->tif_base + off, sizeof(uint16_t));
-            }
-            off = (tmsize_t)((uint64_t)off + sizeof(uint16_t));
+            off += sizeof(uint16_t);
             if (tif->tif_flags & TIFF_SWAB)
             {
                 TIFFSwabShort(&dircount16);
@@ -8922,18 +8893,13 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
         else
         {
             uint64_t dircount64;
-            m = (tmsize_t)((uint64_t)off + sizeof(uint64_t));
-            if ((m < off) || ((uint64_t)m < sizeof(uint64_t)) ||
-                ((uint64_t)m > (uint64_t)tif->tif_size))
+            if (!_TIFFReadMapped(tif, off, &dircount64,
+                                 (tmsize_t)sizeof(uint64_t)))
             {
                 TIFFErrorExtR(tif, module, "Can not read TIFF directory count");
                 return 0;
             }
-            else
-            {
-                _TIFFmemcpy(&dircount64, tif->tif_base + off, sizeof(uint64_t));
-            }
-            off = (tmsize_t)((uint64_t)off + sizeof(uint64_t));
+            off += sizeof(uint64_t);
             if (tif->tif_flags & TIFF_SWAB)
             {
                 TIFFSwabLong8(&dircount64);
@@ -8975,35 +8941,23 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
         {
             return 0;
         }
-        m = off + dircount16 * dirsize;
-        if ((m < off) || (m < (tmsize_t)dircount16 * (tmsize_t)dirsize) ||
-            (m > tif->tif_size))
+        if (!_TIFFReadMapped(tif, off, origdir,
+                             (tmsize_t)dircount16 * (tmsize_t)dirsize))
         {
             TIFFErrorExtR(tif, module, "Can not read TIFF directory");
             _TIFFfreeExt(tif, origdir);
             return 0;
         }
-        else
-        {
-            _TIFFmemcpy(origdir, tif->tif_base + off,
-                        (tmsize_t)dircount16 * dirsize);
-        }
         if (nextdiroff)
         {
-            off += dircount16 * dirsize;
+            off += (uint64_t)dircount16 * (uint64_t)dirsize;
             if (!(tif->tif_flags & TIFF_BIGTIFF))
             {
                 uint32_t nextdiroff32;
-                m = (tmsize_t)((uint64_t)off + sizeof(uint32_t));
-                if ((m < off) || ((uint64_t)m < sizeof(uint32_t)) ||
-                    ((uint64_t)m > (uint64_t)tif->tif_size))
+                if (!_TIFFReadMapped(tif, off, &nextdiroff32,
+                                     (tmsize_t)sizeof(uint32_t)))
                 {
                     nextdiroff32 = 0;
-                }
-                else
-                {
-                    _TIFFmemcpy(&nextdiroff32, tif->tif_base + off,
-                                sizeof(uint32_t));
                 }
                 if (tif->tif_flags & TIFF_SWAB)
                 {
@@ -9013,16 +8967,10 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
             }
             else
             {
-                m = (tmsize_t)((uint64_t)off + sizeof(uint64_t));
-                if ((m < off) || ((uint64_t)m < sizeof(uint64_t)) ||
-                    ((uint64_t)m > (uint64_t)tif->tif_size))
+                if (!_TIFFReadMapped(tif, off, nextdiroff,
+                                     (tmsize_t)sizeof(uint64_t)))
                 {
                     *nextdiroff = 0;
-                }
-                else
-                {
-                    _TIFFmemcpy(nextdiroff, tif->tif_base + off,
-                                sizeof(uint64_t));
                 }
                 if (tif->tif_flags & TIFF_SWAB)
                 {
