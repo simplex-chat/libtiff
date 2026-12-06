@@ -948,7 +948,7 @@ static int readContigTilesIntoBuffer(TIFF *in, uint8_t *buf,
     uint32_t nrow, ncol;
     uint32_t dst_rowsize, shift_width;
     uint32_t bytes_per_sample, bytes_per_pixel;
-    uint32_t trailing_bits, prev_trailing_bits;
+    uint32_t prev_trailing_bits;
     tmsize_t tile_rowsize = TIFFTileRowSize(in);
     tmsize_t src_offset, dst_offset;
     tmsize_t row_offset, col_offset;
@@ -1146,21 +1146,20 @@ static int readContigTilesIntoBuffer(TIFF *in, uint8_t *buf,
             else
             {
                 /* Bit depths not a multiple of 8 and/or extract fewer than spp
-                 * samples */
-                prev_trailing_bits = trailing_bits = 0;
+                 * samples.  No partial byte is carried over from the tile
+                 * to the left: TIFF requires tile widths that are multiples
+                 * of 16, so each tile column starts on a byte boundary. */
+                prev_trailing_bits = 0;
+                if (_TIFFComputeBitOffset(in, ncol, spp, bps,
+                                          "tile trailing bits") == 0 &&
+                    ncol != 0)
                 {
-                    uint64_t tile_bits = _TIFFComputeBitOffset(
-                        in, ncol, spp, bps, "tile trailing bits");
-                    if (tile_bits == 0 && ncol != 0)
-                    {
-                        TIFFError("readContigTilesIntoBuffer",
-                                  "Integer overflow detected while calculating "
-                                  "tile trailing bits");
-                        status = 0;
-                        _TIFFfree(tilebuf);
-                        return status;
-                    }
-                    trailing_bits = (uint32_t)(tile_bits % 8);
+                    TIFFError("readContigTilesIntoBuffer",
+                              "Integer overflow detected while calculating "
+                              "tile trailing bits");
+                    status = 0;
+                    _TIFFfree(tilebuf);
+                    return status;
                 }
 
                 /*	for (trow = 0; tl < nrow; trow++) */

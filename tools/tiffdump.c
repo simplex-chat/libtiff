@@ -359,6 +359,7 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
     tmsize_t nread;
     tmsize_t dirsize;
     uint8_t *dp;
+    uint8_t *dirend;
 
     if (off == 0) /* no more directories */
     {
@@ -473,7 +474,12 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
     printf("Directory %u: offset %" PRIu64 " (%#" PRIx64 ") next %" PRIu64
            " (%#" PRIx64 ")\n",
            ix, off, off, nextdiroff, nextdiroff);
-    for (dp = (uint8_t *)dirmem, n = dircount; n > 0; n--)
+    /* Walk only the entries that were read: dircount has been reduced to
+     * the whole entries in nread bytes, and the end pointer makes that
+     * bound explicit. */
+    dirend = (uint8_t *)dirmem + (nread > 0 ? (size_t)nread : 0);
+    for (dp = (uint8_t *)dirmem, n = dircount;
+         n > 0 && (size_t)(dirend - dp) >= (size_t)direntrysize; n--)
     {
         uint16_t tag;
         uint16_t type;

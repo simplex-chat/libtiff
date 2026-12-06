@@ -2572,12 +2572,13 @@ void t2p_read_tiff_size(T2P *t2p, TIFF *input)
             {
                 if (count > 4)
                 {
-                    k = checkAdd64(k, count, t2p);
+                    /* count > 4, so dropping the markers cannot wrap. */
+                    uint32_t used = count - 2; /* don't use EOI of header */
                     if (jpt[0] == 0xff && jpt[1] == 0xd8)
                     {
-                        k -= 2; /* don't use SOI of header */
+                        used -= 2; /* don't use SOI of header */
                     }
-                    k -= 2; /* don't use EOI of header */
+                    k = checkAdd64(k, used, t2p);
                 }
             }
 
@@ -2599,12 +2600,8 @@ void t2p_read_tiff_size(T2P *t2p, TIFF *input)
             }
             for (i = 0; i < stripcount; i++)
             {
-                k = checkAdd64(k, sbc[i], t2p);
-                if (sbc[i] >= 4)
-                {
-                    /* don't count SOI and EOI of strip */
-                    k -= 4;
-                }
+                /* don't count SOI and EOI of strip */
+                k = checkAdd64(k, sbc[i] >= 4 ? sbc[i] - 4 : sbc[i], t2p);
 
                 /* Add reset marker space if this is not the last strip and if
                  * we have multiple */
@@ -2715,10 +2712,8 @@ void t2p_read_tiff_size_tile(T2P *t2p, TIFF *input, ttile_t tile)
                 {
                     if (count > 4)
                     {
-                        k = checkAdd64(k, count, t2p);
-                        /* Coverity Scan false positive because here k>4 */
-                        /* coverity[overflow_const:FALSE] */
-                        k -= 2; /* don't use EOI of header or SOI of tile */
+                        /* don't use EOI of header or SOI of tile */
+                        k = checkAdd64(k, count - 2, t2p);
                     }
                 }
             }

@@ -100,7 +100,7 @@ static int cpWriteDirectory(TIFF *, TIFF *);
 static int cpExif(TIFF *, TIFF *, tdir_t);
 static int cpExifTagCopyable(TIFF *, uint32_t, int);
 static int cpExifTag(TIFF *, TIFF *, uint32_t);
-static char *cpEncodeByteString(const uint8_t *, uint16_t);
+static char *cpEncodeByteString(const uint8_t *, uint32_t);
 static int processCompressOptions(char *);
 static void usage(int code);
 
@@ -968,12 +968,12 @@ static int cpExif(TIFF *in, TIFF *out, tdir_t outdir)
     return TRUE;
 }
 
-static char *cpEncodeByteString(const uint8_t *raw_data, uint16_t value_count)
+static char *cpEncodeByteString(const uint8_t *raw_data, uint32_t value_count)
 {
     tmsize_t encoded_size = 3;
     char *encoded = NULL;
     char *dst = NULL;
-    uint16_t i = 0;
+    uint32_t i = 0;
 
     for (i = 0; i < value_count; ++i)
     {
@@ -1060,7 +1060,7 @@ static void cpExifWarnMakerNote(TIFF *in)
 {
     const TIFFField *fip = TIFFFieldWithTag(in, EXIFTAG_MAKERNOTE);
     uint32_t value_count = 0;
-    uint16_t shown_count = 0;
+    uint32_t shown_count = 0;
     uint8_t *value_data = NULL;
     char *encoded = NULL;
     int have_value = 0;
@@ -1083,7 +1083,7 @@ static void cpExifWarnMakerNote(TIFF *in)
     }
     if (have_value)
     {
-        shown_count = value_count < 128 ? (uint16_t)value_count : 128;
+        shown_count = value_count < 128 ? value_count : 128;
         encoded = cpEncodeByteString(value_data, shown_count);
     }
     if (encoded != NULL)

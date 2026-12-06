@@ -336,8 +336,7 @@ static int SetupBuffers(TIFF *tif, LERCState *sp, const char *module)
         }
     }
 #endif
-    new_alloc = (unsigned int)new_alloc_64;
-    if (new_alloc != new_alloc_64)
+    if (new_alloc_64 > UINT_MAX)
     {
         TIFFErrorExtR(tif, module, "Too large uncompressed strip/tile");
         _TIFFfreeExt(tif, sp->uncompressed_buffer);
@@ -345,6 +344,7 @@ static int SetupBuffers(TIFF *tif, LERCState *sp, const char *module)
         sp->uncompressed_alloc = 0;
         return 0;
     }
+    new_alloc = (unsigned int)new_alloc_64;
 
     if (sp->uncompressed_alloc < new_alloc)
     {
