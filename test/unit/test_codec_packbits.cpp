@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -171,16 +172,17 @@ TEST_F(PackBits, EncoderWireBytesArePinned)
         {"single literal", {0x2A}, {0x00, 0x2A}},
         {"distinct literal", {1, 2, 3}, {0x02, 1, 2, 3}},
         {"two-byte run", {5, 5}, {0xFF, 5}},
-        {"run of 128 (maximum)", maxRun, {0x81, 0x07}},
+        {"run of 128 (maximum)", std::move(maxRun), {0x81, 0x07}},
         /* A 129-byte run leaves one byte after the 128-chunk, which is
          * emitted as a one-byte literal, not merged. */
-        {"run of 129", longRun129, {0x81, 0x07, 0x00, 0x07}},
-        {"run of 130", longRun130, {0x81, 0x07, 0xFF, 0x07}},
+        {"run of 129", std::move(longRun129), {0x81, 0x07, 0x00, 0x07}},
+        {"run of 130", std::move(longRun130), {0x81, 0x07, 0xFF, 0x07}},
         {"literal then run", {1, 2, 2, 2}, {0x00, 1, 0xFE, 2}},
         /* literal, two-byte run, literal collapses to one literal. */
         {"literal-run-literal merge", {1, 2, 2, 3}, {0x03, 1, 2, 2, 3}},
         {"run then literal", {5, 5, 1}, {0xFF, 5, 0x00, 1}},
-        {"long literal split at 128", longLiteral, longLiteralWire},
+        {"long literal split at 128", std::move(longLiteral),
+         std::move(longLiteralWire)},
     };
 
     for (const Golden &c : cases)

@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -132,7 +133,7 @@ void buildWebpFile(MemoryTiff &mem, const std::vector<uint8_t> &strip,
     std::vector<RawTiff::Entry> entries = {
         raw.entryLong(TIFFTAG_IMAGEWIDTH, {width}),
         raw.entryLong(TIFFTAG_IMAGELENGTH, {length}),
-        bitsEntry,
+        std::move(bitsEntry),
         raw.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_WEBP}),
         raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_RGB}),
         raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {samplesPerPixel}),

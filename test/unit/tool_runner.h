@@ -79,7 +79,7 @@ inline std::string slurpAndRemove(const std::string &path, bool raw = false)
         std::ifstream in(path, std::ios::binary);
         text << in.rdbuf();
     }
-    std::remove(path.c_str());
+    (void)std::remove(path.c_str());
     std::string captured = text.str();
     if (!raw)
     {

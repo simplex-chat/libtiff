@@ -18,6 +18,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -68,7 +69,7 @@ std::vector<std::string> canonicalPsLines(const std::string &text)
             blank = false;
             folded.push_back(c);
         }
-        lines.push_back(folded);
+        lines.push_back(std::move(folded));
     }
     return lines;
 }

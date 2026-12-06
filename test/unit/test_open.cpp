@@ -28,6 +28,7 @@
 #include <vector>
 
 #ifndef _WIN32
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -711,7 +712,9 @@ class TempFile
         std::string tmpl = std::string(dir) + "/libtiff-unit-open-XXXXXX";
         std::vector<char> buf(tmpl.begin(), tmpl.end());
         buf.push_back('\0');
+        const mode_t mask = umask(077);
         fd_ = mkstemp(buf.data());
+        umask(mask);
         if (fd_ >= 0)
         {
             path_ = buf.data();
@@ -726,7 +729,7 @@ class TempFile
         }
         if (!path_.empty())
         {
-            unlink(path_.c_str());
+            (void)unlink(path_.c_str());
         }
     }
 
@@ -838,7 +841,7 @@ TEST(Open, AppendModeCreatesMissingFile)
     TempFile tmp;
     ASSERT_TRUE(tmp.ok());
     tmp.closeFd();
-    unlink(tmp.path());
+    (void)unlink(tmp.path());
     writeFile(tmp.path(), "a", 6);
 
     TiffPtr tif = adopt(TIFFOpen(tmp.path(), "r"));

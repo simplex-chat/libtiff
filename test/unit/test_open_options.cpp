@@ -893,7 +893,7 @@ void ooCheckSingleLimit(tmsize_t limit, bool expectOpenFail,
             << "limit " << limit;
         TIFFClose(tif);
     }
-    std::remove("test_error_handler.tif");
+    (void)std::remove("test_error_handler.tif");
 }
 
 void ooCheckCumulatedLimit(tmsize_t limit, bool expectOpenFail,
@@ -922,7 +922,7 @@ void ooCheckCumulatedLimit(tmsize_t limit, bool expectOpenFail,
             << "limit " << limit;
         TIFFClose(tif);
     }
-    std::remove("test_error_handler.tif");
+    (void)std::remove("test_error_handler.tif");
 }
 
 } // namespace
@@ -1036,7 +1036,7 @@ TEST(OpenOptionsHeader, ByteOrderIsHostOrderForEveryModeAndUnlink)
                                              {"wl", "al", "w8l", "a8l", "r"}};
     const char *filename = "test_TIFFheader_swapping.tif";
     TIFF *tif = nullptr;
-    std::remove(filename);
+    (void)std::remove(filename);
 
     for (unsigned i = 0; i < 2; i++)
     {
@@ -1049,7 +1049,7 @@ TEST(OpenOptionsHeader, ByteOrderIsHostOrderForEveryModeAndUnlink)
                 ooOpenAndWrite(filename, kModes[i][k + 1], true, true, &tif));
             ASSERT_NO_FATAL_FAILURE(
                 ooOpenAndWrite(filename, kModes[i][4], false, true, &tif));
-            std::remove(filename);
+            (void)std::remove(filename);
         }
 
         for (unsigned k = 1; k < 4; k += 2)
@@ -1070,10 +1070,10 @@ TEST(OpenOptionsHeader, ByteOrderIsHostOrderForEveryModeAndUnlink)
                 << "TIFFSetDirectory(0) after TIFFUnlinkDirectory(1) in "
                 << kModes[i][k];
             TIFFClose(tif);
-            std::remove(filename);
+            (void)std::remove(filename);
         }
     }
-    std::remove(filename);
+    (void)std::remove(filename);
 }
 
 /* ===================================================================== */
@@ -1115,7 +1115,7 @@ TEST(OpenOptionsMemLimits, FailedFieldTableReallocKeepsCoreFields)
         TIFFSetMode(tif, 0);
         TIFFClose(tif);
     }
-    std::remove(filename);
+    (void)std::remove(filename);
     EXPECT_GT(rejected, 0u)
         << "no limit in the scanned range made TIFFMergeFieldInfo() fail";
 }
@@ -1204,5 +1204,5 @@ TEST(OpenOptionsMemLimits, LimitsStopDirectoryTraversalWithoutLeaks)
             << (singleLimit ? "single-allocation" : "cumulative")
             << " traversal leaked tracked memory";
     }
-    std::remove(filename);
+    (void)std::remove(filename);
 }

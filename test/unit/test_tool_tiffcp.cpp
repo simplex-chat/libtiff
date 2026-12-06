@@ -37,6 +37,7 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <fstream>
@@ -250,7 +251,7 @@ TEST_P(TiffcpRoundTrip, CopyPreservesPixelsAndStructure)
         }
     }
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 std::string roundTripName(const testing::TestParamInfo<RoundTripCase> &info)
@@ -324,7 +325,7 @@ void convertBilevel(const char *testName, const char *codecOption,
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 TEST(TiffcpConvert, G3Default)
@@ -387,7 +388,7 @@ TEST(TiffcpConvert, NoneFromOldLzw)
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* tiffcp-lzw-scanline-decode.sh: scanline-decode a single-strip LZW file
@@ -411,7 +412,7 @@ TEST(TiffcpConvert, NoneSingleRowStrips)
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* The float64 predictor-2 files cannot be decoded to RGBA; compare the
@@ -437,7 +438,7 @@ void convertFloat64(const char *testName, const char *image)
     EXPECT_EQ(outLength, sourceLength);
     EXPECT_EQ(outData, sourceData);
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 TEST(TiffcpConvert, Float64Predictor2LE)
@@ -476,8 +477,8 @@ TEST(TiffcpConvert, LogLuvPipeline)
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(middle.c_str());
-    std::remove(out.c_str());
+    (void)std::remove(middle.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* tiffcp-lzw-single-strip-jbig.sh: convert a bilevel image to JBIG. */
@@ -500,7 +501,7 @@ TEST(TiffcpConvert, JbigFromBilevel)
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* tiffcp-32bpp-None-jpeg.sh: JPEG-compress an uncompressed image. */
@@ -527,7 +528,7 @@ TEST(TiffcpConvert, Jpeg32bpp)
      * regression value; this bound only catches gross decode damage. */
     EXPECT_TRUE(imagesClose(*sourceImage, *outImage, 200));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* ------------------------ split / join pipeline ---------------------- */
@@ -611,11 +612,11 @@ TEST(TiffcpSplitJoin, ConjoinSplitRejoinPreservesEveryPage)
                                kUncompressedImages[i]);
     }
 
-    std::remove(conjoined.c_str());
-    std::remove(rejoined.c_str());
+    (void)std::remove(conjoined.c_str());
+    (void)std::remove(rejoined.c_str());
     for (const std::string &piece : pieces)
     {
-        std::remove(piece.c_str());
+        (void)std::remove(piece.c_str());
     }
 }
 
@@ -677,8 +678,8 @@ TEST(TiffcpPipeline, ThumbnailFromG3)
     EXPECT_TRUE(imagesIdentical(*sourceImage, subImage));
     TIFFClose(tif);
 
-    std::remove(middle.c_str());
-    std::remove(out.c_str());
+    (void)std::remove(middle.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* -------------------- golden-reference conversions ------------------- */
@@ -706,7 +707,7 @@ void convertAgainstGolden(const char *testName,
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*expected, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* testfax4.sh: a CCITT Group 4 file with zero-length runs. */
@@ -772,7 +773,7 @@ TEST(TiffcpConvert, NoneFromLosslessWebp)
     ASSERT_TRUE(outImage.has_value()) << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* ------------- separate-planar multi-byte copy regression ------------- */
@@ -1012,7 +1013,7 @@ void msRunCell(const std::vector<std::string> &args, const std::string &in,
     full.push_back(out);
     runTiffcpOk(full);
     EXPECT_TRUE(msCheckPattern(out));
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 class TiffcpMultibyteSeparate : public testing::Test
@@ -1040,7 +1041,7 @@ TEST_F(TiffcpMultibyteSeparate, SixteenBitStripsToTiles)
     writeAndCheck(in, false, 16);
     msRunCell({"-c", "none", "-t", "-w", "32", "-l", "32"}, in,
               "tool_tiffcp_ms16_out_tiles.tif");
-    std::remove(in.c_str());
+    (void)std::remove(in.c_str());
 }
 
 TEST_F(TiffcpMultibyteSeparate, SixteenBitTilesToStrips)
@@ -1049,7 +1050,7 @@ TEST_F(TiffcpMultibyteSeparate, SixteenBitTilesToStrips)
     const std::string in = "tool_tiffcp_ms16_tiles.tif";
     writeAndCheck(in, true, 16);
     msRunCell({"-c", "none", "-s"}, in, "tool_tiffcp_ms16_out_strips.tif");
-    std::remove(in.c_str());
+    (void)std::remove(in.c_str());
 }
 
 TEST_F(TiffcpMultibyteSeparate, SixteenBitTilesToResizedTiles)
@@ -1059,7 +1060,7 @@ TEST_F(TiffcpMultibyteSeparate, SixteenBitTilesToResizedTiles)
     writeAndCheck(in, true, 16);
     msRunCell({"-c", "none", "-t", "-w", "16", "-l", "16"}, in,
               "tool_tiffcp_ms16_out_tiles16.tif");
-    std::remove(in.c_str());
+    (void)std::remove(in.c_str());
 }
 
 TEST_F(TiffcpMultibyteSeparate, EightBitControls)
@@ -1074,8 +1075,8 @@ TEST_F(TiffcpMultibyteSeparate, EightBitControls)
     msRunCell({"-c", "none", "-s"}, tiles, "tool_tiffcp_ms8_out_strips.tif");
     msRunCell({"-c", "none", "-t", "-w", "16", "-l", "16"}, tiles,
               "tool_tiffcp_ms8_out_tiles16.tif");
-    std::remove(strips.c_str());
-    std::remove(tiles.c_str());
+    (void)std::remove(strips.c_str());
+    (void)std::remove(tiles.c_str());
 }
 
 /* Single-sample images with sub-byte or 12-bit samples: with spp == 1
@@ -1230,8 +1231,8 @@ TEST_P(TiffcpSubByteSeparate, SeparateStripsToContigTiles)
     runTiffcpOk(
         {"-c", "none", "-p", "contig", "-t", "-w", "16", "-l", "16", in, out});
     EXPECT_TRUE(sbCheckTiles(out, bps));
-    std::remove(in.c_str());
-    std::remove(out.c_str());
+    (void)std::remove(in.c_str());
+    (void)std::remove(out.c_str());
 }
 
 INSTANTIATE_TEST_SUITE_P(BitDepths, TiffcpSubByteSeparate,
@@ -1279,8 +1280,8 @@ class TiffcpExif : public ::testing::TestWithParam<Layout>
 
     void TearDown() override
     {
-        std::remove(input.c_str());
-        std::remove(output.c_str());
+        (void)std::remove(input.c_str());
+        (void)std::remove(output.c_str());
     }
 
     RawTiff raw() const
@@ -1318,7 +1319,7 @@ class TiffcpExif : public ::testing::TestWithParam<Layout>
             }
             fields.push_back(link);
         }
-        file.addIfd(fields);
+        file.addIfd(std::move(fields));
         std::ofstream stream(input, std::ios::binary);
         ASSERT_TRUE(stream);
         const auto &bytes = file.bytes();
@@ -1332,7 +1333,7 @@ class TiffcpExif : public ::testing::TestWithParam<Layout>
     {
         RawTiff::IfdOptions opts;
         opts.linkFromPrevious = false;
-        const uint64_t offset = file.addIfd(fields, opts);
+        const uint64_t offset = file.addIfd(std::move(fields), opts);
         writeImage(file, offset);
     }
 
@@ -1371,7 +1372,8 @@ TEST_P(TiffcpExif, CopiesTypedValuesAndRewritesMainDirectoryInPlace)
                file.entryShort(EXIFTAG_EXPOSUREPROGRAM, {3}),
                file.entryLong(EXIFTAG_PIXELXDIMENSION, {1234}),
                file.entryRational(EXIFTAG_FNUMBER, 28, 10),
-               file.entryRational(EXIFTAG_SUBJECTDISTANCE, 3, 2), shutter});
+               file.entryRational(EXIFTAG_SUBJECTDISTANCE, 3, 2),
+               std::move(shutter)});
     ASSERT_FALSE(HasFatalFailure());
     const auto result = copy();
     ASSERT_EQ(result.exitCode, 0) << result.errors;
@@ -1448,7 +1450,7 @@ TEST_P(TiffcpExif, WarnsAboutPrivateAndIfdTagsAndKeepsSupportedTags)
     auto file = raw();
     auto link = file.entryLong(40965, {123456});
     link.type = TIFF_IFD;
-    writeExif(file, {version(), file.entryShort(65000, {77}), link});
+    writeExif(file, {version(), file.entryShort(65000, {77}), std::move(link)});
     ASSERT_FALSE(HasFatalFailure());
     const auto result = copy();
     ASSERT_EQ(result.exitCode, 0) << result.errors;
@@ -1733,8 +1735,8 @@ class TiffcpExifChain : public ::testing::Test
 
     void TearDown() override
     {
-        std::remove(input.c_str());
-        std::remove(output.c_str());
+        (void)std::remove(input.c_str());
+        (void)std::remove(output.c_str());
     }
 };
 

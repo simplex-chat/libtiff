@@ -1644,11 +1644,15 @@ class ColorMapBitsPerSample : public ::testing::Test
             return ::testing::AssertionFailure() << "not a classic TIFF";
         }
         const uint32_t offset = get32(bigEndian, &data[4]);
-        if (offset + 2 > data.size())
+        if ((size_t)offset + 2 > data.size())
         {
             return ::testing::AssertionFailure() << "IFD offset out of range";
         }
         const uint16_t nentries = get16(bigEndian, &data[offset]);
+        if (nentries > (data.size() - offset - 2) / 12)
+        {
+            return ::testing::AssertionFailure() << "truncated IFD";
+        }
         for (uint16_t n = 0; n < nentries; n++)
         {
             const size_t entry = offset + 2 + (size_t)n * 12;

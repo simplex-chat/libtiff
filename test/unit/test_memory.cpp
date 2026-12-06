@@ -44,6 +44,23 @@ TiffBuffer tiffAlloc(tmsize_t n)
     return TiffBuffer(static_cast<uint8_t *>(_TIFFmalloc(n)));
 }
 
+/* _TIFFrealloc() the storage owned by buf.  As with realloc(), buf keeps
+ * its original storage if the reallocation fails. */
+bool tiffRealloc(TiffBuffer &buf, tmsize_t n)
+{
+    uint8_t *old = buf.release();
+    void *p = _TIFFrealloc(old, n);
+    buf.reset(p != nullptr ? static_cast<uint8_t *>(p) : old);
+    return p != nullptr;
+}
+
+/* Owns a FILE so that a failed ASSERT cannot leak it. */
+struct FileCloser
+{
+    void operator()(FILE *fp) const { std::fclose(fp); }
+};
+using FilePtr = std::unique_ptr<FILE, FileCloser>;
+
 /* Owns a TIFF handle so that a failed ASSERT cannot leak it. */
 using TiffPtr = std::unique_ptr<TIFF, decltype(&TIFFClose)>;
 
@@ -124,10 +141,7 @@ TEST(Memory, ReallocGrowPreservesContents)
     ASSERT_NE(buf.get(), nullptr);
     fillPattern(buf.get(), small);
 
-    void *grown = _TIFFrealloc(buf.get(), large);
-    ASSERT_NE(grown, nullptr);
-    buf.release();
-    buf.reset(static_cast<uint8_t *>(grown));
+    ASSERT_TRUE(tiffRealloc(buf, large));
 
     ASSERT_NO_FATAL_FAILURE(expectPattern(buf.get(), small));
     /* The new tail is usable. */
@@ -143,10 +157,7 @@ TEST(Memory, ReallocShrinkPreservesPrefix)
     ASSERT_NE(buf.get(), nullptr);
     fillPattern(buf.get(), large);
 
-    void *shrunk = _TIFFrealloc(buf.get(), small);
-    ASSERT_NE(shrunk, nullptr);
-    buf.release();
-    buf.reset(static_cast<uint8_t *>(shrunk));
+    ASSERT_TRUE(tiffRealloc(buf, small));
 
     ASSERT_NO_FATAL_FAILURE(expectPattern(buf.get(), small));
 }
@@ -160,18 +171,12 @@ TEST(Memory, ReallocGrowThenShrinkPreservesPrefix)
     ASSERT_NE(buf.get(), nullptr);
     fillPattern(buf.get(), n0);
 
-    void *p = _TIFFrealloc(buf.get(), n1);
-    ASSERT_NE(p, nullptr);
-    buf.release();
-    buf.reset(static_cast<uint8_t *>(p));
+    ASSERT_TRUE(tiffRealloc(buf, n1));
     ASSERT_NO_FATAL_FAILURE(expectPattern(buf.get(), n0));
 
     /* Extend the pattern over the grown buffer, then shrink. */
     fillPattern(buf.get(), n1);
-    p = _TIFFrealloc(buf.get(), n2);
-    ASSERT_NE(p, nullptr);
-    buf.release();
-    buf.reset(static_cast<uint8_t *>(p));
+    ASSERT_TRUE(tiffRealloc(buf, n2));
     ASSERT_NO_FATAL_FAILURE(expectPattern(buf.get(), n2));
 }
 
@@ -193,7 +198,7 @@ TEST(Memory, MemsetUsesLowByteOfValue)
     /* As memset: the value is converted to unsigned char. */
     std::vector<uint8_t> a(16, 0), b(16, 0);
     _TIFFmemset(a.data(), 0x1FF, a.size());
-    std::memset(b.data(), 0x1FF, b.size());
+    std::memset(b.data(), 0xFF, b.size());
     EXPECT_EQ(a, b);
     EXPECT_EQ(a[0], 0xFF);
 }
@@ -422,7 +427,7 @@ TEST(Memory, FailedSetFieldDoesNotInstallTag)
      * never read.  tmpfile() may legitimately fail (e.g. without the
      * permission to create files), in which case the print is skipped, as
      * in the original program. */
-    FILE *sink = std::tmpfile();
+    FilePtr sink(tifftest::openScratchFile());
 
     /* Set a description of every length with little memory left: once the
      * description no longer fits, a subsequently failing TIFFSetField()
@@ -450,16 +455,11 @@ TEST(Memory, FailedSetFieldDoesNotInstallTag)
         }
         else if (sink)
         {
-            TIFFPrintDirectory(tif.get(), sink, 0);
+            TIFFPrintDirectory(tif.get(), sink.get(), 0);
         }
     }
     EXPECT_TRUE(descriptionRejected)
         << "the description fitted under the limit at every length";
-
-    if (sink)
-    {
-        fclose(sink);
-    }
 }
 
 } // namespace

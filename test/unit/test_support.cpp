@@ -440,5 +440,5 @@ TEST(ImageCompare, DirectoryCountOnMultiPageFile)
     EXPECT_EQ(page1->width, kWidth);
     EXPECT_EQ(page1->height, kLength);
 
-    std::remove(path);
+    (void)std::remove(path);
 }

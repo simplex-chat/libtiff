@@ -24,6 +24,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -194,7 +195,7 @@ uint64_t buildWithDescription(RawTiff &raw)
     const uint64_t strip = raw.addData(kPixels, sizeof(kPixels));
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     entries.push_back(raw.entryAscii(TIFFTAG_IMAGEDESCRIPTION, kDescription));
-    return raw.addIfd(entries);
+    return raw.addIfd(std::move(entries));
 }
 
 void expectImageReadsBack(TIFF *tif)
@@ -280,7 +281,7 @@ TEST(DirReadMalformedFixed, OutOfLineValueOffsetZeroReadsHeaderBytes)
      * the slot is then redirected at the header. */
     entries.push_back(RawTiff::entryRaw(TIFFTAG_IMAGEDESCRIPTION, TIFF_ASCII, 8,
                                         std::vector<uint8_t>(9, 'x')));
-    const uint64_t ifd = raw.addIfd(entries);
+    const uint64_t ifd = raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -348,7 +349,7 @@ TEST_P(DirReadMalformed, AsciiMissingFinalNulIsRepairedWithWarning)
     /* An unterminated out-of-line string, ending exactly at EOF. */
     entries.push_back(
         raw.entryAscii(TIFFTAG_IMAGEDESCRIPTION, "unterminated text", false));
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -373,7 +374,7 @@ TEST_P(DirReadMalformed, AsciiEmbeddedNulTruncatesValueWithWarning)
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     entries.push_back(raw.entryAscii(TIFFTAG_IMAGEDESCRIPTION,
                                      std::string_view("front\0back", 10)));
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -399,7 +400,7 @@ TEST(DirReadMalformedFixed, AsciiCountZeroYieldsEmptyString)
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     entries.push_back(
         RawTiff::entryRaw(TIFFTAG_IMAGEDESCRIPTION, TIFF_ASCII, 0, {}));
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -441,7 +442,7 @@ std::vector<uint8_t> buildBigArrayFile(const Format &format)
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     entries.push_back(RawTiff::entryRaw(TIFFTAG_XMLPACKET, TIFF_BYTE, kBigCount,
                                         std::move(big)));
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
     return raw.bytes();
 }
 
@@ -629,7 +630,8 @@ TEST_P(DirReadMalformed, DuplicateTagFirstEntryWins)
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     entries.push_back(raw.entryAscii(TIFFTAG_IMAGEDESCRIPTION, "first wins"));
     entries.push_back(raw.entryAscii(TIFFTAG_IMAGEDESCRIPTION, "second loses"));
-    raw.addIfd(entries); /* the stable sort keeps the duplicates in order */
+    /* The stable sort keeps the duplicates in order. */
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -667,9 +669,9 @@ TEST_P(DirReadMalformed, CountTimesTypesizeOverflowIgnoresTag)
     /* The value slot holds a (never dereferenced) in-file offset. */
     std::vector<uint8_t> slot(big ? 8 : 4, 0);
     slot[0] = 8;
-    entries.push_back(
-        RawTiff::entryRaw(TIFFTAG_XMLPACKET, TIFF_LONG, count, slot));
-    raw.addIfd(entries);
+    entries.push_back(RawTiff::entryRaw(TIFFTAG_XMLPACKET, TIFF_LONG, count,
+                                        std::move(slot)));
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -703,7 +705,7 @@ TEST_P(DirReadMalformed, MissingImageWidthFailsOpenAsZeroScanlineSize)
     const uint64_t strip = raw.addData(kPixels, sizeof(kPixels));
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     eraseTag(entries, TIFFTAG_IMAGEWIDTH);
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();
@@ -725,7 +727,7 @@ TEST_P(DirReadMalformed, MissingStripOffsetsFailsOpen)
     const uint64_t strip = raw.addData(kPixels, sizeof(kPixels));
     std::vector<RawTiff::Entry> entries = baseEntries(raw, strip);
     eraseTag(entries, TIFFTAG_STRIPOFFSETS);
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
 
     MemoryTiff mem;
     mem.data() = raw.bytes();

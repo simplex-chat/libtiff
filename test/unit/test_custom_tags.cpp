@@ -1549,10 +1549,10 @@ struct FileCloser
 std::string printDirectory(TIFF *tif)
 {
     std::string out;
-    std::unique_ptr<FILE, FileCloser> fp(std::tmpfile());
+    std::unique_ptr<FILE, FileCloser> fp(tifftest::openScratchFile());
     if (!fp)
     {
-        ADD_FAILURE() << "tmpfile() failed";
+        ADD_FAILURE() << "openScratchFile() failed";
         return out;
     }
     TIFFPrintDirectory(tif, fp.get(), 0);

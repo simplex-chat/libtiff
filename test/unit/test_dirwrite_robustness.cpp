@@ -1038,11 +1038,15 @@ uint32_t rat32(bool bigEndian, const uint8_t *p)
         return ::testing::AssertionFailure() << "not a classic TIFF";
     }
     uint32_t offset = rat32(bigEndian, &data[4]);
-    if (offset + 2 > data.size())
+    if ((size_t)offset + 2 > data.size())
     {
         return ::testing::AssertionFailure() << "IFD offset out of range";
     }
     const uint16_t nentries = rat16(bigEndian, &data[offset]);
+    if (nentries > (data.size() - offset - 2) / 12)
+    {
+        return ::testing::AssertionFailure() << "truncated IFD";
+    }
     for (uint16_t n = 0; n < nentries; n++)
     {
         const size_t entry = offset + 2 + (size_t)n * 12;
@@ -1464,7 +1468,7 @@ tmsize_t seekFailRead(thandle_t handle, void *buffer, tmsize_t size)
 tmsize_t seekFailWrite(thandle_t handle, void *buffer, tmsize_t size)
 {
     SeekFailFile *file = (SeekFailFile *)handle;
-    if (size < 0 || file->offset > (toff_t)kSeekFailBufferSize ||
+    if (size <= 0 || file->offset >= (toff_t)kSeekFailBufferSize ||
         (toff_t)size > (toff_t)kSeekFailBufferSize - file->offset)
     {
         return 0;
@@ -2209,7 +2213,7 @@ std::vector<uint8_t> ckptRow(uint32_t y)
     uint32_t state = 0x9E3779B9u * (y + 1);
     for (auto &b : row)
     {
-        state = state * 1664525u + 1013904223u;
+        state = static_cast<uint32_t>(uint64_t{state} * 1664525u + 1013904223u);
         b = (uint8_t)(state >> 24);
     }
     return row;

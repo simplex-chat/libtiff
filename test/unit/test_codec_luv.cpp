@@ -1355,7 +1355,7 @@ void sgiCheckSmallBuffer(const char *name, uint16_t compression,
     unsigned int seed = 1;
     for (size_t i = 0; i < imagesize; i++)
     {
-        seed = seed * 1103515245U + 12345U;
+        seed = static_cast<uint32_t>(uint64_t{seed} * 1103515245U + 12345U);
         data[i] = (uint8_t)(seed >> 16);
     }
 

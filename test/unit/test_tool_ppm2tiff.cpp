@@ -210,7 +210,7 @@ TEST_P(Ppm2TiffConvert, OutputDecodesToThePnmPixels)
     ASSERT_TRUE(actual.has_value()) << out << ": " << error;
     EXPECT_TRUE(imagesIdentical(*expected, *actual));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 std::string pnmCaseName(const testing::TestParamInfo<PnmCase> &info)

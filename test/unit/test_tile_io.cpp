@@ -333,7 +333,9 @@ struct Variant
     const char *mode;
 };
 
-const Variant kVariants[] = {
+/* A vector rather than an array: Coverity misreads ValuesIn() over several
+ * arrays in one file as an overrun. */
+const std::vector<Variant> kVariants = {
     {"ClassicLE", "wl"},
     {"ClassicBE", "wb"},
     {"BigTiffLE", "w8l"},

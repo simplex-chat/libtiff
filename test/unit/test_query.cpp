@@ -127,7 +127,7 @@ void writeTiled(MemoryTiff &mem, ErrorCapture &cap)
 /* Print the current directory with the given flags and return the text. */
 void printDirectory(TIFF *tif, long flags, std::string &out)
 {
-    FilePtr fp(std::tmpfile());
+    FilePtr fp(tifftest::openScratchFile());
     ASSERT_NE(fp, nullptr);
     TIFFPrintDirectory(tif, fp.get(), flags);
     ASSERT_EQ(std::fflush(fp.get()), 0);

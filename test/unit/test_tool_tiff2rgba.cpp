@@ -112,7 +112,7 @@ TEST_P(Tiff2RgbaConvert, OutputIsTheRgbaRenderingOfTheSource)
     ASSERT_TRUE(outImage.has_value()) << out << ": " << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 std::string convertName(const testing::TestParamInfo<ToolImage> &info)
@@ -160,7 +160,7 @@ TEST(Tiff2RgbaOptions, NoAlphaDropsTheAlphaChannel)
     ASSERT_TRUE(outImage.has_value()) << out << ": " << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 TEST(Tiff2RgbaOptions, BackgroundCompositesUnassociatedAlpha)
@@ -198,7 +198,7 @@ TEST(Tiff2RgbaOptions, BackgroundCompositesUnassociatedAlpha)
     ASSERT_TRUE(outImage.has_value()) << out << ": " << error;
     EXPECT_TRUE(imagesIdentical(expected, *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 TEST(Tiff2RgbaOptions, MissingFileReportsButExitsZero)
@@ -217,7 +217,7 @@ TEST(Tiff2RgbaOptions, MissingFileReportsButExitsZero)
         << result.errors;
     /* The tool opens the output before reading the input, so the failed
      * run leaves an empty output file behind. */
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 } /* namespace */

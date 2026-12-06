@@ -187,8 +187,8 @@ void expectConverted(const char *name, unsigned spp, bool dither,
                                   << result.errors;
     EXPECT_TRUE(reproducesQuadrants(out, dither ? 1 : kSize, colors));
 
-    std::remove(in.c_str());
-    std::remove(out.c_str());
+    (void)std::remove(in.c_str());
+    (void)std::remove(out.c_str());
 }
 
 TEST(TiffmedianSamples, Control8BitRgb) { expectConverted("rgb", 3, false); }
@@ -229,8 +229,8 @@ TEST(TiffmedianSamples, SixteenBitInputIsRefused)
     EXPECT_EQ(result.exitCode, EXIT_FAILURE) << "stderr:\n" << result.errors;
     EXPECT_FALSE(result.signalled);
 
-    std::remove(in.c_str());
-    std::remove(out.c_str());
+    (void)std::remove(in.c_str());
+    (void)std::remove(out.c_str());
 }
 
 } /* namespace */

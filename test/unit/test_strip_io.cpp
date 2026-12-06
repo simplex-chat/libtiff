@@ -282,7 +282,9 @@ struct Variant
     const char *mode;
 };
 
-const Variant kVariants[] = {
+/* A vector rather than an array: Coverity misreads ValuesIn() over several
+ * arrays in one file as an overrun. */
+const std::vector<Variant> kVariants = {
     {"ClassicLE", "wl"},
     {"ClassicBE", "wb"},
     {"BigTiffLE", "w8l"},
@@ -1723,7 +1725,7 @@ void runMixedReadWrite(bool truncated)
      * larger than the raw buffer TIFFWriteScanline() sets up. */
     for (int i = 0; i < kMixedWidth; i++)
     {
-        seed = seed * 1664525U + 1013904223U;
+        seed = static_cast<uint32_t>(uint64_t{seed} * 1664525U + 1013904223U);
         row1[(size_t)i] = (uint8_t)(seed >> 24);
     }
 
@@ -1935,7 +1937,7 @@ std::vector<uint8_t> writeBufferImage()
     uint32_t x = 12345u;
     for (size_t i = 0; i < image.size(); i++)
     {
-        x = x * 1103515245u + 12345u;
+        x = static_cast<uint32_t>(uint64_t{x} * 1103515245u + 12345u);
         image[i] = (uint8_t)(x >> 16);
     }
     return image;
@@ -2309,7 +2311,7 @@ void fillFaxImage(unsigned char *data)
     uint32_t state = 12345;
     for (int i = 0; i < kUdfDecodedSize; i++)
     {
-        state = state * 1664525u + 1013904223u;
+        state = static_cast<uint32_t>(uint64_t{state} * 1664525u + 1013904223u);
         if ((state & 0x300) != 0)
         {
             data[i] = (state & 0x400) ? 0xFF : 0x00;
@@ -2997,7 +2999,8 @@ void getRawStrip(const ClearCase &c, ErrorCapture &cap,
         uint32_t state = 12345;
         for (size_t i = 0; i < n; i++)
         {
-            state = state * 1664525u + 1013904223u;
+            state =
+                static_cast<uint32_t>(uint64_t{state} * 1664525u + 1013904223u);
             data[i] = (uint8_t)(state >> 24);
             /* Runs of black and white bytes for the bilevel codecs. */
             if (c.bps == 1 && (state & 0x300) != 0)

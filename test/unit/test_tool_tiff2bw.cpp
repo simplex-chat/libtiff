@@ -156,7 +156,7 @@ TEST_P(Tiff2BwConvert, OutputIsTheWeightedLuminanceOfTheSource)
         EXPECT_TRUE(imagesIdentical(expected, *outImage));
     }
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 std::string convertName(const testing::TestParamInfo<ToolImage> &info)
@@ -225,7 +225,7 @@ TEST(Tiff2BwOptions, CompressionOptionSetsTheTag)
     ASSERT_TRUE(outImage.has_value()) << out << ": " << error;
     EXPECT_TRUE(imagesIdentical(expectedGreyscale(*sourceImage), *outImage));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 } /* namespace */

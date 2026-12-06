@@ -530,11 +530,12 @@ TEST_F(AuxTest, CheckReallocFailureKeepsOriginal)
 {
     void *p = _TIFFCheckMalloc(tif_, 8, 1, "buf");
     ASSERT_NE(p, nullptr);
-    EXPECT_EQ(_TIFFCheckRealloc(tif_, p, opaque(TIFF_TMSIZE_T_MAX), 2, "big"),
-              nullptr);
+    void *q = _TIFFCheckRealloc(tif_, p, opaque(TIFF_TMSIZE_T_MAX), 2, "big");
+    EXPECT_EQ(q, nullptr);
     EXPECT_TRUE(capture_.errorsContain("Failed to allocate memory for big"));
-    // The original block is untouched and still owned by the caller.
-    _TIFFfreeExt(tif_, p);
+    // The original block is untouched and still owned by the caller (if the
+    // reallocation unexpectedly succeeded, q owns the storage instead).
+    _TIFFfreeExt(tif_, q != nullptr ? q : p);
 }
 
 /* ===================================================================== */

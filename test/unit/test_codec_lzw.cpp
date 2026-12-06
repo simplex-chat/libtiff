@@ -368,9 +368,11 @@ TEST_F(Lzw, IncompressibleStripExercisesAllCodeWidths)
     uint32_t x = 0x12345678;
     for (auto &p : pixels)
     {
-        x ^= x << 13;
+        /* The left shifts discard high bits by design; doing it
+         * explicitly keeps static analysers from reporting an overflow. */
+        x ^= static_cast<uint32_t>(uint64_t{x} << 13);
         x ^= x >> 17;
-        x ^= x << 5;
+        x ^= static_cast<uint32_t>(uint64_t{x} << 5);
         p = static_cast<uint8_t>(x);
     }
     roundTripSingleStrip(pixels, kDim, kDim);

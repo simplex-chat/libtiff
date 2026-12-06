@@ -1884,8 +1884,11 @@ TIFFExtendProc g_rationalParent = nullptr;
 
 void rationalFieldsExtender(TIFF *tif)
 {
-    _TIFFMergeFields(tif, kRationalFieldInfo,
-                     sizeof(kRationalFieldInfo) / sizeof(TIFFField));
+    if (!_TIFFMergeFields(tif, kRationalFieldInfo,
+                          sizeof(kRationalFieldInfo) / sizeof(TIFFField)))
+    {
+        ADD_FAILURE() << "_TIFFMergeFields() failed";
+    }
     if (g_rationalParent)
     {
         (*g_rationalParent)(tif);

@@ -6,7 +6,14 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace tifftest
 {
@@ -232,6 +239,36 @@ void GlobalDiagnostics::onWarning(const char *module, const char *fmt,
         }
     }
     return ::testing::AssertionSuccess();
+}
+
+FILE *openScratchFile()
+{
+#ifdef _WIN32
+    return std::tmpfile();
+#else
+    /* mkstemp() with a private umask, then unlink the name at once: the
+     * open stream is the only way to reach the file. */
+    const char *dir = std::getenv("TMPDIR");
+    if (dir == nullptr || *dir == '\0')
+    {
+        dir = "/tmp";
+    }
+    std::string path = std::string(dir) + "/libtiff-unit-XXXXXX";
+    const mode_t mask = umask(077);
+    const int fd = mkstemp(path.data());
+    umask(mask);
+    if (fd < 0)
+    {
+        return nullptr;
+    }
+    (void)unlink(path.c_str());
+    FILE *fp = fdopen(fd, "w+b");
+    if (fp == nullptr)
+    {
+        (void)close(fd);
+    }
+    return fp;
+#endif
 }
 
 } // namespace tifftest

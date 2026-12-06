@@ -53,7 +53,7 @@ class TempFile
 {
   public:
     explicit TempFile(std::string path) : path_(std::move(path)) {}
-    ~TempFile() { std::remove(path_.c_str()); }
+    ~TempFile() { (void)std::remove(path_.c_str()); }
     TempFile(const TempFile &) = delete;
     TempFile &operator=(const TempFile &) = delete;
     const std::string &path() const { return path_; }

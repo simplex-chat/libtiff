@@ -149,7 +149,7 @@ void runTransformCase(const ToolImage &param,
         EXPECT_TRUE(imagesIdentical(expected, *outImage));
     }
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 std::string transformName(const testing::TestParamInfo<ToolImage> &info)
@@ -276,6 +276,10 @@ INSTANTIATE_TEST_SUITE_P(Images, TiffcropExtract,
 DecodedImage zoneComposite(const DecodedImage &src,
                            const std::vector<int> &segments, int total)
 {
+    if (src.width == 0)
+    {
+        return src; /* no columns to select */
+    }
     std::vector<uint32_t> columns;
     for (int seg : segments)
     {
@@ -389,8 +393,8 @@ TEST(TiffcropPipeline, TiledBilevelCopiesUnchanged)
     ASSERT_TRUE(outImage.has_value()) << out << ": " << error;
     EXPECT_TRUE(imagesIdentical(*sourceImage, *outImage));
 
-    std::remove(tiled.c_str());
-    std::remove(out.c_str());
+    (void)std::remove(tiled.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* --------------------------- conversions ------------------------------ */
@@ -421,7 +425,7 @@ TEST(TiffcropConvert, JpegFromRgb)
      * pins 200 for the same reason on a similar synthetic image. */
     EXPECT_TRUE(imagesClose(*sourceImage, *outImage, 200));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* When the codec refuses the strip geometry (JPEG requires RowsPerStrip
@@ -444,7 +448,7 @@ TEST(TiffcropConvert, FailedJpegEncodeFails)
               std::string::npos)
         << result.errors;
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* ------------------------- write failures ----------------------------- */
@@ -464,7 +468,7 @@ TEST(TiffcropWriteFailure, CroppedImageTileBufferRefused)
               std::string::npos)
         << result.errors;
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* #998: the same failure through the section path (-S), which used to
@@ -482,7 +486,7 @@ TEST(TiffcropWriteFailure, SectionTileBufferRefused)
               std::string::npos)
         << result.errors;
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* Control for the two tests above: without the -k limit the same tiled
@@ -495,7 +499,7 @@ TEST(TiffcropWriteFailure, LargeTileWithoutLimitSucceeds)
     runTiffcropOk({"-t", "-w", "1024", "-l", "1024", source, out});
     EXPECT_TRUE(structurallySound(out));
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 /* ------------------------- directory count ---------------------------- */
@@ -576,10 +580,10 @@ TEST(TiffcropDirectoryCount, ZeroDirectoriesRejected)
             << result.errors;
         EXPECT_EQ(result.errors.find("Invalid image number"), std::string::npos)
             << result.errors;
-        std::remove(out.c_str());
+        (void)std::remove(out.c_str());
     }
 
-    std::remove(source.c_str());
+    (void)std::remove(source.c_str());
 }
 
 } /* namespace */

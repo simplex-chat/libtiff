@@ -844,11 +844,15 @@ uint32_t ccwGet32(const uint8_t *p, bool big)
     }
     const bool big = data[0] == 'M';
     const uint32_t off = ccwGet32(&data[4], big);
-    if (off + 2 > data.size())
+    if ((size_t)off + 2 > data.size())
     {
         return ::testing::AssertionFailure() << "IFD offset out of range";
     }
     const uint32_t n = ccwGet16(&data[off], big);
+    if (n > (data.size() - off - 2) / 12)
+    {
+        return ::testing::AssertionFailure() << "truncated IFD";
+    }
     for (uint32_t i = 0; i < n; i++)
     {
         const size_t entry = off + 2 + (size_t)i * 12;

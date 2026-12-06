@@ -24,6 +24,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -787,8 +788,8 @@ TEST(StrileLoading, DeferredAndLazyModesReadIdentically)
         }
         if (refOffsets.empty())
         {
-            refOffsets = offsets;
-            refCounts = counts;
+            refOffsets = std::move(offsets);
+            refCounts = std::move(counts);
         }
         else
         {
@@ -896,8 +897,8 @@ uint64_t buildManyStripFile(MemoryTiff &mem, RawTiff::ByteOrder order,
         raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_MINISBLACK}),
         raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
         raw.entryLong(TIFFTAG_ROWSPERSTRIP, {1}),
-        offsetsEntry,
-        countsEntry,
+        std::move(offsetsEntry),
+        std::move(countsEntry),
     });
     mem.data() = raw.bytes();
     return base;

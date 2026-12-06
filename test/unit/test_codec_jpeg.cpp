@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -233,7 +234,7 @@ void buildJpegFile(MemoryTiff &mem, const std::vector<uint8_t> &strip,
             raw.entryShort(TIFFTAG_YCBCRSUBSAMPLING,
                            {ycbcrSubsampling.at(0), ycbcrSubsampling.at(1)}));
     }
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
     mem.data() = raw.bytes();
 }
 
@@ -2436,7 +2437,12 @@ void checkOjpegPaddedTile(const unsigned char *image, size_t imagesize)
     const tmsize_t tilesize = TIFFTileSize(t);
     const tmsize_t rowsize = TIFFTileRowSize(t);
     ASSERT_GT(tilesize, 0);
-    ASSERT_GT(rowsize, 0);
+    /* A plain test rather than ASSERT_GT() so that static analysers see
+     * the guard on the divisor below. */
+    if (rowsize <= 0)
+    {
+        FAIL() << "TIFFTileRowSize() returned " << rowsize;
+    }
     ASSERT_EQ(tilesize % rowsize, 0);
 
     uint32_t tilesAcross = (imagewidth + tilewidth - 1) / tilewidth;

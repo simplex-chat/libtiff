@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -373,7 +374,7 @@ TEST_F(TiffSplit, SplitCopiesKnownTagsAndPixelsPerPage)
         spec.pageNumber = static_cast<uint16_t>(i);
         spec.pageTotal = kPages;
         pixels.push_back(pagePixels(i, spec.width, spec.length));
-        pages.push_back(spec);
+        pages.push_back(std::move(spec));
     }
 
     TIFF *w = TIFFOpen(input.c_str(), "w");
@@ -574,7 +575,7 @@ TEST_F(TiffSplit, TiledPageIsCopiedWithTileTagsAndData)
         {
             tile[i] = static_cast<uint8_t>(t * 51 + i * 3);
         }
-        tiles.push_back(tile);
+        tiles.push_back(std::move(tile));
     }
 
     TIFF *w = TIFFOpen(input.c_str(), "w");

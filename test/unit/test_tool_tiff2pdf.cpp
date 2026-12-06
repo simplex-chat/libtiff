@@ -436,9 +436,9 @@ void checkPassthrough(const char *name,
     ASSERT_TRUE(actual.has_value()) << wrappedFile << ": " << error;
     EXPECT_TRUE(decodesIdentically(*expected, *actual, layout));
 
-    std::remove(tiffFile.c_str());
-    std::remove(pdfFile.c_str());
-    std::remove(wrappedFile.c_str());
+    (void)std::remove(tiffFile.c_str());
+    (void)std::remove(pdfFile.c_str());
+    (void)std::remove(wrappedFile.c_str());
 }
 
 /* ------------------------------ smoke ------------------------------- */
@@ -530,8 +530,8 @@ TEST(Tiff2PdfJpegPassthrough, DegenerateStripDoesNotCrash)
     EXPECT_GE(result.exitCode, 0) << "stderr:\n" << result.errors;
     EXPECT_LE(result.exitCode, 1) << "stderr:\n" << result.errors;
 
-    std::remove(tiffFile.c_str());
-    std::remove(pdfFile.c_str());
+    (void)std::remove(tiffFile.c_str());
+    (void)std::remove(pdfFile.c_str());
 }
 
 } /* namespace */

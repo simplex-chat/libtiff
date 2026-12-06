@@ -1742,7 +1742,7 @@ TEST_P(DirectoryModes, CurDirCountSetting)
         {
             ASSERT_NO_FATAL_FAILURE(writePage(tif.get(), i));
             ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
-            expected++;
+            expected = (tdir_t)i;
             ASSERT_EQ(TIFFCurrentDirectory(tif.get()), expected);
         }
     }
@@ -1879,7 +1879,7 @@ TEST_P(DirectoryModes, ArbitraryDirectoryLoading)
         {
             ASSERT_NO_FATAL_FAILURE(writePage(tif.get(), i));
             ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
-            expectedCurdir++;
+            expectedCurdir = (tdir_t)i;
             /* Fails in 4.6.0. */
             ASSERT_EQ(TIFFCurrentDirectory(tif.get()), expectedCurdir);
             if (i >= 2 && i <= 4)
@@ -2245,7 +2245,7 @@ class DirNumIncrementing : public ::testing::TestWithParam<OpenMode>
         {
             ASSERT_NO_FATAL_FAILURE(writePage(tif.get(), i));
             ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
-            expectedCurdir++;
+            expectedCurdir = (tdir_t)i;
             ASSERT_EQ(TIFFCurrentDirectory(tif.get()), expectedCurdir);
         }
 

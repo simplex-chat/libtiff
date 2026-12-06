@@ -11,6 +11,7 @@
 
 #include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -186,6 +187,14 @@ class GlobalDiagnostics
 ::testing::AssertionResult isDiag(const std::string &msg,
                                   const std::string &module,
                                   std::initializer_list<std::string> phrases);
+
+/**
+ * Open an anonymous temporary file for reading and writing, for use as a
+ * scratch stream such as the sink of TIFFPrintDirectory().  The file has
+ * no name visible to other processes and is deleted when it is closed.
+ * Returns nullptr if no temporary file could be created.
+ */
+FILE *openScratchFile();
 
 } // namespace tifftest
 

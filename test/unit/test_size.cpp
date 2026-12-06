@@ -28,6 +28,7 @@
  * opened with an ErrorCapture so that no diagnostic reaches stderr.
  */
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
@@ -159,7 +160,9 @@ struct Variant
     const char *mode;
 };
 
-const Variant kVariants[] = {
+/* A vector rather than an array: Coverity misreads ValuesIn() over several
+ * arrays in one file as an overrun. */
+const std::vector<Variant> kVariants = {
     {"ClassicLE", "wl"},
     {"ClassicBE", "wb"},
     {"BigTiffLE", "w8l"},
@@ -380,7 +383,8 @@ uint32_t rowsInStrip(const StripCase &c, uint32_t strip)
         c.rowsPerStrip == kRpsUnset ? kStripLength : c.rowsPerStrip;
     const uint32_t perPlane = (kStripLength + rps - 1) / rps;
     const uint32_t first = (strip % perPlane) * rps;
-    return kStripLength - first < rps ? kStripLength - first : rps;
+    const uint32_t left = first < kStripLength ? kStripLength - first : 0;
+    return std::min(left, rps);
 }
 
 class StripMatrix
@@ -1610,7 +1614,7 @@ std::vector<uint8_t> negativeSizeImage()
     uint32_t x = 12345u;
     for (size_t i = 0; i < image.size(); i++)
     {
-        x = x * 1103515245u + 12345u;
+        x = static_cast<uint32_t>(uint64_t{x} * 1103515245u + 12345u);
         image[i] = (uint8_t)(x >> 16);
     }
     return image;

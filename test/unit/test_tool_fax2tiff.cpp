@@ -96,7 +96,7 @@ TEST(Fax2Tiff, G3RawDecodesToTheExpectedPage)
     }
     EXPECT_EQ(black, 1728u);
 
-    std::remove(out.c_str());
+    (void)std::remove(out.c_str());
 }
 
 } /* namespace */

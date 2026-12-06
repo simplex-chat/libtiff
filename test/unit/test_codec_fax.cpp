@@ -848,7 +848,7 @@ size_t countRedecodeDifferences(uint16_t compression, uint32_t g3opts,
     uint32_t seed = 12345;
     auto rnd = [&seed]()
     {
-        seed = seed * 1103515245u + 12345u;
+        seed = static_cast<uint32_t>(uint64_t{seed} * 1103515245u + 12345u);
         return seed;
     };
     size_t differ = 0;
