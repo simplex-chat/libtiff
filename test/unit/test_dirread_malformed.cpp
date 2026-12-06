@@ -1093,6 +1093,7 @@ constexpr uint16_t kUnknownTagBase = 65000;
 std::vector<RawTiff::Entry> unknownEntries(const RawTiff &raw, uint16_t count)
 {
     std::vector<RawTiff::Entry> entries;
+    entries.reserve(count);
     for (uint16_t i = 0; i < count; i++)
     {
         entries.push_back(

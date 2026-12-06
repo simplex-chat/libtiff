@@ -192,8 +192,9 @@ int main(int argc, char *argv[])
                 diroff = (unsigned long)v;
                 break;
             case 'j':
-                flags |= TIFFPRINT_JPEGQTABLES | TIFFPRINT_JPEGACTABLES |
-                         TIFFPRINT_JPEGDCTABLES;
+                /* TIFFPRINT_JPEGDCTABLES has the same value as
+                 * TIFFPRINT_JPEGACTABLES, so this prints all of the tables. */
+                flags |= TIFFPRINT_JPEGQTABLES | TIFFPRINT_JPEGACTABLES;
                 break;
             case 'r':
                 rawdata = 1;

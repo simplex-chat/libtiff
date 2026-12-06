@@ -779,6 +779,7 @@ bool writeTruncatedInput(const std::string &path, bool tiled)
     const uint32_t blockBytes = tiled ? 16 * 16 : 32 * 8;
     std::vector<unsigned char> block(blockBytes, 0x40);
     std::vector<uint32_t> offsets;
+    offsets.reserve(4);
     for (int i = 0; i < 4; i++)
     {
         offsets.push_back(

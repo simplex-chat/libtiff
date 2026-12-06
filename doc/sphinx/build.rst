@@ -282,6 +282,48 @@ available). Support for deflate-encoded data requires the freely
 available ``zlib`` distribution written by Jean-loup Gailly and
 Mark Adler; this software is available at `<http://www.zlib.org/>`_.
 
+Static Analysis
+^^^^^^^^^^^^^^^
+
+``clang-tidy[=ON|OFF]``
+
+    Check C and C++ sources with :program:`clang-tidy` during compilation
+    (default is ``OFF``)
+
+    Every C and C++ source file of the library, tools, tests and contrib
+    code is checked by :program:`clang-tidy` as it is compiled, using the
+    checks enabled by the :file:`.clang-tidy` file at the top of the
+    source tree.  Diagnostics are reported for the source files and the
+    headers in the source tree.  Combined with ``fatal-warnings=ON``, any
+    diagnostic fails the build.  This is intended for builds with Clang,
+    since :program:`clang-tidy` must understand the compiler options used.
+    Unity builds (``CMAKE_UNITY_BUILD``) are disabled, so that each source
+    file is checked on its own.
+
+``CLANG_TIDY_EXECUTABLE=FILE``
+
+    The :program:`clang-tidy` program to use.  By default,
+    :program:`clang-tidy` is searched for under its plain and versioned
+    names (for example, :program:`clang-tidy-23` or
+    :program:`clang-tidy23`), preferring the version matching the Clang
+    compiler and the directory containing the compiler.
+
+For example, using the LLVM compilers and :program:`clang-tidy` from a
+separate LLVM installation:
+
+.. code-block:: shell
+
+    CC=/path/to/llvm/bin/clang CXX=/path/to/llvm/bin/clang++ \
+        cmake -G Ninja -Dclang-tidy=ON -Dfatal-warnings=ON \
+        -DCLANG_TIDY_EXECUTABLE=/path/to/llvm/bin/clang-tidy ..
+    cmake --build .
+
+The checks are enabled in stages, as the source tree is made clean for
+each one, so that the checking becomes progressively stricter.  The
+:file:`.clang-tidy` file lists the checks which are not yet enabled.  A
+newer :program:`clang-tidy` release may add checks to the enabled
+groups, which can report new diagnostics.
+
 
 Building on a UNIX System with Autoconf
 ---------------------------------------

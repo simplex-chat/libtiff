@@ -1076,6 +1076,7 @@ TEST(TiffinfoDirectories, SubIfdChainIsPrinted)
                       "=== TIFF directory 0 ===",
                       "  Image Width: 4 Image Length: 1",
                       "  SubIFD Offsets:",
+                      // NOLINTNEXTLINE(bugprone-suspicious-missing-comma)
                       "--- SubIFD image descriptor tag within TIFF directory "
                       "0 with array of 1 SubIFD chains ---",
                       "--- SubIFD 0 of chain 0 at offset 0x",

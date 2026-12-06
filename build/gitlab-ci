@@ -141,6 +141,14 @@ cmake_build()
         # Build the Doxygen reference (with Graphviz when available) and fail
         # on missing or invalid documentation markup.
         opts2="-Ddoxygen:BOOL=ON -Ddoxygen-checks:BOOL=ON"
+    elif [ "$para3" = "tidy" ]; then
+        # Check every C and C++ source with clang-tidy as it is compiled;
+        # with fatal-warnings, any clang-tidy diagnostic fails the build.
+        # CLANG_TIDY may name the clang-tidy program to use.
+        opts2="-Dclang-tidy:BOOL=ON"
+        if [ -n "$CLANG_TIDY" ]; then
+            opts2="$opts2 -DCLANG_TIDY_EXECUTABLE=$CLANG_TIDY"
+        fi
     elif [ "$para3" = "coverage" ]; then
         # Build with coverage instrumentation, run the unit tests and the
         # regular test suite, then report coverage with gcovr.

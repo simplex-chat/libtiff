@@ -185,7 +185,8 @@ class ScratchFiles
 
     ~ScratchFiles()
     {
-        for (const std::string &name : names_)
+        /* The names are held as paths, so that removal cannot throw. */
+        for (const std::filesystem::path &name : names_)
         {
             std::error_code ec;
             std::filesystem::remove(name, ec);
@@ -202,7 +203,7 @@ class ScratchFiles
     }
 
   private:
-    std::vector<std::string> names_;
+    std::vector<std::filesystem::path> names_;
 };
 
 } // namespace tifftest

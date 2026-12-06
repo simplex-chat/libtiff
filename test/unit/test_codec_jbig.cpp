@@ -233,6 +233,7 @@ std::vector<uint8_t> encodeBie(uint32_t width, uint32_t height,
                                std::vector<Plane> planes)
 {
     std::vector<unsigned char *> pointers;
+    pointers.reserve(planes.size());
     for (Plane &p : planes)
     {
         pointers.push_back(p.data());

@@ -278,6 +278,7 @@ TEST_F(Luv, RejectedDataFmtKeepsPreviousFormatIssue991)
     constexpr uint32_t kWidth = 4;
     constexpr uint32_t kLength = 2;
     std::vector<uint32_t> codes;
+    codes.reserve(kWidth * kLength);
     for (uint32_t i = 0; i < kWidth * kLength; i++)
     {
         codes.push_back(0x340256C2u + i);
@@ -888,6 +889,7 @@ TEST_F(Luv, SgiLog24SixteenBitLuminanceRoundTripsIssue1022)
      * truncate to the code below.  Previously the encoder used offset
      * 3314, so values came back about 10000 too high or clamped. */
     std::vector<int16_t> codes;
+    codes.reserve(1024);
     for (int le = 0; le < 1024; le++)
     {
         codes.push_back(static_cast<int16_t>(4 * le + 13314));
@@ -898,6 +900,7 @@ TEST_F(Luv, SgiLog24SixteenBitLuminanceRoundTripsIssue1022)
     {
         SCOPED_TRACE(r);
         std::vector<int16_t> between;
+        between.reserve(codes.size());
         for (int16_t c : codes)
         {
             between.push_back(static_cast<int16_t>(c + r));

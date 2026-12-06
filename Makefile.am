@@ -37,6 +37,7 @@ docfiles = \
 	VERSION
 
 EXTRA_DIST = \
+	.clang-tidy \
 	placeholder.h \
 	cmake \
 	CMakeLists.txt \

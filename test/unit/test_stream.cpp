@@ -372,6 +372,24 @@ TEST(StreamWrite, SeekProcReturnsBaseRelativePositions)
     EXPECT_TRUE(GlobalDiagnostics::errors().empty());
 }
 
+TEST(StreamWrite, SeekProcRejectsUnknownWhence)
+{
+    GlobalDiagnostics diag;
+    std::ostringstream os;
+    TiffPtr tif = adopt(TIFFStreamOpen("seek-w-whence.tif", &os));
+    ASSERT_NE(tif, nullptr);
+
+    TIFFSeekProc seek = TIFFGetSeekProc(tif.get());
+    ASSERT_NE(seek, nullptr);
+    thandle_t fd = TIFFClientdata(tif.get());
+
+    /* As for lseek(), an unrecognised whence fails without seeking. */
+    ASSERT_EQ(seek(fd, 4, SEEK_SET), 4u);
+    EXPECT_EQ(seek(fd, 0, 12345), UINT64_MAX);
+    EXPECT_EQ(static_cast<std::streamoff>(os.tellp()), 4);
+    EXPECT_EQ(seek(fd, 0, SEEK_CUR), 4u);
+}
+
 TEST(StreamWrite, SizeProcReportsBaseRelativeSize)
 {
     GlobalDiagnostics diag;
@@ -746,6 +764,23 @@ TEST(StreamRead, SeekProcReturnsBaseRelativePositions)
     EXPECT_EQ(seek(fd, 0, SEEK_END), plain.size());
     EXPECT_EQ(seek(fd, 0, SEEK_CUR), plain.size());
     EXPECT_TRUE(GlobalDiagnostics::errors().empty());
+}
+
+TEST(StreamRead, SeekProcRejectsUnknownWhence)
+{
+    GlobalDiagnostics diag;
+    std::istringstream is(writeTiffToString(0x13));
+    TiffPtr tif = adopt(TIFFStreamOpen("seek-r-whence.tif", &is));
+    ASSERT_NE(tif, nullptr);
+
+    TIFFSeekProc seek = TIFFGetSeekProc(tif.get());
+    ASSERT_NE(seek, nullptr);
+    thandle_t fd = TIFFClientdata(tif.get());
+
+    /* As for lseek(), an unrecognised whence fails without seeking. */
+    ASSERT_EQ(seek(fd, 8, SEEK_SET), 8u);
+    EXPECT_EQ(seek(fd, 0, 12345), UINT64_MAX);
+    EXPECT_EQ(seek(fd, 0, SEEK_CUR), 8u);
 }
 
 TEST(StreamRead, SizeProcReportsBaseRelativeSize)

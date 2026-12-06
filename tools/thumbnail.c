@@ -908,6 +908,7 @@ static int generateThumbnail(TIFF *in, TIFF *out)
 }
 
 const char *usage_info[] = {
+    /* NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one entry */
     "Create a TIFF file with thumbnail images\n\n"
     "usage: thumbnail [options] input.tif output.tif",
     "where options are:",

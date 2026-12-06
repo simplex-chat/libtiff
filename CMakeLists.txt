@@ -131,6 +131,9 @@ include(CompilerChecks)
 # Code coverage instrumentation and 'coverage' target
 include(Coverage)
 
+# clang-tidy static analysis during compilation
+include(ClangTidy)
+
 # Linker checks (version script, etc.)
 include(LinkerChecks)
 

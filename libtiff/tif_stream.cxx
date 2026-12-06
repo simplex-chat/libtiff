@@ -154,20 +154,20 @@ extern "C"
      * SEEK_SET adds start_pos. If the seek fails, clears failbit and, when
      * the target lies beyond start_pos, extends the stream with null bytes
      * up to the target and seeks again. This can change bytes, position, and
-     * flags even on failure. An unrecognised whence performs no seek. The
-     * result is relative to start_pos, as for _tiffisSeekProc(), so a TIFF
-     * can be written at a nonzero initial put position. No library
-     * diagnostic or allocation ownership transfer occurs; exceptions
-     * propagate.
+     * flags even on failure. An unrecognised whence fails, as for lseek(),
+     * without seeking. The result is relative to start_pos, as for
+     * _tiffisSeekProc(), so a TIFF can be written at a nonzero initial put
+     * position. No library diagnostic or allocation ownership transfer
+     * occurs; exceptions propagate.
      *
      * @param[in,out] fd Live tiffos_data context.
      * @param[in] off Unsigned byte offset interpreted by whence.
      * @param[in] whence SEEK_SET, SEEK_CUR, or SEEK_END; any other value
-     * leaves the position unchanged.
+     * fails and leaves the position unchanged.
      * @return The resulting tellp() minus start_pos, or UINT64_MAX for an
-     * already-failed stream, a start position that could not be recorded, a
-     * rejected offset conversion, a stream that is still failed after the
-     * fallback, or a position before start_pos.
+     * already-failed stream, a start position that could not be recorded, an
+     * unrecognised whence, a rejected offset conversion, a stream that is
+     * still failed after the fallback, or a position before start_pos.
      */
     static uint64_t _tiffosSeekProc(thandle_t fd, uint64_t off, int whence);
     /**
@@ -183,10 +183,11 @@ extern "C"
      * @param[in,out] fd Live tiffis_data context.
      * @param[in] off Unsigned byte offset interpreted by whence.
      * @param[in] whence SEEK_SET, SEEK_CUR, or SEEK_END; any other value
-     * performs no seek and returns the current relative position.
+     * fails, as for lseek(), and performs no seek.
      * @return The resulting tellg() minus start_pos, or UINT64_MAX if the
-     * start position could not be recorded, an offset conversion fails,
-     * tellg() fails, or the position precedes start_pos.
+     * start position could not be recorded, whence is unrecognised, an
+     * offset conversion fails, tellg() fails, or the position precedes
+     * start_pos.
      */
     static uint64_t _tiffisSeekProc(thandle_t fd, uint64_t off, int whence);
     /**
@@ -429,6 +430,9 @@ extern "C"
                 os->seekp(offset, ios::end);
                 break;
             }
+            default:
+                // Invalid whence, as for lseek()
+                return static_cast<uint64_t>(-1);
         }
 
         // Attempt to workaround problems with seeking past the end of the
@@ -552,6 +556,9 @@ extern "C"
                 data->stream->seekg(offset, ios::end);
                 break;
             }
+            default:
+                // Invalid whence, as for lseek()
+                return static_cast<uint64_t>(-1);
         }
 
         ios::pos_type pos = data->stream->tellg();

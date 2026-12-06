@@ -227,7 +227,7 @@ int main(int argc, char *argv[])
                 {
                     interleaving = PIXEL;
                 }
-                else if (strncmp(optarg, "band", 6) == 0)
+                else if (strcmp(optarg, "band") == 0)
                 {
                     interleaving = BAND;
                 }

@@ -1489,10 +1489,14 @@ toff_t seekFailSeek(thandle_t handle, toff_t offset, int whence)
     if (whence == SEEK_END)
     {
         file->seekToEndCalls++;
-        if (file->failNextSeekToEnd && --file->failNextSeekToEnd == 0)
+        if (file->failNextSeekToEnd != 0)
         {
-            file->observedSeekFailure = 1;
-            return (toff_t)-1;
+            file->failNextSeekToEnd--;
+            if (file->failNextSeekToEnd == 0)
+            {
+                file->observedSeekFailure = 1;
+                return (toff_t)-1;
+            }
         }
     }
     if (whence == SEEK_SET)

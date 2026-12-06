@@ -404,19 +404,16 @@ int main(int argc, char **argv)
                 break;
             case 'p': /* print specific page */
                 pageNumber = (uint16_t)atoi(optarg);
-                if (pages)
                 {
-                    pages = (uint16_t *)realloc(pages, (size_t)(npages + 1) *
-                                                           sizeof(uint16_t));
-                }
-                else
-                {
-                    pages = (uint16_t *)malloc(sizeof(uint16_t));
-                }
-                if (pages == NULL)
-                {
-                    fprintf(stderr, "Out of memory\n");
-                    exit(EXIT_FAILURE);
+                    uint16_t *newpages = (uint16_t *)realloc(
+                        pages, (size_t)(npages + 1) * sizeof(uint16_t));
+                    if (newpages == NULL)
+                    {
+                        free(pages);
+                        fprintf(stderr, "Out of memory\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    pages = newpages;
                 }
                 pages[npages++] = pageNumber;
                 break;

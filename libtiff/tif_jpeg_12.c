@@ -76,7 +76,8 @@ int TIFFInitJPEG_12(TIFF *tif, int scheme);
 #include LIBJPEG_12_PATH
 #endif
 
-#include "tif_jpeg.c"
+/* Compile the codec again for 12-bit samples */
+#include "tif_jpeg.c" /* NOLINT(bugprone-suspicious-include) */
 
 int TIFFReInitJPEG_12(TIFF *tif, const JPEGOtherSettings *otherSettings,
                       int scheme, int is_encode)

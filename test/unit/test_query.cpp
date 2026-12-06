@@ -131,7 +131,7 @@ void printDirectory(TIFF *tif, long flags, std::string &out)
     ASSERT_NE(fp, nullptr);
     TIFFPrintDirectory(tif, fp.get(), flags);
     ASSERT_EQ(std::fflush(fp.get()), 0);
-    std::rewind(fp.get());
+    ASSERT_EQ(std::fseek(fp.get(), 0, SEEK_SET), 0);
     out.clear();
     char buf[512];
     size_t n;

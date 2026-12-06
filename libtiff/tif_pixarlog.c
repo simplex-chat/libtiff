@@ -1030,7 +1030,8 @@ static int PixarLogMakeTables(TIFF *tif, PixarLogState *sp)
         From8[i] = (uint16_t)j;
     }
 
-    Fltsize = (float)(lt2size / 2);
+    /* The truncating division is intended: it defines the encoding. */
+    Fltsize = (float)(int)(lt2size / 2);
 
     sp->ToLinearF = ToLinearF;
     sp->ToLinear16 = ToLinear16;

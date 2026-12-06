@@ -42,7 +42,6 @@ using tifftest::decodeRGBA;
 using tifftest::imagePath;
 using tifftest::runTool;
 using tifftest::runToolRaw;
-using tifftest::structurallySound;
 using tifftest::ToolResult;
 
 namespace

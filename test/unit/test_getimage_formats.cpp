@@ -1475,6 +1475,7 @@ TEST(GreyscaleFormats, MinIsWhite8BitInverts)
 {
     constexpr uint32_t w = 4, h = 2;
     std::vector<uint8_t> bytes;
+    bytes.reserve(w * h);
     for (uint32_t i = 0; i < w * h; i++)
     {
         bytes.push_back(static_cast<uint8_t>(i * 36 + 1));
@@ -1537,6 +1538,7 @@ TEST(GreyscaleFormats, SubByteDepthsPinExactExpansion)
         {
             const unsigned range = (1u << bps) - 1u;
             std::vector<uint8_t> samples;
+            samples.reserve(w * h);
             for (uint32_t i = 0; i < w * h; i++)
             {
                 samples.push_back(static_cast<uint8_t>(i % (range + 1)));

@@ -1,0 +1,85 @@
+# clang-tidy configuration for libtiff
+#
+# Used by builds configured with -Dclang-tidy=ON, which check every C and C++
+# source file as it is compiled (see cmake/ClangTidy.cmake); with
+# -Dfatal-warnings=ON, any diagnostic fails the build.  The FreeBSD CI jobs
+# build this way.  It applies to the library, tools, tests and contrib code.
+#
+# The checks are enabled in stages: a check is enabled once the whole tree
+# is clean for it.  Each enabled group lists the checks within it which are
+# not (yet) enabled:
+#
+# - "not applicable": the check does not suit libtiff, and is not planned;
+# - "deferred": the tree is not yet clean; these are candidates for the
+#   next stages, once their findings have been fixed (or, where a finding
+#   is a false positive, suppressed with a NOLINT comment saying why).
+#
+# Later stages are planned to enable clang-analyzer-* (the Clang static
+# analyser) and selected cert-*, misc-* and readability-* checks.
+#
+# Suppress a single finding with a comment on (or before) its line, naming
+# the check and giving the reason, for example:
+#   /* NOLINT(bugprone-suspicious-include): compiled again for 12-bit */
+
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-branch-clone,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-macro-parentheses,
+  -bugprone-misplaced-widening-cast,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-narrowing-conversions,
+  -bugprone-signed-bitwise,
+  -bugprone-signed-char-misuse,
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-optional-access,
+  -bugprone-unchecked-string-to-number-conversion,
+  performance-*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  portability-*,
+  misc-definitions-in-headers,
+  misc-misleading-bidirectional,
+  misc-misleading-identifier,
+  misc-misplaced-const,
+  misc-new-delete-overloads,
+  misc-non-copyable-objects,
+  misc-redundant-expression,
+  misc-throw-by-value-catch-by-reference,
+  misc-unconventional-assign-operator,
+  misc-uniqueptr-reset-release,
+  misc-unused-alias-decls,
+  misc-unused-parameters,
+  misc-unused-using-decls
+
+# bugprone-* not applicable:
+#   easily-swappable-parameters: the public API has many such functions,
+#     which cannot be changed.
+#   reserved-identifier: the library's internal names (_TIFF*) and header
+#     guards use reserved identifiers, which cannot be changed without
+#     breaking compatibility.
+#
+# bugprone-* deferred (approximate number of findings when deferred):
+#   assignment-in-if-condition (76), branch-clone (46),
+#   implicit-widening-of-multiplication-result (443), macro-parentheses (192),
+#   misplaced-widening-cast (51), multi-level-implicit-pointer-conversion (31),
+#   narrowing-conversions (89), signed-bitwise (2165), signed-char-misuse (14),
+#   throwing-static-initialization (4), unchecked-optional-access (66),
+#   unchecked-string-to-number-conversion (130)
+#
+# performance-* not applicable:
+#   enum-size: changing the size of the public C enums would break the ABI.
+#   no-int-to-ptr: C interfaces such as mmap() need integer to pointer
+#     conversions (MAP_FAILED).
+
+CheckOptions:
+  # An explicit cast to void documents that a result is not needed.
+  bugprone-unused-return-value.AllowCastToVoid: true
+
+# Diagnostics are limited to headers in the source tree by the
+# --header-filter option which cmake/ClangTidy.cmake passes to clang-tidy.
+FormatStyle: none

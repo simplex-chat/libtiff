@@ -295,8 +295,13 @@ static void dump(int fd, uint64_t diroff)
             }
             else
             {
-                visited_diroff =
+                uint64_t *new_visited_diroff =
                     (uint64_t *)realloc(visited_diroff, alloc_size);
+                if (new_visited_diroff == NULL)
+                {
+                    free(visited_diroff);
+                }
+                visited_diroff = new_visited_diroff;
             }
         }
         if (!visited_diroff)

@@ -106,11 +106,13 @@ void buildShortFirstStripFile(MemoryTiff &mem, uint32_t strip0Bytes)
 {
     ASSERT_LE(strip0Bytes, 8u);
     std::vector<uint8_t> strip0;
+    strip0.reserve(strip0Bytes);
     for (uint32_t i = 0; i < strip0Bytes; i++)
     {
         strip0.push_back(pixelAt(i / 4, i % 4));
     }
     std::vector<uint8_t> strip1;
+    strip1.reserve(8);
     for (uint32_t i = 0; i < 8; i++)
     {
         strip1.push_back(pixelAt(2 + i / 4, i % 4));

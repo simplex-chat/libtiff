@@ -529,6 +529,7 @@ const char *usage_info[] = {
     /*    "usage: rgb2ycbcr [-c comp] [-r rows] [-h N] [-v N] input...
        output\n", */
     /*     "where comp is one of the following compression algorithms:\n", */
+    /* NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one entry */
     "Convert RGB color, greyscale, or bi-level TIFF images to YCbCr images\n\n"
     "usage: rgb2ycbcr [options] input output",
     "where options are:",

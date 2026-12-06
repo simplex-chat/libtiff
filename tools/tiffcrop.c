@@ -2998,8 +2998,12 @@ static int update_output_file(TIFF **tiffout, char *mode, int autoindex,
         if (autoindex)
         { /* create a new filename for each export */
             findex++;
-            if ((sep = strstr(exportname, ".tif")) ||
-                (sep = strstr(exportname, ".TIF")))
+            sep = strstr(exportname, ".tif");
+            if (sep == NULL)
+            {
+                sep = strstr(exportname, ".TIF");
+            }
+            if (sep != NULL)
             {
                 strncpy(export_ext, sep, 5);
                 *sep = '\0';
@@ -8166,20 +8170,23 @@ static int computeOutputPixelOffsets(struct crop_mask *crop,
     /* compute margins at specified unit and resolution */
     if (page->mode & PAGE_MODE_MARGINS)
     {
+        /* whole bytes per sample */
+        const uint32_t bytes_per_sample = ((uint32_t)image->bps + 7) / 8;
+
         if (page->res_unit == RESUNIT_INCH ||
             page->res_unit == RESUNIT_CENTIMETER)
         { /* inches or centimeters specified */
-            hmargin = _TIFFClampDoubleToUInt32(
-                page->hmargin * scale * page->hres * ((image->bps + 7) / 8));
-            vmargin = _TIFFClampDoubleToUInt32(
-                page->vmargin * scale * page->vres * ((image->bps + 7) / 8));
+            hmargin = _TIFFClampDoubleToUInt32(page->hmargin * scale *
+                                               page->hres * bytes_per_sample);
+            vmargin = _TIFFClampDoubleToUInt32(page->vmargin * scale *
+                                               page->vres * bytes_per_sample);
         }
         else
         { /* Otherwise user has specified pixels as reference unit */
             hmargin = _TIFFClampDoubleToUInt32(page->hmargin * scale *
-                                               ((image->bps + 7) / 8));
+                                               bytes_per_sample);
             vmargin = _TIFFClampDoubleToUInt32(page->vmargin * scale *
-                                               ((image->bps + 7) / 8));
+                                               bytes_per_sample);
         }
 
         if (hmargin == 0xFFFFFFFFU || (hmargin * 2.0) > (pwidth * page->hres))

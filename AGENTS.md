@@ -67,6 +67,15 @@ Unit tests (optional; require GoogleTest):
         cmake --build cmake-build && ctest --test-dir cmake-build -L unit
     ./configure --enable-unit-tests && make check
 
+Static analysis with clang-tidy (Clang builds; used by the FreeBSD CI jobs):
+
+    cmake -S . -B cmake-build -G Ninja -Dclang-tidy=ON \
+        -Dfatal-warnings=ON -Dextra-warnings=ON
+    cmake --build cmake-build
+
+The enabled checks are in `.clang-tidy`, and are made stricter in stages;
+changes must not add diagnostics.
+
 All changes must build without warnings and pass the test suite. Bug fixes
 should include a regression test where practical. Changes in a merge
 request must be covered by unit tests of the core functionality and all

@@ -24,6 +24,8 @@
  * differencing should fail a test even when the data still round-trips.
  */
 
+#include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <random>
@@ -163,6 +165,7 @@ void horizontalRoundTrip(const char *mode, uint16_t samplesPerPixel)
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 3;
     std::vector<Sample> pixels(kWidth * kLength * samplesPerPixel);
+    // NOLINTNEXTLINE(bugprone-random-generator-seed): reproducible data
     std::mt19937_64 rng(0x9E3779B97F4A7C15ull);
     for (Sample &pixel : pixels)
     {
@@ -845,7 +848,12 @@ int writeFpTile(MemoryTiff &mem, tmsize_t limit, const float *data)
     const bool ok =
         TIFFReadEncodedTile(tif, 0, readback, (tmsize_t)sizeof(readback)) ==
             (tmsize_t)sizeof(readback) &&
-        memcmp(readback, data, sizeof(readback)) == 0;
+        std::equal(readback, readback + kFpPixels, data,
+                   [](float a, float b)
+                   {
+                       return std::bit_cast<uint32_t>(a) ==
+                              std::bit_cast<uint32_t>(b);
+                   });
     TIFFClose(tif);
     if (!ok)
     {
@@ -1306,7 +1314,7 @@ TEST_F(Predictor, YcbcrTileRoundTripsWhereRowsDivideTheTile)
 {
     /* The layouts whose subsampled tile size is a whole number of
      * full-width differencing rows. */
-    for (auto [h, v] :
+    for (const auto &[h, v] :
          {std::pair<uint16_t, uint16_t>{1, 1}, {2, 2}, {4, 1}, {1, 4}, {4, 4}})
     {
         ASSERT_NO_FATAL_FAILURE(ytrCheckPredictorRoundtrip(h, v))
@@ -1316,7 +1324,7 @@ TEST_F(Predictor, YcbcrTileRoundTripsWhereRowsDivideTheTile)
 
 TEST_F(Predictor, YcbcrTileWithFractionalRowsIsRejectedAtEncode)
 {
-    for (auto [h, v] :
+    for (const auto &[h, v] :
          {std::pair<uint16_t, uint16_t>{2, 1}, {1, 2}, {4, 2}, {2, 4}})
     {
         ASSERT_NO_FATAL_FAILURE(ytrCheckPredictorRejected(h, v))

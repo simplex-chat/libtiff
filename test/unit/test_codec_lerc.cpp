@@ -16,6 +16,7 @@
  * library's writer could not produce.
  */
 
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -324,7 +325,8 @@ TEST_F(Lerc, FloatMaxZErrorBoundsTheErrorAndQuantizes)
                             static_cast<double>(pixels[i])),
                   kMaxZError + 1e-6)
             << i;
-        if (std::memcmp(&out[i], &pixels[i], sizeof(float)) != 0)
+        if (std::bit_cast<uint32_t>(out[i]) !=
+            std::bit_cast<uint32_t>(pixels[i]))
         {
             changed++;
         }

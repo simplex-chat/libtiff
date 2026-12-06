@@ -1557,7 +1557,11 @@ std::string printDirectory(TIFF *tif)
     }
     TIFFPrintDirectory(tif, fp.get(), 0);
     std::fflush(fp.get());
-    std::rewind(fp.get());
+    if (std::fseek(fp.get(), 0, SEEK_SET) != 0)
+    {
+        ADD_FAILURE() << "fseek() failed";
+        return out;
+    }
     char buf[512];
     size_t n;
     while ((n = std::fread(buf, 1, sizeof(buf), fp.get())) > 0)

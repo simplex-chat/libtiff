@@ -211,7 +211,7 @@ class GlobalHandlers
 
 /* An arbitrary, recognisable client data value for the Ext variants. */
 int clientToken;
-thandle_t const kFd = &clientToken;
+void *const kFd = &clientToken;
 
 constexpr uint32_t kWidth = 4;
 
