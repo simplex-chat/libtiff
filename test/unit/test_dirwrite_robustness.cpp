@@ -1809,9 +1809,10 @@ TEST_P(RewriteFieldAbsent, IsReportedAndLeavesTheFileUnchanged)
     EXPECT_EQ(
         _TIFFRewriteField(tif.get(), TIFFTAG_COPYRIGHT, TIFF_LONG, 1, &value),
         0);
-    EXPECT_TRUE(anyDiag(cap.errors(), "TIFFResetField", "Could not find tag"))
+    EXPECT_TRUE(
+        anyDiag(cap.errors(), "_TIFFRewriteField", "Could not find tag"))
         << joined(cap.errors());
-    EXPECT_FALSE(anyDiag(cap.errors(), "TIFFResetField", "Can not read"))
+    EXPECT_FALSE(anyDiag(cap.errors(), "_TIFFRewriteField", "Can not read"))
         << "the scan read past the directory:\n"
         << joined(cap.errors());
     tif.reset();
@@ -1885,7 +1886,8 @@ TEST(RewriteFieldAbsent, TagNumberInDataAfterTheDirectoryIsNotMatched)
     EXPECT_EQ(
         _TIFFRewriteField(tif.get(), TIFFTAG_COPYRIGHT, TIFF_LONG, 1, &value),
         0);
-    EXPECT_TRUE(anyDiag(cap.errors(), "TIFFResetField", "Could not find tag"))
+    EXPECT_TRUE(
+        anyDiag(cap.errors(), "_TIFFRewriteField", "Could not find tag"))
         << joined(cap.errors());
     tif.reset();
     EXPECT_EQ(mem.data(), f) << "bytes after the directory were patched";
