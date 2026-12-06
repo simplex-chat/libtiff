@@ -44,7 +44,11 @@ target_compile_definitions(tiff_test_support PRIVATE
     TIFFTEST_REFS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../refs")
 target_include_directories(tiff_test_support PUBLIC
                            ${CMAKE_CURRENT_SOURCE_DIR}
-                           $<TARGET_PROPERTY:tiff,INTERFACE_INCLUDE_DIRECTORIES>
+                           $<TARGET_PROPERTY:tiff,INTERFACE_INCLUDE_DIRECTORIES>)
+# As system headers, as for targets linking GTest::gtest directly, so that
+# warnings in the Google Test headers (for example, from newer Clang
+# releases) are not reported against the tests.
+target_include_directories(tiff_test_support SYSTEM PUBLIC
                            $<TARGET_PROPERTY:GTest::gtest,INTERFACE_INCLUDE_DIRECTORIES>)
 # Carry GTest's usage definitions too: when gtest is a shared library (the
 # vcpkg default on Windows), code using it must see

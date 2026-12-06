@@ -52,10 +52,6 @@
     if (TIFFGetField(in, tag, &v))                                             \
     TIFFSetField(out, tag, (double)(v))
 
-#ifndef howmany
-#define howmany(x, y) (((x) + ((y) - 1)) / (y))
-#endif
-
 static uint16_t compression = COMPRESSION_PACKBITS;
 static uint32_t rowsperstrip = (uint32_t)-1;
 static int process_by_block = 0; /* default is whole image at once */

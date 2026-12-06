@@ -93,13 +93,7 @@ int countingInit(TIFF *tif, int scheme)
     return 1;
 }
 
-int g_otherInitCalls = 0;
-
-int otherInit(TIFF *, int)
-{
-    ++g_otherInitCalls;
-    return 1;
-}
+int otherInit(TIFF *, int) { return 1; }
 
 int g_failingInitCalls = 0;
 
@@ -199,7 +193,6 @@ class CodecTest : public ::testing::Test
         g_initCalls = 0;
         g_initScheme = -1;
         g_initHandle = nullptr;
-        g_otherInitCalls = 0;
         g_failingInitCalls = 0;
     }
 };

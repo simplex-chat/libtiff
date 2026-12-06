@@ -51,10 +51,6 @@
     if (TIFFGetField(in, tag, &v))                                             \
     TIFFSetField(out, tag, (double)(v))
 
-#ifndef howmany
-#define howmany(x, y) (((uint32_t)(x) + (uint32_t)(y) - 1U) / (uint32_t)(y))
-#endif
-
 #define LumaRed ycbcrCoeffs[0]
 #define LumaGreen ycbcrCoeffs[1]
 #define LumaBlue ycbcrCoeffs[2]
