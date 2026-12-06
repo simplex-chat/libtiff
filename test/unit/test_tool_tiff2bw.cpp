@@ -29,6 +29,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 #include "tool_test_images.h"
 
@@ -228,3 +229,97 @@ TEST(Tiff2BwOptions, CompressionOptionSetsTheTag)
 }
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiff2bw. */
+
+namespace
+{
+const char *const kCliUsage = "usage: tiff2bw [options] input.tif output.tif";
+} // namespace
+
+TEST(Tiff2BwCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2bw", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2BwCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2bw", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(Tiff2BwCli, UnknownOptionShowsUsageAndFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2bw_cli_unknown_out.tif");
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2bw", {"-Q", imagePath("rgb-3c-8b.tiff"), out}), 1,
+        tifftest::Stream::Err, kCliUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Tiff2BwCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2bw", {"-R"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2BwCli, InvalidOptionValuesShowUsageAndFail)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2bw", {"-c", "bogus", "in.tif", "out.tif"}), 1,
+        tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2bw", {"-R", "200", "in.tif", "out.tif"}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2BwCli, OneOperandShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2bw", {"in.tif"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2BwCli, ExtraOperandIsIgnored)
+{
+    /* Characterisation: only "fewer than two operands" is checked. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2bw_cli_extra_out.tif");
+    const std::string extra = scratch.add("tool_tiff2bw_cli_extra_unused.tif");
+    const ToolResult result =
+        runTool("tiff2bw", {imagePath("rgb-3c-8b.tiff"), out, extra});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_FALSE(tifftest::fileExists(extra));
+}
+
+TEST(Tiff2BwCli, MissingInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2bw_cli_missing_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2bw", {"tool_tiff2bw_cli_no_such.tif", out}), 1,
+        "tool_tiff2bw_cli_no_such.tif"));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Tiff2BwCli, NonTiffInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiff2bw_cli_junk.tif");
+    const std::string out = scratch.add("tool_tiff2bw_cli_junk_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    EXPECT_TRUE(
+        tifftest::failsWith(runTool("tiff2bw", {junk, out}), 1, "Not a TIFF"));
+}
+
+TEST(Tiff2BwCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2bw", {imagePath("rgb-3c-8b.tiff"),
+                            "tool_tiff2bw_cli_no_such_dir/out.tif"}),
+        1, "tool_tiff2bw_cli_no_such_dir/out.tif"));
+}

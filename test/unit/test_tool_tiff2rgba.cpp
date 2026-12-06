@@ -30,6 +30,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 #include "tool_test_images.h"
 
@@ -220,3 +221,75 @@ TEST(Tiff2RgbaOptions, MissingFileReportsButExitsZero)
 }
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiff2rgba. */
+
+namespace
+{
+const char *const kCliUsage = "usage: tiff2rgba [options] input output";
+} // namespace
+
+TEST(Tiff2RgbaCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2rgba", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2RgbaCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2rgba", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(Tiff2RgbaCli, UnknownOptionShowsUsageAndFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2rgba_cli_unknown_out.tif");
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2rgba", {"-Q", imagePath("rgb-3c-8b.tiff"), out}), 1,
+        tifftest::Stream::Err, kCliUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Tiff2RgbaCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2rgba", {"-c"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2RgbaCli, InvalidCompressionShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2rgba", {"-c", "bogus", "in.tif", "out.tif"}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2RgbaCli, OneOperandShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2rgba", {"in.tif"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2RgbaCli, NonTiffInputReportsButExitsZero)
+{
+    /* Characterisation, as for a missing input
+     * (Tiff2RgbaOptions.MissingFileReportsButExitsZero). */
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiff2rgba_cli_junk.tif");
+    const std::string out = scratch.add("tool_tiff2rgba_cli_junk_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    const ToolResult result = runTool("tiff2rgba", {junk, out});
+    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(tifftest::contains(result.errors, "Not a TIFF"))
+        << result.errors;
+}
+
+TEST(Tiff2RgbaCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2rgba", {imagePath("rgb-3c-8b.tiff"),
+                              "tool_tiff2rgba_cli_no_such_dir/out.tif"}),
+        1, "tool_tiff2rgba_cli_no_such_dir/out.tif"));
+}

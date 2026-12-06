@@ -48,6 +48,7 @@
 #include "raw_tiff.h"
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::DecodedImage;
@@ -1861,3 +1862,104 @@ TEST_F(TiffcpExifChain, SubIfdChainCopyContinuesInTheChain)
 }
 
 } // namespace
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiffcp. */
+
+namespace
+{
+const char *const kCliUsage = "usage: tiffcp [options] input... output";
+} // namespace
+
+TEST(TiffcpCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffcp", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffcpCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffcp", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(TiffcpCli, UnknownOptionShowsUsageAndFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_unknown_out.tif");
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffcp", {"-Q", imagePath("minisblack-1c-8b.tiff"), out}), 1,
+        tifftest::Stream::Err, kCliUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffcp", {"-c"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffcpCli, InvalidOptionValuesShowUsageAndFail)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_invalid_out.tif");
+    for (const char *option : {"-c", "-p", "-f"})
+    {
+        EXPECT_TRUE(tifftest::showsUsage(
+            runTool("tiffcp",
+                    {option, "bogus", imagePath("minisblack-1c-8b.tiff"), out}),
+            1, tifftest::Stream::Err, kCliUsage))
+            << option;
+        EXPECT_FALSE(tifftest::fileExists(out)) << option;
+    }
+}
+
+TEST(TiffcpCli, NonNumericDirectoryOffsetIsAccepted)
+{
+    /* Characterisation: "-o bogus" parses as offset 0, which means
+     * "no offset", and the copy runs normally. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_offset_out.tif");
+    const ToolResult result = runTool(
+        "tiffcp", {"-o", "bogus", imagePath("minisblack-1c-8b.tiff"), out});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, OneOperandShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffcp", {imagePath("minisblack-1c-8b.tiff")}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffcpCli, MissingInputFailsAndLeavesOutput)
+{
+    /* Characterisation: the output is created before the input is
+     * opened and is left behind when the input cannot be opened. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_missing_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp", {"tool_tiffcp_cli_no_such.tif", out}), 1,
+        "tool_tiffcp_cli_no_such.tif"));
+    EXPECT_TRUE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, NonTiffInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiffcp_cli_junk.tif");
+    const std::string out = scratch.add("tool_tiffcp_cli_junk_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    EXPECT_TRUE(
+        tifftest::failsWith(runTool("tiffcp", {junk, out}), 1, "Not a TIFF"));
+}
+
+TEST(TiffcpCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp", {imagePath("minisblack-1c-8b.tiff"),
+                           "tool_tiffcp_cli_no_such_dir/out.tif"}),
+        1, "tool_tiffcp_cli_no_such_dir/out.tif"));
+}

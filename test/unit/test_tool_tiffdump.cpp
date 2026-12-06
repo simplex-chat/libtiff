@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include "tiff_image_compare.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::imagePath;
@@ -68,3 +69,77 @@ TEST(TiffdumpListing, MissingFileFailsWithDiagnostic)
 }
 
 } // namespace
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiffdump. */
+
+namespace
+{
+const char *const kCliUsage = "[-h] [-o offset] [-m maxitems] file.tif ...";
+} // namespace
+
+TEST(TiffdumpCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffdump", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffdumpCli, HIsHexNotHelp)
+{
+    /* -h selects hexadecimal output, so on its own it leaves no file. */
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffdump", {"-h"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+    const ToolResult hex =
+        runTool("tiffdump", {"-h", imagePath("minisblack-1c-8b.tiff")});
+    EXPECT_EQ(hex.exitCode, 0) << hex.errors;
+    /* 157 in hexadecimal; the default listing prints "1<157>". */
+    EXPECT_TRUE(
+        tifftest::contains(hex.output, "ImageWidth (256) SHORT (3) 1<0x9d>"))
+        << hex.output;
+}
+
+TEST(TiffdumpCli, UnknownOptionShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffdump", {"-Q", imagePath("minisblack-1c-8b.tiff")}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffdumpCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffdump", {"-o"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffdumpCli, NegativeOptionValuesShowUsageAndFail)
+{
+    for (const char *option : {"-o", "-m"})
+    {
+        EXPECT_TRUE(tifftest::showsUsage(
+            runTool("tiffdump",
+                    {option, "-1", imagePath("minisblack-1c-8b.tiff")}),
+            1, tifftest::Stream::Err, kCliUsage))
+            << option;
+    }
+}
+
+TEST(TiffdumpCli, MissingFileDiagnosticOmitsTheFileName)
+{
+    /* Characterisation: the open failure is reported with
+     * perror(argv[0]), which names the program but not the file. */
+    const ToolResult result =
+        runTool("tiffdump", {"tool_tiffdump_cli_no_such.tif"});
+    EXPECT_TRUE(tifftest::failsWith(result, 1, "No such file"));
+    EXPECT_FALSE(
+        tifftest::contains(result.errors, "tool_tiffdump_cli_no_such.tif"))
+        << result.errors;
+}
+
+TEST(TiffdumpCli, NonTiffInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiffdump_cli_junk.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    EXPECT_TRUE(
+        tifftest::failsWith(runTool("tiffdump", {junk}), 1, "Not a TIFF"));
+}

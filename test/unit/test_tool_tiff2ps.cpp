@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include "tiff_image_compare.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::imagePath;
@@ -137,3 +138,67 @@ INSTANTIATE_TEST_SUITE_P(
     psCaseName);
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiff2ps. */
+
+namespace
+{
+const char *const kCliUsage = "usage: tiff2ps [options] input.tif ...";
+} // namespace
+
+TEST(Tiff2PsCli, NoOperandsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2ps", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2PsCli, HIsPageHeightNotHelp)
+{
+    const ToolResult bare = runTool("tiff2ps", {"-h"});
+    EXPECT_TRUE(
+        tifftest::showsUsage(bare, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(tifftest::getoptMentions(bare.errors, 'h')) << bare.errors;
+    const ToolResult height =
+        runTool("tiff2ps", {"-h", "5", imagePath("minisblack-1c-8b.tiff")});
+    EXPECT_EQ(height.exitCode, 0) << height.errors;
+    EXPECT_TRUE(tifftest::contains(height.output, "%!PS-Adobe-3.0"))
+        << height.output.substr(0, 80);
+}
+
+TEST(Tiff2PsCli, UnknownOptionShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2ps", {"-Q", imagePath("minisblack-1c-8b.tiff")}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2PsCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2ps", {"-d"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2PsCli, MissingInputShowsUsageAndFails)
+{
+    /* No page was converted, so tiff2ps falls through to usage(). */
+    const ToolResult result =
+        runTool("tiff2ps", {"tool_tiff2ps_cli_no_such.tif"});
+    EXPECT_TRUE(
+        tifftest::showsUsage(result, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(
+        tifftest::contains(result.errors, "tool_tiff2ps_cli_no_such.tif"))
+        << result.errors;
+}
+
+TEST(Tiff2PsCli, NonTiffInputShowsUsageAndFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiff2ps_cli_junk.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    const ToolResult result = runTool("tiff2ps", {junk});
+    EXPECT_TRUE(
+        tifftest::showsUsage(result, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(tifftest::contains(result.errors, "Not a TIFF"))
+        << result.errors;
+}

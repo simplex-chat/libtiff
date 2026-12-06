@@ -22,6 +22,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::DecodedImage;
@@ -227,3 +228,92 @@ INSTANTIATE_TEST_SUITE_P(
     pnmCaseName);
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to ppm2tiff. */
+
+namespace
+{
+const char *const kCliUsage = "usage: ppm2tiff [options] input.ppm output.tif";
+} // namespace
+
+TEST(Ppm2TiffCli, NoArgumentsReportsTooFewAndFails)
+{
+    const ToolResult result = runTool("ppm2tiff", {});
+    EXPECT_TRUE(
+        tifftest::showsUsage(result, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(tifftest::contains(result.errors, "Too few arguments"))
+        << result.errors;
+}
+
+TEST(Ppm2TiffCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("ppm2tiff", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(Ppm2TiffCli, UnknownOptionShowsUsageAndFails)
+{
+    EXPECT_TRUE(
+        tifftest::showsUsage(runTool("ppm2tiff", {"-Q", "in.ppm", "out.tif"}),
+                             1, tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Ppm2TiffCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("ppm2tiff", {"-c"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Ppm2TiffCli, InvalidCompressionShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("ppm2tiff", {"-c", "bogus", "in.ppm", "out.tif"}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Ppm2TiffCli, ThreeOperandsReportTooManyAndFail)
+{
+    const ToolResult result = runTool("ppm2tiff", {"a", "b", "c"});
+    EXPECT_TRUE(
+        tifftest::showsUsage(result, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(tifftest::contains(result.errors, "Too many arguments"))
+        << result.errors;
+}
+
+TEST(Ppm2TiffCli, MissingInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_ppm2tiff_cli_missing_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("ppm2tiff", {"tool_ppm2tiff_cli_no_such.ppm", out}), 1,
+        "tool_ppm2tiff_cli_no_such.ppm: Can not open."));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Ppm2TiffCli, NonPpmInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_ppm2tiff_cli_junk.ppm");
+    const std::string out = scratch.add("tool_ppm2tiff_cli_junk_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a PPM file"));
+    EXPECT_TRUE(tifftest::failsWith(runTool("ppm2tiff", {junk, out}), 1,
+                                    "Not a PPM file."));
+}
+
+TEST(Ppm2TiffCli, EmptyStdinFails)
+{
+    /* With one operand the input is standard input (the null device). */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_ppm2tiff_cli_stdin_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(runTool("ppm2tiff", {out}), 1,
+                                    "<stdin>: Not a PPM file."));
+}
+
+TEST(Ppm2TiffCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("ppm2tiff", {imagePath("rgb-3c-8b.ppm"),
+                             "tool_ppm2tiff_cli_no_such_dir/out.tif"}),
+        1, "tool_ppm2tiff_cli_no_such_dir/out.tif"));
+}

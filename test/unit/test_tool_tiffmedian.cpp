@@ -30,6 +30,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::runTool;
@@ -233,3 +234,87 @@ TEST(TiffmedianSamples, SixteenBitInputIsRefused)
 }
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiffmedian. */
+
+namespace
+{
+const char *const kCliUsage =
+    "usage: tiffmedian [options] input.tif output.tif";
+} // namespace
+
+TEST(TiffmedianCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffmedian", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffmedianCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffmedian", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(TiffmedianCli, UnknownOptionShowsUsageAndFails)
+{
+    EXPECT_TRUE(
+        tifftest::showsUsage(runTool("tiffmedian", {"-Q", "in.tif", "out.tif"}),
+                             1, tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffmedianCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffmedian", {"-c"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffmedianCli, InvalidOptionValuesShowUsageAndFail)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffmedian", {"-c", "bogus", "in.tif", "out.tif"}), 1,
+        tifftest::Stream::Err, kCliUsage));
+    const ToolResult zeroColours =
+        runTool("tiffmedian", {"-C", "0", "in.tif", "out.tif"});
+    EXPECT_EQ(zeroColours.exitCode, 1);
+    EXPECT_FALSE(zeroColours.signalled);
+    EXPECT_TRUE(tifftest::contains(zeroColours.errors, kCliUsage))
+        << zeroColours.errors;
+}
+
+TEST(TiffmedianCli, WrongOperandCountsShowUsageAndFail)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffmedian", {"in.tif"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(
+        tifftest::showsUsage(runTool("tiffmedian", {"a.tif", "b.tif", "c.tif"}),
+                             1, tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffmedianCli, MissingInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffmedian_cli_missing_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffmedian", {"tool_tiffmedian_cli_no_such.tif", out}), 1,
+        "tool_tiffmedian_cli_no_such.tif"));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffmedianCli, NonTiffInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiffmedian_cli_junk.tif");
+    const std::string out = scratch.add("tool_tiffmedian_cli_junk_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    EXPECT_TRUE(tifftest::failsWith(runTool("tiffmedian", {junk, out}), 1,
+                                    "Not a TIFF"));
+}
+
+TEST(TiffmedianCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffmedian", {tifftest::imagePath("rgb-3c-8b.tiff"),
+                               "tool_tiffmedian_cli_no_such_dir/out.tif"}),
+        1, "tool_tiffmedian_cli_no_such_dir/out.tif"));
+}

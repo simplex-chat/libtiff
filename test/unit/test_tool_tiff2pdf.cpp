@@ -34,6 +34,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::DecodedImage;
@@ -534,3 +535,109 @@ TEST(Tiff2PdfJpegPassthrough, DegenerateStripDoesNotCrash)
 }
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiff2pdf. */
+
+namespace
+{
+const char *const kCliUsage = "usage:  tiff2pdf [options] input.tiff";
+} // namespace
+
+TEST(Tiff2PdfCli, NoArgumentsShowsUsageAndFails)
+{
+    const ToolResult result = runTool("tiff2pdf", {});
+    EXPECT_TRUE(
+        tifftest::showsUsage(result, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(tifftest::contains(result.errors, "No input file specified"))
+        << result.errors;
+}
+
+TEST(Tiff2PdfCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2pdf", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(Tiff2PdfCli, UnknownOptionShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2pdf", {"-Q", imagePath("minisblack-1c-8b.tiff")}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2PdfCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiff2pdf", {"-o"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Tiff2PdfCli, UnknownPaperSizeIsIgnored)
+{
+    /* Characterisation: an unknown -p paper size is a warning and
+     * the conversion runs with the default page size. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2pdf_cli_paper_out.pdf");
+    const ToolResult result =
+        runTool("tiff2pdf",
+                {"-p", "bogus", "-o", out, imagePath("minisblack-1c-8b.tiff")});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(tifftest::contains(result.errors, "Unknown paper size BOGUS"))
+        << result.errors;
+    EXPECT_TRUE(tifftest::fileExists(out));
+}
+
+TEST(Tiff2PdfCli, SuccessfulRunWarnsAboutAnIfdLoop)
+{
+    /* Characterisation: every conversion prints a spurious libtiff
+     * warning from closing tiff2pdf's output TIFF handle. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2pdf_cli_warning_out.pdf");
+    const ToolResult result =
+        runTool("tiff2pdf", {"-o", out, imagePath("minisblack-1c-8b.tiff")});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_TRUE(tifftest::contains(result.errors, "might cause an IFD loop"))
+        << result.errors;
+}
+
+TEST(Tiff2PdfCli, TwoInputsShowUsageAndFail)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2pdf_cli_two_out.pdf");
+    const ToolResult result =
+        runTool("tiff2pdf", {"-o", out, imagePath("minisblack-1c-8b.tiff"),
+                             imagePath("minisblack-1c-8b.tiff")});
+    EXPECT_TRUE(
+        tifftest::showsUsage(result, 1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_TRUE(
+        tifftest::contains(result.errors, "No support for multiple input"))
+        << result.errors;
+}
+
+TEST(Tiff2PdfCli, MissingInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2pdf_cli_missing_out.pdf");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2pdf", {"-o", out, "tool_tiff2pdf_cli_no_such.tif"}), 1,
+        "Can't open input file tool_tiff2pdf_cli_no_such.tif"));
+}
+
+TEST(Tiff2PdfCli, NonTiffInputFails)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiff2pdf_cli_junk.tif");
+    const std::string out = scratch.add("tool_tiff2pdf_cli_junk_out.pdf");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    EXPECT_TRUE(tifftest::failsWith(runTool("tiff2pdf", {"-o", out, junk}), 1,
+                                    "Not a TIFF"));
+}
+
+TEST(Tiff2PdfCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2pdf", {"-o", "tool_tiff2pdf_cli_no_such_dir/out.pdf",
+                             imagePath("minisblack-1c-8b.tiff")}),
+        1, "Can't open output file"));
+}

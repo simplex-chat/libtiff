@@ -243,6 +243,46 @@ if(tiff-tools)
   target_compile_definitions(unit_tool_tiffmedian PRIVATE
                              TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffmedian>")
   add_dependencies(unit_tool_tiffmedian tiffmedian)
+  tiff_public_test(tool_pal2rgb)
+  target_compile_definitions(unit_tool_pal2rgb PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:pal2rgb>")
+  add_dependencies(unit_tool_pal2rgb pal2rgb)
+  tiff_public_test(tool_tiffcmp)
+  target_compile_definitions(unit_tool_tiffcmp PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffcmp>")
+  add_dependencies(unit_tool_tiffcmp tiffcmp)
+  tiff_public_test(tool_tiffset)
+  target_compile_definitions(unit_tool_tiffset PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffset>")
+  add_dependencies(unit_tool_tiffset tiffset)
+  tiff_public_test(tool_tiffdither)
+  target_compile_definitions(unit_tool_tiffdither PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffdither>")
+  add_dependencies(unit_tool_tiffdither tiffdither)
+  tiff_public_test(tool_raw2tiff)
+  target_compile_definitions(unit_tool_raw2tiff PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:raw2tiff>")
+  add_dependencies(unit_tool_raw2tiff raw2tiff)
+  tiff_public_test(tool_rgb2ycbcr)
+  target_compile_definitions(unit_tool_rgb2ycbcr PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:rgb2ycbcr>")
+  add_dependencies(unit_tool_rgb2ycbcr rgb2ycbcr)
+  tiff_public_test(tool_thumbnail)
+  target_compile_definitions(unit_tool_thumbnail PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:thumbnail>")
+  add_dependencies(unit_tool_thumbnail thumbnail)
+  tiff_public_test(tool_fax2ps)
+  target_compile_definitions(unit_tool_fax2ps PRIVATE
+                             TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:fax2ps>")
+  add_dependencies(unit_tool_fax2ps fax2ps)
+  # tiffgt is only built with OpenGL and GLUT; its suite tests the
+  # argument checks that run before the viewer needs a display.
+  if(OPENGL_SUPPORT)
+    tiff_public_test(tool_tiffgt)
+    target_compile_definitions(unit_tool_tiffgt PRIVATE
+                               TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffgt>")
+    add_dependencies(unit_tool_tiffgt tiffgt)
+  endif()
 endif()
 # The addtiffo suite drives the contrib addtiffo tool, which is only built
 # with the contrib directory.  The target is defined after this directory

@@ -18,6 +18,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 
 using tifftest::DecodedImage;
@@ -99,3 +100,64 @@ TEST(Fax2Tiff, G3RawDecodesToTheExpectedPage)
 }
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to fax2tiff. */
+
+namespace
+{
+const char *const kCliUsage = "usage: fax2tiff [options] input.raw...";
+} // namespace
+
+TEST(Fax2TiffCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("fax2tiff", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Fax2TiffCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("fax2tiff", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(Fax2TiffCli, UnknownOptionShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("fax2tiff", {"-Q", "in.g3"}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(Fax2TiffCli, MissingOptionValueShowsUsageAndFails)
+{
+    for (const char *option : {"-o", "-R"})
+    {
+        EXPECT_TRUE(tifftest::showsUsage(runTool("fax2tiff", {option}), 1,
+                                         tifftest::Stream::Err, kCliUsage))
+            << option;
+    }
+}
+
+TEST(Fax2TiffCli, MissingInputExitsZeroAndCreatesOutput)
+{
+    /* Characterisation: the unreadable input is reported and
+     * skipped, the (empty) output is still created, and the exit status
+     * is 0. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_fax2tiff_cli_missing_out.tif");
+    const ToolResult result =
+        runTool("fax2tiff", {"-o", out, "tool_fax2tiff_cli_no_such.g3"});
+    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(tifftest::contains(
+        result.errors, "tool_fax2tiff_cli_no_such.g3: Can not open"))
+        << result.errors;
+    EXPECT_TRUE(tifftest::fileExists(out));
+}
+
+TEST(Fax2TiffCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("fax2tiff", {"-o", "tool_fax2tiff_cli_no_such_dir/out.tif",
+                             imagePath("miniswhite-1c-1b.g3")}),
+        1, "Can not create or open tool_fax2tiff_cli_no_such_dir/out.tif"));
+}

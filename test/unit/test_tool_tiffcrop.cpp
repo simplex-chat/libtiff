@@ -30,6 +30,7 @@
 
 #include "tiff_image_compare.h"
 #include "tiffio.h"
+#include "tool_cli.h"
 #include "tool_runner.h"
 #include "tool_test_images.h"
 
@@ -582,3 +583,108 @@ TEST(TiffcropDirectoryCount, ZeroDirectoriesRejected)
 }
 
 } /* namespace */
+
+/* ---------------------- command-line argument tests ---------------------- */
+/* The rows of the argument matrix in tool_cli.h that apply to tiffcrop. */
+
+namespace
+{
+const char *const kCliUsage =
+    "usage: tiffcrop [options] source1 ... sourceN  destination";
+
+/* tiffcrop returns -3 from main() when an input cannot be opened: 253 as a
+ * POSIX exit status, -3 as a Windows one. */
+bool isMinusThree(int exitCode) { return exitCode == 253 || exitCode == -3; }
+} // namespace
+
+TEST(TiffcropCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffcrop", {}), 1,
+                                     tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffcropCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(tifftest::showsUsage(runTool("tiffcrop", {"-h"}), 0,
+                                     tifftest::Stream::Out, kCliUsage));
+}
+
+TEST(TiffcropCli, UnknownOptionPointsToHelpAndFails)
+{
+    /* tiffcrop prints a one-line pointer to -h rather than the usage. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcrop_cli_unknown_out.tif");
+    const ToolResult result =
+        runTool("tiffcrop", {"-Q", imagePath("minisblack-1c-8b.tiff"), out});
+    EXPECT_TRUE(
+        tifftest::failsWith(result, 1, "For valid options type: tiffcrop -h"));
+    EXPECT_TRUE(tifftest::getoptMentions(result.errors, 'Q')) << result.errors;
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcropCli, MissingOptionValuePointsToHelpAndFails)
+{
+    const ToolResult result = runTool("tiffcrop", {"-k"});
+    EXPECT_TRUE(
+        tifftest::failsWith(result, 1, "For valid options type: tiffcrop -h"));
+    EXPECT_TRUE(tifftest::getoptMentions(result.errors, 'k')) << result.errors;
+}
+
+TEST(TiffcropCli, InvalidFillOrderFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcrop", {"-f", "bogus", "in.tif", "out.tif"}), 1,
+        "Unknown fill order"));
+}
+
+TEST(TiffcropCli, InvalidMemoryLimitShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffcrop", {"-k", "junk", "in.tif", "out.tif"}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffcropCli, OneOperandShowsUsageAndFails)
+{
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffcrop", {imagePath("minisblack-1c-8b.tiff")}), 1,
+        tifftest::Stream::Err, kCliUsage));
+}
+
+TEST(TiffcropCli, MissingInputExitsMinusThree)
+{
+    /* Characterisation: main() returns -3 when an input cannot be
+     * opened. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcrop_cli_missing_out.tif");
+    const ToolResult result =
+        runTool("tiffcrop", {"tool_tiffcrop_cli_no_such.tif", out});
+    EXPECT_TRUE(isMinusThree(result.exitCode)) << result.exitCode;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(
+        tifftest::contains(result.errors, "An input file cannot be opened"))
+        << result.errors;
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcropCli, NonTiffInputExitsMinusThree)
+{
+    /* Characterisation: main() returns -3 when an input cannot be
+     * opened. */
+    tifftest::ScratchFiles scratch;
+    const std::string junk = scratch.add("tool_tiffcrop_cli_junk.tif");
+    const std::string out = scratch.add("tool_tiffcrop_cli_junk_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
+    const ToolResult result = runTool("tiffcrop", {junk, out});
+    EXPECT_TRUE(isMinusThree(result.exitCode)) << result.exitCode;
+    EXPECT_TRUE(tifftest::contains(result.errors, "Not a TIFF"))
+        << result.errors;
+}
+
+TEST(TiffcropCli, UnwritableOutputFails)
+{
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcrop", {imagePath("minisblack-1c-8b.tiff"),
+                             "tool_tiffcrop_cli_no_such_dir/out.tif"}),
+        1, "Unable to open output file"));
+}

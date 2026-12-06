@@ -1,0 +1,336 @@
+/*
+ * Black-box tests of the raw2tiff command-line tool (tools/raw2tiff.c),
+ * run as a child process through tool_runner.h.
+ *
+ * The tests write small raw sample files, convert them, and read the
+ * resulting TIFF back with libtiff.  "-i band" input is band sequential:
+ * every row of band 0, then every row of band 1, and so on.
+ *
+ * Pinned departures from the usual command-line contract:
+ *  - an unknown option is reported by getopt but otherwise ignored;
+ *    the conversion runs and exits 0;
+ *  - an invalid -d, -p or -i value silently selects the default
+ *    (byte samples, min-is-black, pixel interleaving).
+ *
+ * Files are named "tool_raw2tiff_<test>_*" in the working directory and
+ * removed before and after each test.
+ */
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "tiffio.h"
+#include "tool_cli.h"
+#include "tool_runner.h"
+
+using tifftest::contains;
+using tifftest::failsWith;
+using tifftest::runTool;
+using tifftest::ScratchFiles;
+using tifftest::showsUsage;
+using tifftest::Stream;
+using tifftest::ToolResult;
+
+namespace
+{
+
+const char *const kUsage = "usage: raw2tiff [options] input.raw output.tif";
+
+void writeBytes(const std::string &path, const std::vector<uint8_t> &bytes)
+{
+    std::FILE *f = std::fopen(path.c_str(), "wb");
+    ASSERT_NE(f, nullptr) << path;
+    ASSERT_EQ(std::fwrite(bytes.data(), 1, bytes.size(), f), bytes.size());
+    std::fclose(f);
+}
+
+/* A 16 x 4 greyscale ramp, one byte per sample. */
+std::vector<uint8_t> greyRamp()
+{
+    std::vector<uint8_t> bytes(16 * 4);
+    for (size_t i = 0; i < bytes.size(); i++)
+    {
+        bytes[i] = static_cast<uint8_t>(i * 3 + 1);
+    }
+    return bytes;
+}
+
+uint16_t readTag16(const std::string &path, uint32_t tag)
+{
+    uint16_t value = 0;
+    TIFF *tif = TIFFOpen(path.c_str(), "r");
+    if (tif != nullptr)
+    {
+        (void)TIFFGetFieldDefaulted(tif, tag, &value);
+        TIFFClose(tif);
+    }
+    return value;
+}
+
+uint32_t readTag32(const std::string &path, uint32_t tag)
+{
+    uint32_t value = 0;
+    TIFF *tif = TIFFOpen(path.c_str(), "r");
+    if (tif != nullptr)
+    {
+        (void)TIFFGetField(tif, tag, &value);
+        TIFFClose(tif);
+    }
+    return value;
+}
+
+/* Every decoded scanline of @p path, concatenated. */
+std::vector<uint8_t> readAllScanlines(const std::string &path)
+{
+    std::vector<uint8_t> all;
+    TIFF *tif = TIFFOpen(path.c_str(), "r");
+    if (tif == nullptr)
+    {
+        ADD_FAILURE() << "cannot open " << path;
+        return all;
+    }
+    uint32_t length = 0;
+    TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &length);
+    std::vector<uint8_t> line(static_cast<size_t>(TIFFScanlineSize(tif)));
+    for (uint32_t row = 0; row < length; row++)
+    {
+        if (TIFFReadScanline(tif, line.data(), row, 0) < 0)
+        {
+            ADD_FAILURE() << "cannot read row " << row << " of " << path;
+            break;
+        }
+        all.insert(all.end(), line.begin(), line.end());
+    }
+    TIFFClose(tif);
+    return all;
+}
+
+void runRaw2TiffOk(const std::vector<std::string> &args)
+{
+    const ToolResult result = runTool("raw2tiff", args);
+    ASSERT_EQ(result.exitCode, 0) << "raw2tiff failed; stderr:\n"
+                                  << result.errors;
+    EXPECT_FALSE(result.signalled);
+}
+
+} // namespace
+
+/* ----------------------------- raw2tiff CLI ----------------------------- */
+
+TEST(Raw2TiffCli, NoArgumentsShowsUsageAndFails)
+{
+    EXPECT_TRUE(showsUsage(runTool("raw2tiff", {}), 1, Stream::Err, kUsage));
+}
+
+TEST(Raw2TiffCli, HelpPrintsUsageOnStdoutAndSucceeds)
+{
+    EXPECT_TRUE(
+        showsUsage(runTool("raw2tiff", {"-h"}), 0, Stream::Out, kUsage));
+}
+
+TEST(Raw2TiffCli, UnknownOptionIsIgnored)
+{
+    /* Characterisation: raw2tiff has no '?' case, so getopt's
+     * complaint is the only sign of the unknown option. */
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_unknown.raw");
+    const std::string out = scratch.add("tool_raw2tiff_unknown_out.tif");
+    writeBytes(raw, greyRamp());
+    const ToolResult result =
+        runTool("raw2tiff", {"-Q", "-w", "16", "-l", "4", raw, out});
+    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(tifftest::getoptMentions(result.errors, 'Q')) << result.errors;
+    EXPECT_FALSE(contains(result.errors, kUsage)) << result.errors;
+    EXPECT_TRUE(tifftest::fileExists(out));
+}
+
+TEST(Raw2TiffCli, MissingOptionValueShowsUsageAndFails)
+{
+    EXPECT_TRUE(
+        showsUsage(runTool("raw2tiff", {"-w"}), 1, Stream::Err, kUsage));
+}
+
+TEST(Raw2TiffCli, InvalidCompressionShowsUsageAndFails)
+{
+    EXPECT_TRUE(
+        showsUsage(runTool("raw2tiff", {"-c", "bogus", "in.raw", "out.tif"}), 1,
+                   Stream::Err, kUsage));
+}
+
+TEST(Raw2TiffCli, InvalidValuesFallBackToDefaults)
+{
+    /* Characterisation: invalid values select the defaults instead of
+     * failing. */
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_invalid.raw");
+    const std::string out = scratch.add("tool_raw2tiff_invalid_out.tif");
+    writeBytes(raw, greyRamp());
+    const ToolResult result =
+        runTool("raw2tiff", {"-w", "16", "-l", "4", "-d", "bogus", "-p",
+                             "bogus", "-i", "bogus", raw, out});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(result.errors.empty()) << result.errors;
+    EXPECT_EQ(readTag16(out, TIFFTAG_BITSPERSAMPLE), 8);
+    EXPECT_EQ(readTag16(out, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_MINISBLACK);
+    EXPECT_EQ(readAllScanlines(out), greyRamp());
+}
+
+TEST(Raw2TiffCli, OneOperandShowsUsageAndFails)
+{
+    EXPECT_TRUE(
+        showsUsage(runTool("raw2tiff", {"in.raw"}), 1, Stream::Err, kUsage));
+}
+
+TEST(Raw2TiffCli, MissingInputFails)
+{
+    ScratchFiles scratch;
+    const std::string out = scratch.add("tool_raw2tiff_missing_out.tif");
+    EXPECT_TRUE(
+        failsWith(runTool("raw2tiff", {"tool_raw2tiff_no_such.raw", out}), 1,
+                  "tool_raw2tiff_no_such.raw: Cannot open input file."));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Raw2TiffCli, UnwritableOutputFails)
+{
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_unwritable.raw");
+    writeBytes(raw, greyRamp());
+    EXPECT_TRUE(
+        failsWith(runTool("raw2tiff", {"-w", "16", "-l", "4", raw,
+                                       "tool_raw2tiff_no_such_dir/out.tif"}),
+                  1, "Cannot open file for output."));
+}
+
+TEST(Raw2TiffCli, InputTooSmallFails)
+{
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_small.raw");
+    const std::string out = scratch.add("tool_raw2tiff_small_out.tif");
+    writeBytes(raw, greyRamp());
+    EXPECT_TRUE(
+        failsWith(runTool("raw2tiff", {"-w", "16", "-l", "8", raw, out}), 1,
+                  "Input file too small."));
+}
+
+/* --------------------------- raw2tiff convert --------------------------- */
+
+TEST(Raw2TiffConvert, GreyBytesBecomeTiff)
+{
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_grey.raw");
+    const std::string out = scratch.add("tool_raw2tiff_grey_out.tif");
+    writeBytes(raw, greyRamp());
+    runRaw2TiffOk({"-w", "16", "-l", "4", raw, out});
+    EXPECT_EQ(readTag32(out, TIFFTAG_IMAGEWIDTH), 16u);
+    EXPECT_EQ(readTag32(out, TIFFTAG_IMAGELENGTH), 4u);
+    EXPECT_EQ(readTag16(out, TIFFTAG_SAMPLESPERPIXEL), 1);
+    EXPECT_EQ(readAllScanlines(out), greyRamp());
+}
+
+TEST(Raw2TiffConvert, HeaderIsSkipped)
+{
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_header.raw");
+    const std::string out = scratch.add("tool_raw2tiff_header_out.tif");
+    std::vector<uint8_t> bytes(8, 0xEE);
+    const std::vector<uint8_t> ramp = greyRamp();
+    bytes.insert(bytes.end(), ramp.begin(), ramp.end());
+    writeBytes(raw, bytes);
+    runRaw2TiffOk({"-H", "8", "-w", "16", "-l", "4", raw, out});
+    EXPECT_EQ(readAllScanlines(out), ramp);
+}
+
+TEST(Raw2TiffConvert, PixelAndBandInterleavingAgree)
+{
+    constexpr uint32_t width = 4;
+    constexpr uint32_t length = 2;
+    constexpr uint32_t bands = 3;
+    std::vector<uint8_t> pixel; /* row, column, band */
+    std::vector<uint8_t> band;  /* band, row, column */
+    for (uint32_t row = 0; row < length; row++)
+    {
+        for (uint32_t col = 0; col < width; col++)
+        {
+            for (uint32_t b = 0; b < bands; b++)
+            {
+                pixel.push_back(static_cast<uint8_t>(b * 100 + row * 10 + col));
+            }
+        }
+    }
+    for (uint32_t b = 0; b < bands; b++)
+    {
+        for (uint32_t row = 0; row < length; row++)
+        {
+            for (uint32_t col = 0; col < width; col++)
+            {
+                band.push_back(static_cast<uint8_t>(b * 100 + row * 10 + col));
+            }
+        }
+    }
+    ScratchFiles scratch;
+    const std::string pixelRaw = scratch.add("tool_raw2tiff_pixel.raw");
+    const std::string bandRaw = scratch.add("tool_raw2tiff_band.raw");
+    const std::string pixelOut = scratch.add("tool_raw2tiff_pixel_out.tif");
+    const std::string bandOut = scratch.add("tool_raw2tiff_band_out.tif");
+    writeBytes(pixelRaw, pixel);
+    writeBytes(bandRaw, band);
+    runRaw2TiffOk({"-w", "4", "-l", "2", "-b", "3", "-p", "rgb", "-i", "pixel",
+                   pixelRaw, pixelOut});
+    runRaw2TiffOk({"-w", "4", "-l", "2", "-b", "3", "-p", "rgb", "-i", "band",
+                   bandRaw, bandOut});
+    EXPECT_EQ(readTag16(pixelOut, TIFFTAG_SAMPLESPERPIXEL), 3);
+    EXPECT_EQ(readTag16(pixelOut, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_RGB);
+    EXPECT_EQ(readAllScanlines(pixelOut), pixel);
+    EXPECT_EQ(readAllScanlines(bandOut), pixel);
+}
+
+TEST(Raw2TiffConvert, SixteenBitSwap)
+{
+    /* Write each 16-bit sample byte-swapped relative to this host, so
+     * that -s restores the intended values whatever the host order. */
+    const uint16_t values[] = {0x0102, 0x0304, 0xA0B0, 0xFFFE};
+    std::vector<uint8_t> bytes;
+    for (uint16_t value : values)
+    {
+        const uint16_t swapped =
+            static_cast<uint16_t>((value >> 8) | (value << 8));
+        const uint8_t *p = reinterpret_cast<const uint8_t *>(&swapped);
+        bytes.push_back(p[0]);
+        bytes.push_back(p[1]);
+    }
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_swap.raw");
+    const std::string out = scratch.add("tool_raw2tiff_swap_out.tif");
+    writeBytes(raw, bytes);
+    runRaw2TiffOk({"-w", "4", "-l", "1", "-d", "short", "-s", raw, out});
+    EXPECT_EQ(readTag16(out, TIFFTAG_BITSPERSAMPLE), 16);
+    const std::vector<uint8_t> decoded = readAllScanlines(out);
+    ASSERT_EQ(decoded.size(), sizeof(values));
+    const uint16_t *samples =
+        reinterpret_cast<const uint16_t *>(decoded.data());
+    for (size_t i = 0; i < 4; i++)
+    {
+        EXPECT_EQ(samples[i], values[i]) << "sample " << i;
+    }
+}
+
+TEST(Raw2TiffConvert, LengthIsInferredFromFileSize)
+{
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_guess.raw");
+    const std::string out = scratch.add("tool_raw2tiff_guess_out.tif");
+    writeBytes(raw, greyRamp());
+    const ToolResult result = runTool("raw2tiff", {"-w", "16", raw, out});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_TRUE(contains(result.errors, "Height is guessed as 4."))
+        << result.errors;
+    EXPECT_EQ(readTag32(out, TIFFTAG_IMAGELENGTH), 4u);
+    EXPECT_EQ(readAllScanlines(out), greyRamp());
+}
