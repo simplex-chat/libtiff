@@ -163,6 +163,7 @@ set(libtiff_tools
 
 install(TARGETS ${libtiff_tools}
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+tiff_install_pdb(${libtiff_tools})
 
 if(OPENGL_SUPPORT)
   add_executable(tiffgt ../placeholder.h)
@@ -172,6 +173,7 @@ if(OPENGL_SUPPORT)
 
   install(TARGETS tiffgt
           RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+  tiff_install_pdb(tiffgt)
 endif()
 
 # Apply C++ compatibility mode to all tool targets if enabled

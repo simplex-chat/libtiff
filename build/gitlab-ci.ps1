@@ -244,6 +244,36 @@ function Invoke-CMakeInstall {
     }
 }
 
+function Test-InstalledPdb {
+    Write-Header "Checking Installed PDB Files"
+
+    # Only a Debug build writes PDB files; Release has no debug information.
+    if ($BuildType -ne "Debug") {
+        Write-Host "Skipping PDB check for $BuildType build"
+        return
+    }
+
+    # A DLL or executable has its linker PDB in bin; a static library has
+    # its compiler PDB beside the .lib in lib.
+    if ($LinkType.ToLower() -eq "static") {
+        $expected = @("lib\tiffd.pdb")
+    } else {
+        $expected = @("bin\tiffd.pdb")
+    }
+    $expected += "bin\tiffinfo.pdb"
+    if (Test-Path (Join-Path $InstallDir "lib\tiffxxd.lib")) {
+        $expected += "lib\tiffxxd.pdb"
+    }
+
+    foreach ($pdb in $expected) {
+        $path = Join-Path $InstallDir $pdb
+        if (-not (Test-Path $path)) {
+            throw "Installed PDB file not found: $path"
+        }
+        Write-Host "Found $path"
+    }
+}
+
 function Invoke-CTest {
     Write-Header "Running Tests"
 
@@ -426,6 +456,7 @@ Initialize-VisualStudio
 Invoke-CMakeConfigure
 Invoke-CMakeBuild
 Invoke-CMakeInstall
+Test-InstalledPdb
 Invoke-CTest
 Invoke-TestProjectBuild
 
