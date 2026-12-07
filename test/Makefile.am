@@ -95,6 +95,7 @@ IMAGES_EXTRA_DIST = \
 	images/tiff_with_subifd_chain.tif \
 	images/test_ifd_loop_to_self.tif \
 	images/test_ifd_loop_to_first.tif \
+	images/tiffcrop-ubsan-repro.tif \
 	images/test_two_ifds.tif \
 	images/test_ifd_loop_subifd.tif \
 	images/webp_lossless_rgba_alpha_fully_opaque.tif \
