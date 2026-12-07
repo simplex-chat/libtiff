@@ -541,10 +541,9 @@ static int CheckReachedCounters(TIFF *tif, const char *module,
  * @ingroup libtiff_private_fax
  *
  * Keeps a truncated or damaged strip from handing back whatever the
- * caller's memory happened to contain. Does nothing without a caller buffer:
- * when a custom fill callback is used instead (see TIFFReadEncodedStrip()),
- * buf is a bogus pointer that the decode loop has advanced past NULL, so
- * the decoder records whether a buffer was supplied before it starts.
+ * caller's memory happened to contain. Does nothing without a caller buffer,
+ * which is allowed when a custom fill callback is used instead (see
+ * TIFFReadEncodedStrip()).
  *
  * @param[in] has_buf Nonzero if the caller supplied an output buffer.
  * @param[out] buf Current output position; ignored when @p has_buf is zero.
@@ -593,8 +592,8 @@ static int Fax3Decode1D(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
 {
     DECLARE_STATE(tif, sp, "Fax3Decode1D");
     (void)s;
-    /* buf is advanced as rows are decoded, so whether the caller supplied a
-     * buffer at all has to be remembered here. */
+    /* A custom fill callback may be used without a caller buffer (see
+     * TIFFReadEncodedStrip()); buf is then NULL and must not be advanced. */
     const int has_buf = (buf != NULL);
     if (occ % sp->b.rowbytes)
     {
@@ -623,7 +622,10 @@ RETRY_WITHOUT_EOL_1D:
         SYNC_EOL(EOF1D, RETRY_WITHOUT_EOL_1D);
         EXPAND1D(EOF1Da);
         (*sp->fill)(buf, thisrun, pa, (uint32_t)lastx);
-        buf += sp->b.rowbytes;
+        if (has_buf)
+        {
+            buf += sp->b.rowbytes;
+        }
         occ -= sp->b.rowbytes;
         sp->line++;
         continue;
@@ -688,8 +690,8 @@ static int Fax3Decode2D(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
     DECLARE_STATE_2D(tif, sp, "Fax3Decode2D");
     int is1D; /* current line is 1d/2d-encoded */
     (void)s;
-    /* buf is advanced as rows are decoded, so whether the caller supplied a
-     * buffer at all has to be remembered here. */
+    /* A custom fill callback may be used without a caller buffer (see
+     * TIFFReadEncodedStrip()); buf is then NULL and must not be advanced. */
     const int has_buf = (buf != NULL);
     if (occ % sp->b.rowbytes)
     {
@@ -742,7 +744,10 @@ RETRY_WITHOUT_EOL_2D:
             SETVALUE(0); /* imaginary change for reference */
         }
         SWAP(uint32_t *, sp->curruns, sp->refruns);
-        buf += sp->b.rowbytes;
+        if (has_buf)
+        {
+            buf += sp->b.rowbytes;
+        }
         occ -= sp->b.rowbytes;
         sp->line++;
         continue;
@@ -2542,8 +2547,8 @@ static int Fax4Decode(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
 {
     DECLARE_STATE_2D(tif, sp, "Fax4Decode");
     (void)s;
-    /* buf is advanced as rows are decoded, so whether the caller supplied a
-     * buffer at all has to be remembered here. */
+    /* A custom fill callback may be used without a caller buffer (see
+     * TIFFReadEncodedStrip()); buf is then NULL and must not be advanced. */
     const int has_buf = (buf != NULL);
     if (occ % sp->b.rowbytes)
     {
@@ -2587,7 +2592,10 @@ static int Fax4Decode(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
         (*sp->fill)(buf, thisrun, pa, (uint32_t)lastx);
         SETVALUE(0); /* imaginary change for reference */
         SWAP(uint32_t *, sp->curruns, sp->refruns);
-        buf += sp->b.rowbytes;
+        if (has_buf)
+        {
+            buf += sp->b.rowbytes;
+        }
         occ -= sp->b.rowbytes;
         sp->line++;
         continue;
@@ -2807,8 +2815,8 @@ static int Fax3DecodeRLE(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
     int mode = sp->b.mode;
     int unexpectedBefore; /* bad code word count at the start of the row */
     (void)s;
-    /* buf is advanced as rows are decoded, so whether the caller supplied a
-     * buffer at all has to be remembered here. */
+    /* A custom fill callback may be used without a caller buffer (see
+     * TIFFReadEncodedStrip()); buf is then NULL and must not be advanced. */
     const int has_buf = (buf != NULL);
     if (occ % sp->b.rowbytes)
     {
@@ -2876,7 +2884,10 @@ static int Fax3DecodeRLE(TIFF *tif, uint8_t *buf, tmsize_t occ, uint16_t s)
                 ClrBits(n);
             }
         }
-        buf += sp->b.rowbytes;
+        if (has_buf)
+        {
+            buf += sp->b.rowbytes;
+        }
         occ -= sp->b.rowbytes;
         sp->line++;
         continue;

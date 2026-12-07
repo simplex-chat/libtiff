@@ -1036,3 +1036,93 @@ TEST_F(Fax, DecodersZeroThePaddingBitsOfEachRow)
         }
     }
 }
+
+namespace
+{
+
+/* Rows seen by recordingFill(): each row rebuilt from its runs as packed
+ * MSB-first bits, black (the odd runs) set, padding bits zero. */
+std::vector<std::vector<uint8_t>> g_filledRows;
+bool g_fillSawBuffer = false;
+
+void recordingFill(unsigned char *buf, uint32_t *runs, uint32_t *erun,
+                   uint32_t lastx)
+{
+    if (buf != nullptr)
+    {
+        g_fillSawBuffer = true;
+    }
+    std::vector<uint8_t> row(rowBytes(lastx), 0);
+    uint32_t x = 0;
+    bool black = false;
+    for (uint32_t *run = runs; run < erun && x < lastx; run++)
+    {
+        const uint32_t end = std::min(lastx, x + *run);
+        for (; x < end; x++)
+        {
+            if (black)
+            {
+                row[x / 8] |= static_cast<uint8_t>(0x80 >> (x % 8));
+            }
+        }
+        black = !black;
+    }
+    g_filledRows.push_back(row);
+}
+
+} // namespace
+
+/*
+ * TIFFReadEncodedStrip() accepts a NULL buffer when TIFFTAG_FAXFILLFUNC
+ * supplies a fill function that does not write to it, as fax2ps does. The
+ * decoders must then pass NULL for every row without advancing it, which
+ * is undefined behaviour (issue #900); the sanitizer builds detect that.
+ */
+TEST_F(Fax, FillFuncWithNullBufferSeesEveryRow)
+{
+    static const struct
+    {
+        uint16_t compression;
+        uint32_t g3opts;
+    } kCodecs[] = {
+        {COMPRESSION_CCITTRLE, 0},
+        {COMPRESSION_CCITTRLEW, 0},
+        {COMPRESSION_CCITTFAX3, 0},
+        {COMPRESSION_CCITTFAX3, GROUP3OPT_2DENCODING},
+        {COMPRESSION_CCITTFAX4, 0},
+    };
+    constexpr uint32_t kWidth = 31;
+    constexpr uint32_t kLength = 8;
+    const std::vector<uint8_t> pixels = patternRows(kWidth, kLength);
+    const size_t stride = rowBytes(kWidth);
+
+    for (const auto &codec : kCodecs)
+    {
+        SCOPED_TRACE(::testing::Message() << "compression " << codec.compression
+                                          << ", options " << codec.g3opts);
+        MemoryTiff mem;
+        ASSERT_NO_FATAL_FAILURE(writeFaxImage(mem, codec.compression, kWidth,
+                                              kLength, kLength, pixels,
+                                              codec.g3opts));
+        ErrorCapture cap;
+        TIFF *r = mem.open("r", cap.options());
+        ASSERT_NE(r, nullptr);
+        ASSERT_EQ(TIFFSetField(r, TIFFTAG_FAXFILLFUNC, recordingFill), 1);
+        g_filledRows.clear();
+        g_fillSawBuffer = false;
+        EXPECT_EQ(TIFFReadEncodedStrip(r, 0, nullptr, -1),
+                  static_cast<tmsize_t>(stride * kLength));
+        TIFFClose(r);
+
+        EXPECT_FALSE(g_fillSawBuffer);
+        ASSERT_EQ(g_filledRows.size(), kLength);
+        for (uint32_t y = 0; y < kLength; y++)
+        {
+            const uint8_t *row = pixels.data() + y * stride;
+            const std::vector<uint8_t> want(row, row + stride);
+            EXPECT_EQ(g_filledRows[y], want) << "row " << y;
+        }
+        EXPECT_TRUE(cap.errors().empty());
+        EXPECT_TRUE(cap.warnings().empty());
+    }
+}
