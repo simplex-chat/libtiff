@@ -50,6 +50,10 @@ struct Layout
     bool tiled = false;
     uint32_t rowsPerStrip = 8;
     uint32_t tileSize = 16;
+    uint16_t photometric = 0;
+    bool setSubsampling = false;
+    uint16_t hSub = 1;
+    uint16_t vSub = 1;
 };
 
 /* The value of sample s of source pixel (x, y). */
@@ -84,9 +88,16 @@ bool writeInput(const std::string &path, const Layout &l)
     TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8);
     TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, l.spp);
     TIFFSetField(tif, TIFFTAG_PLANARCONFIG, l.planar);
-    TIFFSetField(tif, TIFFTAG_PHOTOMETRIC,
-                 l.spp == 3 ? PHOTOMETRIC_RGB : PHOTOMETRIC_MINISBLACK);
+    const uint16_t photo =
+        l.photometric != 0
+            ? l.photometric
+            : (l.spp == 3 ? PHOTOMETRIC_RGB : PHOTOMETRIC_MINISBLACK);
+    TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, photo);
     TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_NONE);
+    if (l.setSubsampling)
+    {
+        TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, l.hSub, l.vSub);
+    }
     bool ok = true;
     const bool separate = l.planar == PLANARCONFIG_SEPARATE;
     const uint32_t planes = separate ? l.spp : 1;
@@ -557,6 +568,82 @@ TEST(AddtiffoOverviews, TiledRgbSeparate)
     l.planar = PLANARCONFIG_SEPARATE;
     l.tiled = true;
     expectOverviews("tiled_rgb_sep", l, {2, 4, 8});
+}
+
+/* Issue #1043: PHOTOMETRIC_ITULAB uses unsubsampled strile sizing in
+ * libtiff, so addtiffo must not treat it as YCbCr-subsampled even when
+ * YCbCrSubsampling is present or omitted. */
+TEST(AddtiffoOverviews, StripItulabWithSubsampling)
+{
+    Layout l;
+    l.spp = 3;
+    l.photometric = PHOTOMETRIC_ITULAB;
+    l.setSubsampling = true;
+    l.hSub = 16;
+    l.vSub = 16;
+    expectOverviews("strip_itulab_sub", l, {2, 4});
+    expectOverviews("strip_itulab_sub_avg", l, {2, 4}, Resampling::average);
+}
+
+TEST(AddtiffoOverviews, StripItulabWithoutSubsampling)
+{
+    Layout l;
+    l.spp = 3;
+    l.photometric = PHOTOMETRIC_ITULAB;
+    expectOverviews("strip_itulab_def", l, {2, 4});
+    expectOverviews("strip_itulab_def_avg", l, {2, 4}, Resampling::average);
+}
+
+TEST(AddtiffoOverviews, TiledItulabWithSubsampling)
+{
+    Layout l;
+    l.spp = 3;
+    l.tiled = true;
+    l.photometric = PHOTOMETRIC_ITULAB;
+    l.setSubsampling = true;
+    l.hSub = 8;
+    l.vSub = 8;
+    expectOverviews("tiled_itulab_sub", l, {2, 4});
+}
+
+/* Issue #1043: when TIFFTAG_YCBCRSUBSAMPLING is omitted on a YCbCr
+ * image, addtiffo must use TIFFGetFieldDefaulted() (2x2) rather than
+ * reading uninitialized subsampling factors. */
+TEST(AddtiffoOverviews, StripYCbCrDefaultSubsampling)
+{
+    const std::string path = "tool_addtiffo_ycbcr_def.tif";
+    TIFF *tif = TIFFOpen(path.c_str(), "w");
+    ASSERT_NE(tif, nullptr);
+    TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, 32);
+    TIFFSetField(tif, TIFFTAG_IMAGELENGTH, 32);
+    TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8);
+    TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3);
+    TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
+    TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_YCBCR);
+    TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_NONE);
+    TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 32);
+    const tmsize_t stripBytes = TIFFStripSize(tif);
+    ASSERT_GT(stripBytes, 0);
+    std::vector<unsigned char> strip(static_cast<size_t>(stripBytes), 0x42);
+    ASSERT_EQ(TIFFWriteEncodedStrip(tif, 0, strip.data(), stripBytes),
+              stripBytes);
+    TIFFClose(tif);
+
+    ToolResult result = runTool("addtiffo", {path, "2"});
+    EXPECT_EQ(result.exitCode, 0) << "stderr:\n" << result.errors;
+    EXPECT_EQ(directoryCount(path), 2u);
+
+    tif = TIFFOpen(path.c_str(), "r");
+    ASSERT_NE(tif, nullptr);
+    ASSERT_TRUE(TIFFSetDirectory(tif, 1));
+    uint16_t hSub = 0;
+    uint16_t vSub = 0;
+    TIFFGetFieldDefaulted(tif, TIFFTAG_YCBCRSUBSAMPLING, &hSub, &vSub);
+    EXPECT_EQ(hSub, 2u);
+    EXPECT_EQ(vSub, 2u);
+    TIFFClose(tif);
+
+    (void)std::remove(path.c_str());
 }
 
 TEST(AddtiffoOverviews, DefaultFactors)

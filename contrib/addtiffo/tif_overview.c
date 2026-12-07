@@ -296,7 +296,7 @@ uint32_t TIFF_WriteOverview(TIFF *hTIFF, uint32_t nXSize, uint32_t nYSize,
 
     TIFFSetField(hTIFF, TIFFTAG_SUBFILETYPE, FILETYPE_REDUCEDIMAGE);
 
-    if (nPhotometric == PHOTOMETRIC_YCBCR || nPhotometric == PHOTOMETRIC_ITULAB)
+    if (nPhotometric == PHOTOMETRIC_YCBCR)
     {
         TIFFSetField(hTIFF, TIFFTAG_YCBCRSUBSAMPLING, nHorSubsampling,
                      nVerSubsampling);
@@ -725,10 +725,11 @@ static void TIFF_DownSample(TIFF *hTIFF, unsigned char *pabySrcTile,
 /*                     TIFF_DownSample_Subsampled()                     */
 /************************************************************************/
 static void TIFF_DownSample_Subsampled(
-    unsigned char *pabySrcTile, int nSample, uint32_t nBlockXSize,
-    uint32_t nBlockYSize, unsigned char *pabyOTile, uint32_t nOBlockXSize,
-    uint32_t nOBlockYSize, uint32_t nTXOff, uint32_t nTYOff, int nOMult,
-    const char *pszResampling, int nHorSubsampling, int nVerSubsampling)
+    const unsigned char *pabySrcTile, size_t nSrcBytes, int nSample,
+    uint32_t nBlockXSize, uint32_t nBlockYSize, unsigned char *pabyOTile,
+    size_t nDstBytes, uint32_t nOBlockXSize, uint32_t nOBlockYSize,
+    uint32_t nTXOff, uint32_t nTYOff, int nOMult, const char *pszResampling,
+    int nHorSubsampling, int nVerSubsampling)
 {
     /* TODO: test with variety of subsampling values, and incovinient tile/strip
      * sizes */
@@ -750,7 +751,8 @@ static void TIFF_DownSample_Subsampled(
     uint64_t nCummulatorCount;
     uint64_t nTmp;
 
-    if (nOMult <= 0 || nHorSubsampling <= 0 || nVerSubsampling <= 0)
+    if (pabySrcTile == NULL || pabyOTile == NULL || nOMult <= 0 ||
+        nHorSubsampling <= 0 || nVerSubsampling <= 0)
     {
         return;
     }
@@ -823,10 +825,12 @@ static void TIFF_DownSample_Subsampled(
                             nDestY, nDestX, nHorSubsamplingU, nVerSubsamplingU,
                             nDestSampleRowSizeU, nSampleBlockSizeU,
                             &nDstOffset) ||
+                        nDstOffset >= nDstBytes ||
                         !TIFFOverviewPackedOffset(
                             nSourceY, nSourceX, nHorSubsamplingU,
                             nVerSubsamplingU, nSourceSampleRowSizeU,
-                            nSampleBlockSizeU, &nSrcOffset))
+                            nSampleBlockSizeU, &nSrcOffset) ||
+                        nSrcOffset >= nSrcBytes)
                     {
                         return;
                     }
@@ -895,10 +899,13 @@ static void TIFF_DownSample_Subsampled(
                             nSampleBlockSizeU,
                             (uint32_t)nSampleOffsetInSampleBlock,
                             &nDstOffset) ||
+                        nDstOffset >= nDstBytes ||
                         !TIFFOverviewSampleOffset(
                             nSourceY, nSourceX, nSourceSampleRowSizeU,
                             nSampleBlockSizeU,
-                            (uint32_t)nSampleOffsetInSampleBlock, &nSrcOffset))
+                            (uint32_t)nSampleOffsetInSampleBlock,
+                            &nSrcOffset) ||
+                        nSrcOffset >= nSrcBytes)
                     {
                         return;
                     }
@@ -972,6 +979,7 @@ static void TIFF_DownSample_Subsampled(
                                     nSourceYSec, nSourceXSec, nHorSubsamplingU,
                                     nVerSubsamplingU, nSourceSampleRowSizeU,
                                     nSampleBlockSizeU, &nSrcOffset) ||
+                                nSrcOffset >= nSrcBytes ||
                                 nCummulator >
                                     UINT64_MAX - pabySrcTile[nSrcOffset])
                             {
@@ -987,7 +995,8 @@ static void TIFF_DownSample_Subsampled(
                         !TIFFOverviewPackedOffset(
                             nDestY, nDestX, nHorSubsamplingU, nVerSubsamplingU,
                             nDestSampleRowSizeU, nSampleBlockSizeU,
-                            &nDstOffset))
+                            &nDstOffset) ||
+                        nDstOffset >= nDstBytes)
                     {
                         return;
                     }
@@ -1085,6 +1094,7 @@ static void TIFF_DownSample_Subsampled(
                                     nSourceSampleRowSizeU, nSampleBlockSizeU,
                                     (uint32_t)nSampleOffsetInSampleBlock,
                                     &nSrcOffset) ||
+                                nSrcOffset >= nSrcBytes ||
                                 nCummulator >
                                     UINT64_MAX - pabySrcTile[nSrcOffset])
                             {
@@ -1100,7 +1110,9 @@ static void TIFF_DownSample_Subsampled(
                         !TIFFOverviewSampleOffset(
                             nDestY, nDestX, nDestSampleRowSizeU,
                             nSampleBlockSizeU,
-                            (uint32_t)nSampleOffsetInSampleBlock, &nDstOffset))
+                            (uint32_t)nSampleOffsetInSampleBlock,
+                            &nDstOffset) ||
+                        nDstOffset >= nDstBytes)
                     {
                         return;
                     }
@@ -1147,6 +1159,7 @@ int TIFF_ProcessFullResBlock(TIFF *hTIFF, int nPlanarConfig, int bSubsampled,
 
 {
     int iOverview, iSample;
+    size_t nSrcBytes = 0;
 
     for (iSample = 0; iSample < nSamples; iSample++)
     {
@@ -1164,6 +1177,7 @@ int TIFF_ProcessFullResBlock(TIFF *hTIFF, int nPlanarConfig, int bSubsampled,
                 {
                     return 0;
                 }
+                nSrcBytes = (size_t)nTileSize;
                 if (TIFFReadEncodedTile(hTIFF,
                                         TIFFComputeTile(hTIFF, nSXOff, nSYOff,
                                                         0, (tsample_t)iSample),
@@ -1179,6 +1193,7 @@ int TIFF_ProcessFullResBlock(TIFF *hTIFF, int nPlanarConfig, int bSubsampled,
                 {
                     return 0;
                 }
+                nSrcBytes = (size_t)nStripSize;
 
                 if (TIFFReadEncodedStrip(
                         hTIFF,
@@ -1222,9 +1237,12 @@ int TIFF_ProcessFullResBlock(TIFF *hTIFF, int nPlanarConfig, int bSubsampled,
 
             if (bSubsampled)
             {
+                size_t nDstBytes = 0;
+
                 pabyOTile =
                     TIFFGetOvrBlock_Subsampled(poRBI, (int)nOXOff, (int)nOYOff);
-                if (pabyOTile == NULL)
+                if (pabyOTile == NULL ||
+                    !TIFFOverviewToSize(poRBI->nBytesPerBlock, &nDstBytes))
                 {
                     return 0;
                 }
@@ -1238,10 +1256,10 @@ int TIFF_ProcessFullResBlock(TIFF *hTIFF, int nPlanarConfig, int bSubsampled,
                 malloc_chain_check(1);
 #endif
                 TIFF_DownSample_Subsampled(
-                    pabySrcTile, iSample, nBlockXSize, nBlockYSize, pabyOTile,
-                    poRBI->nBlockXSize, poRBI->nBlockYSize, nTXOff, nTYOff,
-                    (int)nOMult, pszResampling, nHorSubsampling,
-                    nVerSubsampling);
+                    pabySrcTile, nSrcBytes, iSample, nBlockXSize, nBlockYSize,
+                    pabyOTile, nDstBytes, poRBI->nBlockXSize,
+                    poRBI->nBlockYSize, nTXOff, nTYOff, (int)nOMult,
+                    pszResampling, nHorSubsampling, nVerSubsampling);
 #ifdef DBMALLOC
                 malloc_chain_check(1);
 #endif
@@ -1644,7 +1662,7 @@ int TIFFBuildOverviews(TIFF *hTIFF, int nOverviews, int *panOvList,
     uint16_t nBitsPerPixel, nPhotometric, nCompressFlag, nSamples,
         nPlanarConfig, nSampleFormat;
     int bSubsampled;
-    uint16_t nHorSubsampling, nVerSubsampling;
+    uint16_t nHorSubsampling = 1, nVerSubsampling = 1;
     int bTiled, i;
     uint32_t nSXOff, nSYOff;
     unsigned char *pabySrcTile = NULL;
@@ -1675,7 +1693,7 @@ int TIFFBuildOverviews(TIFF *hTIFF, int nOverviews, int *panOvList,
     TIFFGetFieldDefaulted(hTIFF, TIFFTAG_COMPRESSION, &nCompressFlag);
     TIFFGetFieldDefaulted(hTIFF, TIFFTAG_SAMPLEFORMAT, &nSampleFormat);
 
-    if (nPhotometric == PHOTOMETRIC_YCBCR || nPhotometric == PHOTOMETRIC_ITULAB)
+    if (nPhotometric == PHOTOMETRIC_YCBCR)
     {
         if (nBitsPerPixel != 8 || nSamples != 3 ||
             nPlanarConfig != PLANARCONFIG_CONTIG ||
@@ -1694,10 +1712,19 @@ int TIFFBuildOverviews(TIFF *hTIFF, int nOverviews, int *panOvList,
             goto cleanup;
         }
         bSubsampled = 1;
-        TIFFGetField(hTIFF, TIFFTAG_YCBCRSUBSAMPLING, &nHorSubsampling,
-                     &nVerSubsampling);
-        /* TODO: find out if maybe TIFFGetFieldDefaulted is better choice for
-         * YCbCrSubsampling tag */
+        TIFFGetFieldDefaulted(hTIFF, TIFFTAG_YCBCRSUBSAMPLING, &nHorSubsampling,
+                              &nVerSubsampling);
+        if ((nHorSubsampling != 1 && nHorSubsampling != 2 &&
+             nHorSubsampling != 4) ||
+            (nVerSubsampling != 1 && nVerSubsampling != 2 &&
+             nVerSubsampling != 4))
+        {
+            TIFFErrorExt(
+                TIFFClientdata(hTIFF), "TIFFBuildOverviews",
+                "File `%s' has an unsupported subsampling configuration.\n",
+                TIFFFileName(hTIFF));
+            goto cleanup;
+        }
     }
     else
     {
