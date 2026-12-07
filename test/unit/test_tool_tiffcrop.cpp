@@ -582,7 +582,7 @@ TEST(TiffcropDirectoryCount, ZeroDirectoriesRejected)
 }
 
 /* Regression test for signed-shift undefined behaviour in the 24/32-bit
- * extract and flip paths.  The input has sample bytes >= 0x80, which
+ * extract, flip and rotation paths.  The input has sample bytes >= 0x80, which
  * overflowed an int in expressions like (src[0] << 24).  The shift does
  * not change the output, so a plain build passes either way; a build with
  * -fsanitize=undefined -fno-sanitize-recover=undefined aborts without the
@@ -602,6 +602,9 @@ TEST(TiffcropShiftUb, ExtractAndFlipHighBitBytes)
 
     runTiffcropOk({"-F", "both", source, flipped});
     EXPECT_TRUE(structurallySound(flipped));
+
+    runTiffcropOk({"-R90", source, out});
+    EXPECT_TRUE(structurallySound(out));
 
     std::remove(out.c_str());
     std::remove(flipped.c_str());
