@@ -1273,14 +1273,12 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                  */
                 fromskew = (int32_t)(tw - (wcpy - tocol));
                 this_tw = (uint32_t)((int32_t)tw - fromskew);
-                int64_t re_skew =
-                    (int64_t)toskew + (int64_t)fromskew;
+                int64_t re_skew = (int64_t)toskew + (int64_t)fromskew;
                 if (re_skew > INT_MAX || re_skew < INT_MIN)
                 {
-                    TIFFErrorExtR(
-                        tif, module,
-                        "%s: %s %" PRId64, TIFFFileName(tif),
-                        "Invalid right-edge skew", re_skew);
+                    TIFFErrorExtR(tif, module, "%s: %s %" PRId64,
+                                  TIFFFileName(tif), "Invalid right-edge skew",
+                                  re_skew);
                     ret = 0;
                     break;
                 }
@@ -1495,8 +1493,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                 break;
             }
             if (colorchannels > 1 &&
-                TIFFReadTile(tif, p1, col,
-                             (row + (uint32_t)img->row_offset), 0,
+                TIFFReadTile(tif, p1, col, (row + (uint32_t)img->row_offset), 0,
                              (uint16_t)1) == (tmsize_t)(-1) &&
                 img->stoponerr)
             {
@@ -1504,8 +1501,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                 break;
             }
             if (colorchannels > 1 &&
-                TIFFReadTile(tif, p2, col,
-                             (row + (uint32_t)img->row_offset), 0,
+                TIFFReadTile(tif, p2, col, (row + (uint32_t)img->row_offset), 0,
                              (uint16_t)2) == (tmsize_t)(-1) &&
                 img->stoponerr)
             {
@@ -1513,8 +1509,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                 break;
             }
             if (alpha &&
-                TIFFReadTile(tif, pa, col,
-                             (row + (uint32_t)img->row_offset), 0,
+                TIFFReadTile(tif, pa, col, (row + (uint32_t)img->row_offset), 0,
                              (uint16_t)colorchannels) == (tmsize_t)(-1) &&
                 img->stoponerr)
             {
@@ -1527,8 +1522,7 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
             /* Compute the tile-internal start offset in 64-bit as in
              * gtTileContig(). Each sample plane is tilesize bytes, so the
              * offset must lie within one plane. */
-            const uint32_t trow =
-                (row + (uint32_t)img->row_offset) % th;
+            const uint32_t trow = (row + (uint32_t)img->row_offset) % th;
             const tmsize_t trowsize = TIFFTileRowSize(tif);
             if (trowsize <= 0)
             {
@@ -1553,14 +1547,12 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                  */
                 fromskew = (int32_t)(tw - (wcpy - tocol));
                 this_tw = (uint32_t)((int32_t)tw - fromskew);
-                int64_t re_skew =
-                    (int64_t)toskew + (int64_t)fromskew;
+                int64_t re_skew = (int64_t)toskew + (int64_t)fromskew;
                 if (re_skew > INT_MAX || re_skew < INT_MIN)
                 {
-                    TIFFErrorExtR(
-                        tif, module,
-                        "%s: %s %" PRId64, TIFFFileName(tif),
-                        "Invalid right-edge skew", re_skew);
+                    TIFFErrorExtR(tif, module, "%s: %s %" PRId64,
+                                  TIFFFileName(tif), "Invalid right-edge skew",
+                                  re_skew);
                     ret = 0;
                     break;
                 }
@@ -1743,8 +1735,8 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
         /* rowstoread = number of rows within current strip from
          * current row till end of strip.
          * -> rowsFromRowToStripEnd */
-        rowstoread = rowsperstrip -
-                     (row + (uint32_t)img->row_offset) % rowsperstrip;
+        rowstoread =
+            rowsperstrip - (row + (uint32_t)img->row_offset) % rowsperstrip;
         /* nrow, nrowsub = number of rows to read within current row-loop.
          * -> rowsToRead, rowsToReadSub */
         nrow = row + rowstoread > hcpy ? hcpy - row : rowstoread;
@@ -1756,8 +1748,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
         /* temp = number of rows to read from beginning of current strip over
          * current row till last row to read within current strip.
          * -> rowsToReadFromStripStart */
-        temp =
-            (row + (uint32_t)img->row_offset) % rowsperstrip + nrowsub;
+        temp = (row + (uint32_t)img->row_offset) % rowsperstrip + nrowsub;
         size_to_read = TIFFVStripSize(tif, temp);
         if (size_to_read <= 0)
         {
@@ -1767,8 +1758,7 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
         }
         if (_TIFFReadEncodedStripAndAllocBuffer(
                 tif,
-                TIFFComputeStrip(tif,
-                                 (row + (uint32_t)img->row_offset), 0),
+                TIFFComputeStrip(tif, (row + (uint32_t)img->row_offset), 0),
                 (void **)(&buf), maxstripsize,
                 size_to_read) == (tmsize_t)(-1) &&
             (buf == NULL || img->stoponerr))
@@ -1954,8 +1944,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
     {
         uint32_t temp;
         rowstoread =
-            rowsperstrip -
-            ((row + (uint32_t)img->row_offset) % rowsperstrip);
+            rowsperstrip - ((row + (uint32_t)img->row_offset) % rowsperstrip);
         nrow = row + rowstoread > hcpy ? hcpy - row : rowstoread;
         offset_row = (row + (uint32_t)img->row_offset);
         temp = (row + (uint32_t)img->row_offset) % rowsperstrip + nrow;
@@ -2028,8 +2017,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
          * gtStripContig(); each sample plane is stripsize bytes, so the
          * offset must lie within one plane. */
         const uint64_t pos64 =
-            (uint64_t)((row + (uint32_t)img->row_offset) %
-                       rowsperstrip) *
+            (uint64_t)((row + (uint32_t)img->row_offset) % rowsperstrip) *
                 (uint64_t)scanline +
             ((uint64_t)(uint32_t)img->col_offset * img->bitspersample) / 8;
         if (pos64 >= (uint64_t)stripsize)
