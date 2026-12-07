@@ -191,6 +191,66 @@ INSTANTIATE_TEST_SUITE_P(Images, TiffcropR90,
                          testing::ValuesIn(tifftest::kToolImages),
                          transformName);
 
+/* Packed samples exercise word assembly in the non-byte-aligned rotation
+ * paths. White pixels set the high bits of the packed bytes. */
+TEST(TiffcropPackedSamples, RotatesPackedGrayscale)
+{
+    for (const uint16_t bits : {uint16_t{7}, uint16_t{12}})
+    {
+        SCOPED_TRACE(bits);
+        const std::string source =
+            "tool_tiffcrop_packed_" + std::to_string(bits) + "_in.tif";
+        const std::string output =
+            "tool_tiffcrop_packed_" + std::to_string(bits) + "_out.tif";
+        constexpr uint32_t width = 16;
+        constexpr uint32_t height = 24;
+        TIFF *writer = TIFFOpen(source.c_str(), "w");
+        ASSERT_NE(writer, nullptr);
+        EXPECT_EQ(TIFFSetField(writer, TIFFTAG_IMAGEWIDTH, width), 1);
+        EXPECT_EQ(TIFFSetField(writer, TIFFTAG_IMAGELENGTH, height), 1);
+        EXPECT_EQ(TIFFSetField(writer, TIFFTAG_BITSPERSAMPLE, bits), 1);
+        EXPECT_EQ(TIFFSetField(writer, TIFFTAG_SAMPLESPERPIXEL, 1), 1);
+        EXPECT_EQ(
+            TIFFSetField(writer, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK),
+            1);
+        EXPECT_EQ(TIFFSetField(writer, TIFFTAG_ROWSPERSTRIP, height), 1);
+        std::vector<uint8_t> row(width * bits / 8, 255);
+        for (uint32_t y = 0; y < height; ++y)
+        {
+            EXPECT_EQ(TIFFWriteScanline(writer, row.data(), y, 0), 1);
+        }
+        TIFFClose(writer);
+
+        runTiffcropOk({"-R90", source, output});
+        std::remove(source.c_str());
+        TIFF *reader = TIFFOpen(output.c_str(), "r");
+        ASSERT_NE(reader, nullptr);
+        uint32_t rotatedWidth = 0;
+        uint32_t rotatedHeight = 0;
+        EXPECT_EQ(TIFFGetField(reader, TIFFTAG_IMAGEWIDTH, &rotatedWidth), 1);
+        EXPECT_EQ(TIFFGetField(reader, TIFFTAG_IMAGELENGTH, &rotatedHeight), 1);
+        EXPECT_EQ(rotatedWidth, height);
+        EXPECT_EQ(rotatedHeight, width);
+        EXPECT_EQ(readTag16(output, TIFFTAG_BITSPERSAMPLE), bits);
+        const std::vector<uint8_t> expected(height * bits / 8, 255);
+        if (TIFFScanlineSize(reader) == static_cast<tmsize_t>(expected.size()))
+        {
+            row.resize(expected.size());
+            for (uint32_t y = 0; y < rotatedHeight; ++y)
+            {
+                EXPECT_EQ(TIFFReadScanline(reader, row.data(), y, 0), 1);
+                EXPECT_EQ(row, expected);
+            }
+        }
+        else
+        {
+            ADD_FAILURE() << "Unexpected rotated scanline size";
+        }
+        TIFFClose(reader);
+        std::remove(output.c_str());
+    }
+}
+
 /* ------------------------- flip both (-F both) ------------------------ */
 
 class TiffcropDoubleflip : public testing::TestWithParam<ToolImage>
