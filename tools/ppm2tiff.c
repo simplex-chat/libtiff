@@ -69,7 +69,6 @@ static void pack_none(unsigned char *buf, unsigned int smpls, uint16_t bps)
     (void)buf;
     (void)smpls;
     (void)bps;
-    return;
 }
 
 static void pack_swab(unsigned char *buf, unsigned int smpls, uint16_t bps)
@@ -88,7 +87,6 @@ static void pack_swab(unsigned char *buf, unsigned int smpls, uint16_t bps)
         buf[s * 2 + 0] = l;
         buf[s * 2 + 1] = h;
     }
-    return;
 }
 
 static void pack_bytes(unsigned char *buf, unsigned int smpls, uint16_t bps)

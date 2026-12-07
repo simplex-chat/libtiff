@@ -117,9 +117,6 @@ int main(int argc, char *argv[])
                 break;
 
             case 'r':
-                rowsperstrip = (uint32_t)atoi(optarg);
-                break;
-
             case 't':
                 rowsperstrip = (uint32_t)atoi(optarg);
                 break;

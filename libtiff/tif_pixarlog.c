@@ -925,8 +925,8 @@ static int PixarLogMakeTables(TIFF *tif, PixarLogState *sp)
     LogK1 = (float)(1. / c); /* if (v >= 2)  token = k1*log(v*k2) */
     LogK2 = (float)(1. / b);
     lt2size = (int)(2. / linstep) + 1;
-    FromLT2 = (uint16_t *)_TIFFmallocExt(
-        tif, (tmsize_t)((size_t)lt2size * sizeof(uint16_t)));
+    FromLT2 = (uint16_t *)_TIFFmallocExt(tif, (tmsize_t)lt2size *
+                                                  (tmsize_t)sizeof(uint16_t));
     From14 = (uint16_t *)_TIFFmallocExt(tif, 16384 * sizeof(uint16_t));
     From8 = (uint16_t *)_TIFFmallocExt(tif, 256 * sizeof(uint16_t));
     ToLinearF = (float *)_TIFFmallocExt(tif, TSIZEP1 * sizeof(float));
@@ -1146,11 +1146,7 @@ static tmsize_t add_ms(tmsize_t m1, tmsize_t m2)
 {
     assert(m1 >= 0 && m2 >= 0);
     /* if either input is zero, assume overflow already occurred */
-    if (m1 == 0 || m2 == 0)
-    {
-        return 0;
-    }
-    else if (m1 > TIFF_TMSIZE_T_MAX - m2)
+    if (m1 == 0 || m2 == 0 || m1 > TIFF_TMSIZE_T_MAX - m2)
     {
         return 0;
     }
@@ -1255,7 +1251,7 @@ static int PixarLogSetupDecode(TIFF *tif)
     }
     /* add one more stride in case input ends mid-stride */
     tbuf_size =
-        add_ms(tbuf_size, (tmsize_t)(sizeof(uint16_t) * (size_t)sp->stride));
+        add_ms(tbuf_size, (tmsize_t)sizeof(uint16_t) * (tmsize_t)sp->stride);
     if (tbuf_size == 0)
     {
         return (0); /* TODO: this is an error return without error report

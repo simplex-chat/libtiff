@@ -514,9 +514,6 @@ int main(int argc, char *argv[])
                                 strtoll(argv[arg_index], (char **)NULL, 10));
                             break;
                         case TIFF_DOUBLE:
-                            ret = TIFFSetField(tiff, TIFFFieldTag(fip),
-                                               atof(argv[arg_index]));
-                            break;
                         case TIFF_RATIONAL:
                         case TIFF_SRATIONAL:
                         case TIFF_FLOAT:

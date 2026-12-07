@@ -127,12 +127,12 @@ int main(int argc, char *argv[])
                 rowsperstrip = (uint32_t)atoi(optarg);
                 break;
             case 'z': /* CCIR Rec 601-1 w/ headroom/footroom */
-                refBlackWhite[0] = 16.;
-                refBlackWhite[1] = 235.;
-                refBlackWhite[2] = 128.;
-                refBlackWhite[3] = 240.;
-                refBlackWhite[4] = 128.;
-                refBlackWhite[5] = 240.;
+                refBlackWhite[0] = 16.0f;
+                refBlackWhite[1] = 235.0f;
+                refBlackWhite[2] = 128.0f;
+                refBlackWhite[3] = 240.0f;
+                refBlackWhite[4] = 128.0f;
+                refBlackWhite[5] = 240.0f;
                 break;
             case '?':
                 usage(EXIT_FAILURE);

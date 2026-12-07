@@ -93,7 +93,7 @@ static void formatString(FILE *ofile, const char *s, int len)
     putc('"', ofile);
     for (; len > 0; --len, ++s)
     {
-        int c = *s;
+        int c = (unsigned char)*s;
         switch (c)
         {
             case '&':
@@ -586,6 +586,9 @@ int main(int argc, char *argv[])
 
                     state2 = 0;
                     next2 = 0;
+                    /* newstr receives each token parsed from the line in
+                     * token; the arguments are not swapped. */
+                    /* NOLINTNEXTLINE(readability-suspicious-call-argument) */
                     while (tokenizer(0, newstr, inputlen, token, "", "#", "", 0,
                                      &brkused2, &next2, &quoted2) == 0)
                     {
@@ -608,6 +611,9 @@ int main(int argc, char *argv[])
 
                     next2 = 0;
                     size_t len = strlen(token);
+                    /* newstr receives each token parsed from the line in
+                     * token; the arguments are not swapped. */
+                    /* NOLINTNEXTLINE(readability-suspicious-call-argument) */
                     while (tokenizer(0, newstr, inputlen, token, "", "&", "", 0,
                                      &brkused2, &next2, &quoted2) == 0)
                     {
@@ -899,7 +905,6 @@ static void chstore(char *string, int max, char ch)
         }
         string[_p_tokpos++] = c;
     }
-    return;
 }
 
 int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
@@ -973,7 +978,7 @@ int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
                     break;
             }
         }
-        else if ((qp = sindex(c, white)) >= 0) /* white */
+        else if (sindex(c, white) >= 0) /* white */
         {
             switch (_p_state)
             {

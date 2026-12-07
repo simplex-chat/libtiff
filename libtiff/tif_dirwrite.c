@@ -5826,19 +5826,13 @@ int _TIFFRewriteField(TIFF *tif, uint16_t tag, TIFFDataType in_datatype,
     }
     else
     {
-        if (in_datatype == TIFF_LONG8 &&
-            (entry_type == TIFF_SHORT || entry_type == TIFF_LONG ||
-             entry_type == TIFF_LONG8))
-        {
-            datatype = (TIFFDataType)entry_type;
-        }
-        else if (in_datatype == TIFF_SLONG8 &&
-                 (entry_type == TIFF_SLONG || entry_type == TIFF_SLONG8))
-        {
-            datatype = (TIFFDataType)entry_type;
-        }
-        else if (in_datatype == TIFF_IFD8 &&
-                 (entry_type == TIFF_IFD || entry_type == TIFF_IFD8))
+        if ((in_datatype == TIFF_LONG8 &&
+             (entry_type == TIFF_SHORT || entry_type == TIFF_LONG ||
+              entry_type == TIFF_LONG8)) ||
+            (in_datatype == TIFF_SLONG8 &&
+             (entry_type == TIFF_SLONG || entry_type == TIFF_SLONG8)) ||
+            (in_datatype == TIFF_IFD8 &&
+             (entry_type == TIFF_IFD || entry_type == TIFF_IFD8)))
         {
             datatype = (TIFFDataType)entry_type;
         }

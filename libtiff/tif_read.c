@@ -971,11 +971,9 @@ static tmsize_t TIFFReadRawStrip1(TIFF *tif, uint32_t strip, void *buf,
         tmsize_t ma = 0;
         tmsize_t n;
         if ((TIFFGetStrileOffset(tif, strip) > (uint64_t)TIFF_TMSIZE_T_MAX) ||
-            ((ma = (tmsize_t)TIFFGetStrileOffset(tif, strip)) > tif->tif_size))
-        {
-            n = 0;
-        }
-        else if (ma > TIFF_TMSIZE_T_MAX - size)
+            ((ma = (tmsize_t)TIFFGetStrileOffset(tif, strip)) >
+             tif->tif_size) ||
+            (ma > TIFF_TMSIZE_T_MAX - size))
         {
             n = 0;
         }
@@ -1449,11 +1447,7 @@ tmsize_t TIFFReadEncodedTile(TIFF *tif, uint32_t tile, void *buf, tmsize_t size)
         return (tilesize);
     }
 
-    if (size == (tmsize_t)(-1))
-    {
-        size = tilesize;
-    }
-    else if (size > tilesize)
+    if (size == (tmsize_t)(-1) || size > tilesize)
     {
         size = tilesize;
     }
@@ -1591,11 +1585,7 @@ tmsize_t _TIFFReadEncodedTileAndAllocBuffer(TIFF *tif, uint32_t tile,
     }
     _TIFFmemset(*buf, 0, bufsizetoalloc);
 
-    if (size_to_read == (tmsize_t)(-1))
-    {
-        size_to_read = tilesize;
-    }
-    else if (size_to_read > tilesize)
+    if (size_to_read == (tmsize_t)(-1) || size_to_read > tilesize)
     {
         size_to_read = tilesize;
     }
@@ -1668,11 +1658,8 @@ static tmsize_t TIFFReadRawTile1(TIFF *tif, uint32_t tile, void *buf,
         tmsize_t ma = 0; /* assigned in if-condition below */
         tmsize_t n;
         if ((TIFFGetStrileOffset(tif, tile) > (uint64_t)TIFF_TMSIZE_T_MAX) ||
-            ((ma = (tmsize_t)TIFFGetStrileOffset(tif, tile)) > tif->tif_size))
-        {
-            n = 0;
-        }
-        else if (ma > TIFF_TMSIZE_T_MAX - size)
+            ((ma = (tmsize_t)TIFFGetStrileOffset(tif, tile)) > tif->tif_size) ||
+            (ma > TIFF_TMSIZE_T_MAX - size))
         {
             n = 0;
         }

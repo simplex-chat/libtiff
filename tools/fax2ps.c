@@ -52,10 +52,10 @@
 #define EXIT_FAILURE 1
 #endif
 
-float defxres = 204.; /* default x resolution (pixels/inch) */
-float defyres = 98.;  /* default y resolution (lines/inch) */
-const float half = 0.5;
-const float points = 72.0;
+float defxres = 204.0f; /* default x resolution (pixels/inch) */
+float defyres = 98.0f;  /* default y resolution (lines/inch) */
+const float half = 0.5f;
+const float points = 72.0f;
 float pageWidth = 0;  /* image page width (inches) */
 float pageHeight = 0; /* image page length (inches) */
 int scaleToPage = 0;  /* if true, scale raster to page dimensions */
@@ -227,7 +227,7 @@ static void printTIF(TIFF *tif, uint16_t pageNumber)
 {
     uint32_t w, h;
     uint16_t unit, compression;
-    float xres, yres, scale = 1.0;
+    float xres, yres, scale = 1.0f;
     tstrip_t s, ns;
     time_t creation_time;
 

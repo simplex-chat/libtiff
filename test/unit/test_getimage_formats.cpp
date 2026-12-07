@@ -115,8 +115,12 @@ struct Spec
     uint16_t photometric;
     uint32_t rowsPerStrip; /* 0 means one strip of all rows */
     uint16_t planarconfig = PLANARCONFIG_CONTIG;
+    /* The {} initializers prevent -Wmissing-field-initializers warnings
+     * when a Spec is aggregate-initialized without these members. */
+    /* NOLINTBEGIN(readability-redundant-member-init) */
     std::vector<uint16_t> extra{}; /* ExtraSamples values */
     std::optional<uint16_t> inkset{};
+    /* NOLINTEND(readability-redundant-member-init) */
 };
 
 void setTags(TIFF *tif, const Spec &s)

@@ -302,7 +302,7 @@ TEST(TiffditherConvert, MidGreyIsAboutHalfSet)
     writeUniformGrey(in, 128);
     runDitherOk({in, out});
     const long set = countSetSamples(out);
-    const long total = static_cast<long>(kWidth * kLength);
+    const long total = static_cast<long>(kWidth) * kLength;
     EXPECT_GE(set, total * 2 / 5) << set << " of " << total;
     EXPECT_LE(set, total * 3 / 5) << set << " of " << total;
 }

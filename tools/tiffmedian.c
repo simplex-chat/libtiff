@@ -292,7 +292,8 @@ int main(int argc, char *argv[])
     {
         exit(EXIT_FAILURE);
     }
-    _TIFFmemset(ColorCells, 0, C_LEN * C_LEN * C_LEN * sizeof(C_cell *));
+    _TIFFmemset((void *)ColorCells, 0,
+                C_LEN * C_LEN * C_LEN * sizeof(C_cell *));
     /* 5b: create mapping from truncated pixel space to color
        table entries */
     map_colortable();
@@ -307,7 +308,7 @@ int main(int argc, char *argv[])
         {
             _TIFFfree(ColorCells[i]);
         }
-        _TIFFfree(ColorCells);
+        _TIFFfree((void *)ColorCells);
         TIFFClose(in);
         return (EXIT_FAILURE);
     }
@@ -376,7 +377,7 @@ int main(int argc, char *argv[])
     {
         _TIFFfree(ColorCells[i]);
     }
-    _TIFFfree(ColorCells);
+    _TIFFfree((void *)ColorCells);
     return (EXIT_SUCCESS);
 }
 

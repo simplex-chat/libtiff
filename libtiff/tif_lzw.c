@@ -1381,7 +1381,9 @@ static int LZWPreEncode(TIFF *tif, uint16_t s)
             rat = (rat == 0 ? 0x7fffffff : incount / rat);                     \
         }                                                                      \
         else                                                                   \
+        {                                                                      \
             rat = (incount << 8) / outcount;                                   \
+        }                                                                      \
     }
 
 /* Explicit 0xff masking to make icc -check=conversions happy */

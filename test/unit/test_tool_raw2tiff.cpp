@@ -108,6 +108,62 @@ std::vector<uint8_t> readAllScanlines(const std::string &path)
     return all;
 }
 
+/* A 16 x 16 RGB image with smooth gradients, pixel interleaved. */
+std::vector<uint8_t> rgbGradient()
+{
+    std::vector<uint8_t> bytes;
+    for (uint32_t row = 0; row < 16; row++)
+    {
+        for (uint32_t col = 0; col < 16; col++)
+        {
+            bytes.push_back(static_cast<uint8_t>(col * 16));
+            bytes.push_back(static_cast<uint8_t>(row * 16));
+            bytes.push_back(static_cast<uint8_t>(128 + col * 4));
+        }
+    }
+    return bytes;
+}
+
+/* The same image with each band stored in turn. */
+std::vector<uint8_t> bandInterleaved(const std::vector<uint8_t> &pixels)
+{
+    std::vector<uint8_t> bytes;
+    for (size_t band = 0; band < 3; band++)
+    {
+        for (size_t i = band; i < pixels.size(); i += 3)
+        {
+            bytes.push_back(pixels[i]);
+        }
+    }
+    return bytes;
+}
+
+/* Decode a 16 x 16 file as RGBA, and compare it with pixel-interleaved
+ * RGB input, allowing for JPEG loss. */
+void expectDecodesToRgb(const std::string &path,
+                        const std::vector<uint8_t> &input)
+{
+    TIFF *tif = TIFFOpen(path.c_str(), "r");
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint32_t> raster(16 * 16);
+    const int ok = TIFFReadRGBAImageOriented(tif, 16, 16, raster.data(),
+                                             ORIENTATION_TOPLEFT, 0);
+    TIFFClose(tif);
+    ASSERT_EQ(ok, 1);
+    for (size_t i = 0; i < raster.size(); i++)
+    {
+        const uint32_t pixel = raster[i];
+        const uint8_t got[3] = {static_cast<uint8_t>(TIFFGetR(pixel)),
+                                static_cast<uint8_t>(TIFFGetG(pixel)),
+                                static_cast<uint8_t>(TIFFGetB(pixel))};
+        for (size_t c = 0; c < 3; c++)
+        {
+            EXPECT_NEAR(got[c], input[i * 3 + c], 16)
+                << "pixel " << i << " sample " << c;
+        }
+    }
+}
+
 void runRaw2TiffOk(const std::vector<std::string> &args)
 {
     const ToolResult result = runTool("raw2tiff", args);
@@ -332,4 +388,60 @@ TEST(Raw2TiffConvert, LengthIsInferredFromFileSize)
         << result.errors;
     EXPECT_EQ(readTag32(out, TIFFTAG_IMAGELENGTH), 4u);
     EXPECT_EQ(readAllScanlines(out), greyRamp());
+}
+
+/* -c jpeg converts RGB input to YCbCr, which compresses better: the
+ * output must say so, and decode back to (about) the input. */
+TEST(Raw2TiffConvert, JpegRgbIsWrittenAsYCbCr)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_JPEG))
+    {
+        GTEST_SKIP() << "JPEG codec not configured";
+    }
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_jpeg.raw");
+    const std::string out = scratch.add("tool_raw2tiff_jpeg_out.tif");
+    const std::vector<uint8_t> input = rgbGradient();
+    writeBytes(raw, input);
+    runRaw2TiffOk({"-w", "16", "-l", "16", "-b", "3", "-p", "rgb", "-c", "jpeg",
+                   raw, out});
+    EXPECT_EQ(readTag16(out, TIFFTAG_COMPRESSION), COMPRESSION_JPEG);
+    EXPECT_EQ(readTag16(out, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_YCBCR);
+    expectDecodesToRgb(out, input);
+}
+
+/* -i band only describes the input: raw2tiff interleaves the bands, so the
+ * output is contiguous and the codec can still convert it to YCbCr. */
+TEST(Raw2TiffConvert, JpegBandInterleavedRgbIsWrittenAsYCbCr)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_JPEG))
+    {
+        GTEST_SKIP() << "JPEG codec not configured";
+    }
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_jpegband.raw");
+    const std::string out = scratch.add("tool_raw2tiff_jpegband_out.tif");
+    const std::vector<uint8_t> input = rgbGradient();
+    writeBytes(raw, bandInterleaved(input));
+    runRaw2TiffOk({"-w", "16", "-l", "16", "-b", "3", "-p", "rgb", "-i", "band",
+                   "-c", "jpeg", raw, out});
+    EXPECT_EQ(readTag16(out, TIFFTAG_PLANARCONFIG), PLANARCONFIG_CONTIG);
+    EXPECT_EQ(readTag16(out, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_YCBCR);
+    expectDecodesToRgb(out, input);
+}
+
+/* Raw JPEG colour mode (-c jpeg:r) keeps the RGB photometric. */
+TEST(Raw2TiffConvert, JpegRawColourModeStaysRgb)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_JPEG))
+    {
+        GTEST_SKIP() << "JPEG codec not configured";
+    }
+    ScratchFiles scratch;
+    const std::string raw = scratch.add("tool_raw2tiff_jpegraw.raw");
+    const std::string out = scratch.add("tool_raw2tiff_jpegraw_out.tif");
+    writeBytes(raw, rgbGradient());
+    runRaw2TiffOk({"-w", "16", "-l", "16", "-b", "3", "-p", "rgb", "-c",
+                   "jpeg:r", raw, out});
+    EXPECT_EQ(readTag16(out, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_RGB);
 }

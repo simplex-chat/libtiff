@@ -365,7 +365,7 @@ static int LogL16Decode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
         return (0);
     }
     tp = (int16_t *)sp->tbuf;
-    _TIFFmemset((void *)tp, 0, (tmsize_t)((size_t)npixels * sizeof(tp[0])));
+    _TIFFmemset((void *)tp, 0, npixels * (tmsize_t)sizeof(tp[0]));
 
     bp = (unsigned char *)tif->tif_rawcp;
     cc = tif->tif_rawcc;
@@ -385,7 +385,8 @@ static int LogL16Decode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
                 cc -= 2;
                 while (rc-- && i < npixels)
                 {
-                    tp[i++] |= b;
+                    tp[i] = (int16_t)(tp[i] | b);
+                    i++;
                 }
             }
             else
@@ -393,7 +394,8 @@ static int LogL16Decode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
                 rc = *bp++; /* nul is noop */
                 while (--cc && rc-- && i < npixels)
                 {
-                    tp[i++] |= (int16_t)(*bp++ << shft);
+                    tp[i] = (int16_t)(tp[i] | (int16_t)(*bp++ << shft));
+                    i++;
                 }
             }
         }
@@ -561,7 +563,7 @@ static int LogLuvDecode32(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
         return (0);
     }
     tp = (uint32_t *)sp->tbuf;
-    _TIFFmemset((void *)tp, 0, (tmsize_t)((size_t)npixels * sizeof(tp[0])));
+    _TIFFmemset((void *)tp, 0, npixels * (tmsize_t)sizeof(tp[0]));
 
     bp = (unsigned char *)tif->tif_rawcp;
     cc = tif->tif_rawcc;
@@ -1866,14 +1868,14 @@ static
     int Ce;
     double L, u, v, s, x, y;
     /* decode luminance */
-    L = LogL10toY(p >> 14 & 0x3ff);
+    L = LogL10toY((int)(p >> 14 & 0x3ff));
     if (L <= 0.)
     {
-        XYZ[0] = XYZ[1] = XYZ[2] = 0.;
+        XYZ[0] = XYZ[1] = XYZ[2] = 0.f;
         return;
     }
     /* decode color */
-    Ce = p & 0x3fff;
+    Ce = (int)(p & 0x3fff);
     if (uv_decode(&u, &v, Ce) < 0)
     {
         u = U_NEU;
@@ -1980,7 +1982,7 @@ static void Luv24toLuv48(LogLuvState *sp, uint8_t *op, tmsize_t n)
         int16_t luv2;
 
         luv0 = (int16_t)((*luv >> 12 & 0xffc) + 13314);
-        if (uv_decode(&u, &v, *luv & 0x3fff) < 0)
+        if (uv_decode(&u, &v, (int)(*luv & 0x3fff)) < 0)
         {
             u = U_NEU;
             v = V_NEU;
@@ -2144,7 +2146,7 @@ static
     L = LogL16toY((int)p >> 16);
     if (L <= 0.)
     {
-        XYZ[0] = XYZ[1] = XYZ[2] = 0.;
+        XYZ[0] = XYZ[1] = XYZ[2] = 0.f;
         return;
     }
     /* decode color */
@@ -2551,7 +2553,7 @@ static int LogL16InitState(TIFF *tif)
     sp->tbuf = NULL;
     if (multiply_ms(tif, module, sp->tbuflen, (tmsize_t)sizeof(int16_t)) == 0 ||
         (sp->tbuf = (uint8_t *)_TIFFmallocExt(
-             tif, (tmsize_t)((size_t)sp->tbuflen * sizeof(int16_t)))) == NULL)
+             tif, sp->tbuflen * (tmsize_t)sizeof(int16_t))) == NULL)
     {
         TIFFErrorExtR(tif, module, "No space for SGILog translation buffer");
         return (0);
@@ -2709,7 +2711,7 @@ static int LogLuvInitState(TIFF *tif)
     if (multiply_ms(tif, module, sp->tbuflen, (tmsize_t)sizeof(uint32_t)) ==
             0 ||
         (sp->tbuf = (uint8_t *)_TIFFmallocExt(
-             tif, (tmsize_t)((size_t)sp->tbuflen * sizeof(uint32_t)))) == NULL)
+             tif, sp->tbuflen * (tmsize_t)sizeof(uint32_t))) == NULL)
     {
         TIFFErrorExtR(tif, module, "No space for SGILog translation buffer");
         return (0);

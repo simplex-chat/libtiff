@@ -84,12 +84,12 @@ int main(int argc, char **argv)
             blue[i] = ROUND((pow(i / 255.0, 1.0 / image_gamma) * 65535.0));
         }
     }
-    refblackwhite[0] = 0.0;
-    refblackwhite[1] = 255.0;
-    refblackwhite[2] = 0.0;
-    refblackwhite[3] = 255.0;
-    refblackwhite[4] = 0.0;
-    refblackwhite[5] = 255.0;
+    refblackwhite[0] = 0.0f;
+    refblackwhite[1] = 255.0f;
+    refblackwhite[2] = 0.0f;
+    refblackwhite[3] = 255.0f;
+    refblackwhite[4] = 0.0f;
+    refblackwhite[5] = 255.0f;
 
     if ((tif = TIFFOpen(input_file, "w")) == NULL)
     {

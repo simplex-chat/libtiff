@@ -739,11 +739,8 @@ static int _TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
                 {
                     tif->tif_postdecode = _TIFFSwab32BitData;
                 }
-                else if (td->td_bitspersample == 64)
-                {
-                    tif->tif_postdecode = _TIFFSwab64BitData;
-                }
-                else if (td->td_bitspersample == 128) /* two 64's */
+                else if (td->td_bitspersample == 64 ||
+                         td->td_bitspersample == 128) /* two 64's */
                 {
                     tif->tif_postdecode = _TIFFSwab64BitData;
                 }

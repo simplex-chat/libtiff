@@ -662,7 +662,7 @@ void _TIFFSetupFields(TIFF *tif, const TIFFFieldArray *fieldarray)
             }
         }
 
-        _TIFFfreeExt(tif, tif->tif_fields);
+        _TIFFfreeExt(tif, (void *)tif->tif_fields);
         tif->tif_fields = NULL;
         tif->tif_nfields = 0;
     }
@@ -749,7 +749,7 @@ int _TIFFMergeFields(TIFF *tif, const TIFFField info[], uint32_t n)
     if (tif->tif_fields && tif->tif_nfields > 0)
     {
         tif_newfields = (TIFFField **)_TIFFCheckRealloc(
-            tif, tif->tif_fields, (tmsize_t)tif->tif_nfields + n,
+            tif, (void *)tif->tif_fields, (tmsize_t)tif->tif_nfields + n,
             (tmsize_t)sizeof(TIFFField *), reason);
     }
     else
@@ -778,7 +778,8 @@ int _TIFFMergeFields(TIFF *tif, const TIFFField info[], uint32_t n)
     }
 
     /* Sort the field info by tag number */
-    qsort(tif->tif_fields, tif->tif_nfields, sizeof(TIFFField *), tagCompare);
+    qsort((void *)tif->tif_fields, tif->tif_nfields, sizeof(TIFFField *),
+          tagCompare);
 
     return (int)n;
 }
@@ -858,6 +859,7 @@ int TIFFFieldSetGetSize(const TIFFField *fip)
 
     switch (fip->set_get_field_type)
     {
+        /* NOLINTNEXTLINE(bugprone-branch-clone): cases grouped by value type */
         case TIFF_SETGET_UNDEFINED:
         case TIFF_SETGET_ASCII:
         case TIFF_SETGET_C0_ASCII:
@@ -1015,8 +1017,9 @@ const TIFFField *TIFFFindField(TIFF *tif, uint32_t tag, TIFFDataType dt)
     key.field_tag = tag;
     key.field_type = dt;
 
-    ret = (const TIFFField **)bsearch(&pkey, tif->tif_fields, tif->tif_nfields,
-                                      sizeof(TIFFField *), tagCompare);
+    ret = (const TIFFField **)bsearch(
+        (const void *)&pkey, (const void *)tif->tif_fields, tif->tif_nfields,
+        sizeof(TIFFField *), tagCompare);
     return tif->tif_foundfield = (ret ? *ret : NULL);
 }
 
@@ -1061,9 +1064,9 @@ static const TIFFField *_TIFFFindFieldByName(TIFF *tif, const char *field_name,
     key.field_name = (char *)field_name;
     key.field_type = dt;
 
-    ret =
-        (const TIFFField **)td_lfind(&pkey, tif->tif_fields, &tif->tif_nfields,
-                                     sizeof(TIFFField *), tagNameCompare);
+    ret = (const TIFFField **)td_lfind(
+        (const void *)&pkey, (const void *)tif->tif_fields, &tif->tif_nfields,
+        sizeof(TIFFField *), tagNameCompare);
 
     return tif->tif_foundfield = (ret ? *ret : NULL);
 }
@@ -1545,11 +1548,7 @@ int _TIFFCheckFieldIsValidForCodec(TIFF *tif, ttag_t tag)
             }
             break;
         case COMPRESSION_PACKBITS:
-            /* No codec-specific tags */
-            break;
         case COMPRESSION_THUNDERSCAN:
-            /* No codec-specific tags */
-            break;
         case COMPRESSION_NEXT:
             /* No codec-specific tags */
             break;
@@ -1605,11 +1604,6 @@ int _TIFFCheckFieldIsValidForCodec(TIFF *tif, ttag_t tag)
             break;
         case COMPRESSION_DEFLATE:
         case COMPRESSION_ADOBE_DEFLATE:
-            if (tag == TIFFTAG_PREDICTOR)
-            {
-                return 1;
-            }
-            break;
         case COMPRESSION_PIXARLOG:
             if (tag == TIFFTAG_PREDICTOR)
             {
@@ -1621,11 +1615,6 @@ int _TIFFCheckFieldIsValidForCodec(TIFF *tif, ttag_t tag)
             /* No codec-specific tags */
             break;
         case COMPRESSION_LZMA:
-            if (tag == TIFFTAG_PREDICTOR)
-            {
-                return 1;
-            }
-            break;
         case COMPRESSION_ZSTD:
             if (tag == TIFFTAG_PREDICTOR)
             {

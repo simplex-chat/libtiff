@@ -431,7 +431,7 @@ static int PackBitsDecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
         }
         else
         { /* copy next n+1 bytes literally */
-            if (out.left < (tmsize_t)(n + 1))
+            if (out.left < (tmsize_t)n + 1)
             {
                 TIFFWarningExtR(tif, module,
                                 "Discarding %" TIFF_SSIZE_FORMAT
@@ -439,14 +439,14 @@ static int PackBitsDecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
                                 (tmsize_t)n - out.left + 1);
                 n = (long)out.left - 1;
             }
-            if (in.left < (tmsize_t)(n + 1))
+            if (in.left < (tmsize_t)n + 1)
             {
                 TIFFWarningExtR(
                     tif, module,
                     "Terminating PackBitsDecode due to lack of data.");
                 break;
             }
-            if (!_TIFFByteCursorCopy(&out, &in, (tmsize_t)(n + 1)))
+            if (!_TIFFByteCursorCopy(&out, &in, (tmsize_t)n + 1))
             {
                 break; /* unreachable: both counts were checked above */
             }

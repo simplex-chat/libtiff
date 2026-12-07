@@ -336,12 +336,15 @@ struct Variant
 
 /* A vector rather than an array: Coverity misreads ValuesIn() over several
  * arrays in one file as an overrun. */
-const std::vector<Variant> kVariants = {
-    {"ClassicLE", "wl"},
-    {"ClassicBE", "wb"},
-    {"BigTiffLE", "w8l"},
-    {"BigTiffBE", "w8b"},
-};
+std::vector<Variant> variants()
+{
+    return {
+        {"ClassicLE", "wl"},
+        {"ClassicBE", "wb"},
+        {"BigTiffLE", "w8l"},
+        {"BigTiffBE", "w8b"},
+    };
+}
 
 void PrintTo(const Variant &v, std::ostream *os) { *os << v.name; }
 
@@ -368,7 +371,7 @@ TEST_P(EncodedRoundTrip, EveryTileReadsBack)
 INSTANTIATE_TEST_SUITE_P(
     TileIO, EncodedRoundTrip,
     ::testing::Combine(::testing::ValuesIn(kAllConfigs),
-                       ::testing::ValuesIn(kVariants)),
+                       ::testing::ValuesIn(variants())),
     [](const ::testing::TestParamInfo<EncodedRoundTrip::ParamType> &info)
     {
         return std::string(std::get<0>(info.param).label) + "_" +
@@ -737,6 +740,8 @@ TEST(TileIOReadEncoded, EdgeTilePaddingRoundTrips)
     const uint32_t corner = tileAt(c, 2, 1, 0);
     EXPECT_EQ(TIFFGetStrileByteCount(tif.get(), corner), tileBytes(c));
     std::vector<uint8_t> buf(tileBytes(c), 0xEE);
+    /* kWholeTile is the size argument, not a tile number. */
+    /* NOLINTNEXTLINE(readability-suspicious-call-argument) */
     ASSERT_EQ(TIFFReadEncodedTile(tif.get(), corner, buf.data(), kWholeTile),
               static_cast<tmsize_t>(tileBytes(c)));
     /* Row 3, column 12 of the tile is image pixel (19, 44): padding. */

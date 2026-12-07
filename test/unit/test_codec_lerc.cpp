@@ -104,7 +104,8 @@ std::vector<T> stripRoundTrip(MemoryTiff &mem, ErrorCapture &capture,
                               int additionalCompression = -1)
 {
     std::vector<T> out;
-    const tmsize_t nbytes = static_cast<tmsize_t>(pixels.size() * sizeof(T));
+    const tmsize_t nbytes =
+        static_cast<tmsize_t>(pixels.size()) * static_cast<tmsize_t>(sizeof(T));
 
     TIFF *w = mem.open("w", capture.options());
     EXPECT_NE(w, nullptr);
@@ -720,7 +721,7 @@ TEST_F(Lerc, SeparatePlanarRoundTripsLosslessly)
 
     std::vector<uint16_t> pixels =
         makePixels<uint16_t>(kPlanePixels * kSamples);
-    const tmsize_t planeBytes = static_cast<tmsize_t>(kPlanePixels * 2);
+    const tmsize_t planeBytes = static_cast<tmsize_t>(kPlanePixels) * 2;
     for (uint16_t s = 0; s < kSamples; s++)
     {
         ASSERT_EQ(

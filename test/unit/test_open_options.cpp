@@ -142,9 +142,11 @@ bool hasString(TIFF *tif, uint32_t tag, const std::string &expected)
 }
 
 /* The six ASCII tags used to build a directory with many large entries. */
-const std::vector<uint32_t> kStringTags = {
-    TIFFTAG_IMAGEDESCRIPTION, TIFFTAG_MAKE,   TIFFTAG_MODEL,
-    TIFFTAG_SOFTWARE,         TIFFTAG_ARTIST, TIFFTAG_COPYRIGHT};
+std::vector<uint32_t> stringTags()
+{
+    return {TIFFTAG_IMAGEDESCRIPTION, TIFFTAG_MAKE,   TIFFTAG_MODEL,
+            TIFFTAG_SOFTWARE,         TIFFTAG_ARTIST, TIFFTAG_COPYRIGHT};
+}
 
 /*
  * Read/write a 16-bit value in the classic-TIFF byte buffer, honouring the
@@ -260,14 +262,14 @@ TEST(OpenOptionsAlloc, DefaultsBehaveLikeNoOptions)
 {
     MemoryTiff mem;
     const std::string big(64 * 1024, 'd');
-    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, kStringTags, big));
+    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, stringTags(), big));
 
     GlobalDiagnostics diag;
     OptionsPtr opts = allocOptions();
     ASSERT_NE(opts, nullptr);
     TiffPtr tif = adopt(mem.open("r", opts.get()));
     ASSERT_NE(tif, nullptr);
-    for (uint32_t tag : kStringTags)
+    for (uint32_t tag : stringTags())
     {
         EXPECT_TRUE(hasString(tif.get(), tag, big)) << "tag " << tag;
     }
@@ -669,19 +671,19 @@ TEST(OpenOptionsMaxCumulatedMemAlloc, TinyLimitFailsOpen)
  * dropped with a diagnostic.
  */
 constexpr tmsize_t kCumulatedLimit = 32 * 1024;
-const std::string kEightK(8 * 1024, 'c');
+std::string eightK() { return std::string(8 * 1024, 'c'); }
 
 TEST(OpenOptionsMaxCumulatedMemAlloc, SameValueAsSingleLimitOpensCleanly)
 {
     MemoryTiff mem;
-    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, kStringTags, kEightK));
+    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, stringTags(), eightK()));
     ErrorCapture capture;
     TIFFOpenOptionsSetMaxSingleMemAlloc(capture.options(), kCumulatedLimit);
     TiffPtr tif = adopt(mem.open("r", capture.options()));
     ASSERT_NE(tif, nullptr);
-    for (uint32_t tag : kStringTags)
+    for (uint32_t tag : stringTags())
     {
-        EXPECT_TRUE(hasString(tif.get(), tag, kEightK)) << "tag " << tag;
+        EXPECT_TRUE(hasString(tif.get(), tag, eightK())) << "tag " << tag;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -690,34 +692,34 @@ TEST(OpenOptionsMaxCumulatedMemAlloc, SameValueAsSingleLimitOpensCleanly)
 TEST(OpenOptionsMaxCumulatedMemAlloc, LimitCountsAcrossAllocations)
 {
     MemoryTiff mem;
-    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, kStringTags, kEightK));
+    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, stringTags(), eightK()));
     ErrorCapture capture;
     TIFFOpenOptionsSetMaxCumulatedMemAlloc(capture.options(), kCumulatedLimit);
     TiffPtr tif = adopt(mem.open("r", capture.options()));
     ASSERT_NE(tif, nullptr);
     EXPECT_FALSE(capture.errors().empty());
     int present = 0;
-    for (uint32_t tag : kStringTags)
+    for (uint32_t tag : stringTags())
     {
-        if (hasString(tif.get(), tag, kEightK))
+        if (hasString(tif.get(), tag, eightK()))
         {
             ++present;
         }
     }
-    EXPECT_LT(present, static_cast<int>(kStringTags.size()));
+    EXPECT_LT(present, static_cast<int>(stringTags().size()));
 }
 
 TEST(OpenOptionsMaxCumulatedMemAlloc, GenerousLimitOpensCleanly)
 {
     MemoryTiff mem;
-    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, kStringTags, kEightK));
+    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, stringTags(), eightK()));
     ErrorCapture capture;
     TIFFOpenOptionsSetMaxCumulatedMemAlloc(capture.options(), 16 * 1024 * 1024);
     TiffPtr tif = adopt(mem.open("r", capture.options()));
     ASSERT_NE(tif, nullptr);
-    for (uint32_t tag : kStringTags)
+    for (uint32_t tag : stringTags())
     {
-        EXPECT_TRUE(hasString(tif.get(), tag, kEightK)) << "tag " << tag;
+        EXPECT_TRUE(hasString(tif.get(), tag, eightK())) << "tag " << tag;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -726,15 +728,15 @@ TEST(OpenOptionsMaxCumulatedMemAlloc, GenerousLimitOpensCleanly)
 TEST(OpenOptionsMaxCumulatedMemAlloc, ZeroRemovesLimit)
 {
     MemoryTiff mem;
-    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, kStringTags, kEightK));
+    ASSERT_NO_FATAL_FAILURE(writeImageWithStrings(mem, stringTags(), eightK()));
     ErrorCapture capture;
     TIFFOpenOptionsSetMaxCumulatedMemAlloc(capture.options(), 1);
     TIFFOpenOptionsSetMaxCumulatedMemAlloc(capture.options(), 0);
     TiffPtr tif = adopt(mem.open("r", capture.options()));
     ASSERT_NE(tif, nullptr);
-    for (uint32_t tag : kStringTags)
+    for (uint32_t tag : stringTags())
     {
-        EXPECT_TRUE(hasString(tif.get(), tag, kEightK)) << "tag " << tag;
+        EXPECT_TRUE(hasString(tif.get(), tag, eightK())) << "tag " << tag;
     }
     EXPECT_TRUE(capture.errors().empty());
 }
@@ -931,7 +933,8 @@ TEST(OpenOptionsMemLimits, WriteSideSingleAllocationThresholds)
 {
     constexpr size_t kSpp = 10000;
     const tmsize_t handleSize =
-        (tmsize_t)(sizeof(TIFF) + strlen("test_error_handler.tif") + 1);
+        static_cast<tmsize_t>(sizeof(TIFF)) +
+        static_cast<tmsize_t>(strlen("test_error_handler.tif")) + 1;
     for (const bool bigTiff : {false, true})
     {
         ASSERT_NO_FATAL_FAILURE(ooCheckSingleLimit(1, true, false, bigTiff))
@@ -950,7 +953,8 @@ TEST(OpenOptionsMemLimits, WriteSideSingleAllocationThresholds)
 TEST(OpenOptionsMemLimits, WriteSideCumulatedAllocationThresholds)
 {
     const tmsize_t handleSize =
-        (tmsize_t)(sizeof(TIFF) + strlen("test_error_handler.tif") + 1);
+        static_cast<tmsize_t>(sizeof(TIFF)) +
+        static_cast<tmsize_t>(strlen("test_error_handler.tif")) + 1;
     ASSERT_NO_FATAL_FAILURE(ooCheckCumulatedLimit(1, true, false));
     ASSERT_NO_FATAL_FAILURE(ooCheckCumulatedLimit(handleSize, false, true));
     ASSERT_NO_FATAL_FAILURE(
@@ -1129,8 +1133,8 @@ TEST(OpenOptionsMemLimits, LimitsStopDirectoryTraversalWithoutLeaks)
 {
     static const char filename[] = "test_open_options_many_directories.tif";
     constexpr uint32_t kDirectoryCount = 4096;
-    const tmsize_t limit =
-        (tmsize_t)(sizeof(TIFF) + strlen(filename) + 1 + 30000);
+    const tmsize_t limit = static_cast<tmsize_t>(sizeof(TIFF)) +
+                           static_cast<tmsize_t>(strlen(filename)) + 1 + 30000;
     {
         TIFF *tif = TIFFOpen(filename, "w");
         ASSERT_NE(tif, nullptr);

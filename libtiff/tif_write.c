@@ -886,9 +886,9 @@ int TIFFSetupStrips(TIFF *tif)
      * (by setting offsets to zero).
      */
     _TIFFmemset(td->td_stripoffset_p, 0,
-                (tmsize_t)((size_t)td->td_nstrips * sizeof(uint64_t)));
+                (tmsize_t)td->td_nstrips * (tmsize_t)sizeof(uint64_t));
     _TIFFmemset(td->td_stripbytecount_p, 0,
-                (tmsize_t)((size_t)td->td_nstrips * sizeof(uint64_t)));
+                (tmsize_t)td->td_nstrips * (tmsize_t)sizeof(uint64_t));
     TIFFSetFieldBit(tif, FIELD_STRIPOFFSETS);
     TIFFSetFieldBit(tif, FIELD_STRIPBYTECOUNTS);
     return (1);
@@ -1119,9 +1119,9 @@ static int TIFFGrowStrips(TIFF *tif, uint32_t delta, const char *module)
         return (0);
     }
     _TIFFmemset(td->td_stripoffset_p + td->td_nstrips, 0,
-                (tmsize_t)((size_t)delta * sizeof(uint64_t)));
+                (tmsize_t)delta * (tmsize_t)sizeof(uint64_t));
     _TIFFmemset(td->td_stripbytecount_p + td->td_nstrips, 0,
-                (tmsize_t)((size_t)delta * sizeof(uint64_t)));
+                (tmsize_t)delta * (tmsize_t)sizeof(uint64_t));
     td->td_nstrips += delta;
     tif->tif_flags |= TIFF_DIRTYDIRECT;
 

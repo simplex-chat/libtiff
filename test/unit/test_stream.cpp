@@ -680,7 +680,7 @@ class FailingBuf : public std::streambuf
   public:
     explicit FailingBuf(std::string data) : data_(std::move(data))
     {
-        setg(&data_[0], &data_[0], &data_[0] + data_.size());
+        setg(data_.data(), data_.data(), data_.data() + data_.size());
     }
 
   protected:

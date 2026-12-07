@@ -14,8 +14,8 @@
 #   next stages, once their findings have been fixed (or, where a finding
 #   is a false positive, suppressed with a NOLINT comment saying why).
 #
-# Later stages are planned to enable selected cert-*, misc-* and
-# readability-* checks.
+# Later stages are planned to enable more misc-* and readability-* checks.
+# Most cert-* checks are aliases of bugprone-* checks, and are not enabled.
 #
 # Suppress a single finding with a comment on (or before) its line, naming
 # the check and giving the reason, for example:
@@ -27,15 +27,9 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -bugprone-reserved-identifier,
   -bugprone-assignment-in-if-condition,
-  -bugprone-branch-clone,
   -bugprone-implicit-widening-of-multiplication-result,
   -bugprone-macro-parentheses,
-  -bugprone-misplaced-widening-cast,
-  -bugprone-multi-level-implicit-pointer-conversion,
-  -bugprone-narrowing-conversions,
   -bugprone-signed-bitwise,
-  -bugprone-signed-char-misuse,
-  -bugprone-throwing-static-initialization,
   -bugprone-unchecked-optional-access,
   -bugprone-unchecked-string-to-number-conversion,
   performance-*,
@@ -46,7 +40,6 @@ Checks: >
   -clang-analyzer-optin.core.EnumCastOutOfRange,
   -clang-analyzer-optin.performance.Padding,
   -clang-analyzer-optin.taint.*,
-  -clang-analyzer-deadcode.DeadStores,
   misc-definitions-in-headers,
   misc-misleading-bidirectional,
   misc-misleading-identifier,
@@ -59,7 +52,16 @@ Checks: >
   misc-uniqueptr-reset-release,
   misc-unused-alias-decls,
   misc-unused-parameters,
-  misc-unused-using-decls
+  misc-unused-using-decls,
+  readability-container-data-pointer,
+  readability-duplicate-include,
+  readability-inconsistent-ifelse-braces,
+  readability-redundant-control-flow,
+  readability-redundant-lambda-parameter-list,
+  readability-redundant-member-init,
+  readability-redundant-string-cstr,
+  readability-simplify-boolean-expr,
+  readability-suspicious-call-argument
 
 # bugprone-* not applicable:
 #   easily-swappable-parameters: the public API has many such functions,
@@ -67,13 +69,16 @@ Checks: >
 #   reserved-identifier: the library's internal names (_TIFF*) and header
 #     guards use reserved identifiers, which cannot be changed without
 #     breaking compatibility.
+#   signed-bitwise: the codecs operate on bits of signed values
+#     throughout (2165 findings), and a cast at each would only obscure
+#     the code.
+#   unchecked-optional-access: std::optional is only used by the unit
+#     tests, which check it with ASSERT_TRUE(x.has_value()); the check
+#     does not recognise GoogleTest assertions, so reports every access.
 #
 # bugprone-* deferred (approximate number of findings when deferred):
-#   assignment-in-if-condition (76), branch-clone (46),
+#   assignment-in-if-condition (76),
 #   implicit-widening-of-multiplication-result (443), macro-parentheses (192),
-#   misplaced-widening-cast (51), multi-level-implicit-pointer-conversion (31),
-#   narrowing-conversions (89), signed-bitwise (2165), signed-char-misuse (14),
-#   throwing-static-initialization (4), unchecked-optional-access (66),
 #   unchecked-string-to-number-conversion (130)
 #
 # performance-* not applicable:
@@ -89,13 +94,17 @@ Checks: >
 #     reordering struct tiff and TIFFDirectory would only add churn.
 #   optin.taint.*: treats the command-line arguments as untrusted, so that
 #     every use of argv[argc - 1] in the tools is reported.
-#
-# clang-analyzer-* deferred (approximate number of findings when deferred):
-#   deadcode.DeadStores (47, mostly defensive initialisation in tiffcrop)
+
+# misc-* and readability-* checks are enabled individually.  Not applicable:
+#   misc-use-anonymous-namespace: the C sources are also compiled as C++
+#     (by test/unit/test_dirread_internals.cpp, and in the C++ compatibility
+#     mode), where they cannot use namespaces.
 
 CheckOptions:
   # An explicit cast to void documents that a result is not needed.
   bugprone-unused-return-value.AllowCastToVoid: true
+  # !(a && b) often reads better than (!a || !b), so leave it alone.
+  readability-simplify-boolean-expr.SimplifyDeMorgan: false
 
 # Diagnostics are limited to headers in the source tree by the
 # --header-filter option which cmake/ClangTidy.cmake passes to clang-tidy.

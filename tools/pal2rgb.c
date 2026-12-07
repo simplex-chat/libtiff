@@ -205,7 +205,7 @@ int main(int argc, char *argv[])
     TIFFSetField(out, TIFFTAG_SAMPLESPERPIXEL, 3);
     TIFFSetField(out, TIFFTAG_PLANARCONFIG, config);
     TIFFSetField(out, TIFFTAG_ROWSPERSTRIP,
-                 rowsperstrip = TIFFDefaultStripSize(out, rowsperstrip));
+                 TIFFDefaultStripSize(out, rowsperstrip));
     (void)TIFFGetField(in, TIFFTAG_PLANARCONFIG, &shortv);
     if (cmap == -1)
     {

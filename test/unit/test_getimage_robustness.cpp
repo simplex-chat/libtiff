@@ -371,8 +371,12 @@ struct RawSpec
     uint16_t spp = 1;
     uint16_t bps = 8;
     std::optional<uint16_t> photometric = PHOTOMETRIC_MINISBLACK;
+    /* The {} initializers prevent -Wmissing-field-initializers warnings
+     * when a RawSpec is designated-initialized without these members. */
+    /* NOLINTBEGIN(readability-redundant-member-init) */
     std::optional<uint32_t> rowsPerStrip{}; /* default: length */
     std::vector<uint8_t> payload{};         /* default: zeros, nominal size */
+    /* NOLINTEND(readability-redundant-member-init) */
 };
 
 std::vector<uint8_t> rawFileBytes(const RawSpec &s,
@@ -686,7 +690,7 @@ TEST(GetImageOK, YCbCrUnsupportedSubsamplingFailsOkAndBegin)
         const auto errors = errorsSince(cap, m);
         ASSERT_EQ(errors.size(), 1u) << c.hor << "x" << c.ver;
         EXPECT_TRUE(isDiag(errors[0], "TIFFReadRGBAImageOriented",
-                           {"memory.tif", msg.c_str()}));
+                           {"memory.tif", msg}));
         EXPECT_EQ(raster, std::vector<uint32_t>(64, kPoison))
             << c.hor << "x" << c.ver;
     }

@@ -733,7 +733,7 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
 
 #define CHECK(cmp, fmt)                                                        \
     {                                                                          \
-        switch (checkTag(tif1, tif2, tag, name, &v1, &v2))                     \
+        switch (checkTag(tif1, tif2, tag, name, (void *)&v1, (void *)&v2))     \
         {                                                                      \
             case 1:                                                            \
                 if (cmp)                                                       \
@@ -749,7 +749,7 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
 
 #define CHECK_FLOAT(cmp, fmt)                                                  \
     {                                                                          \
-        switch (checkTag(tif1, tif2, tag, name, &v1, &v2))                     \
+        switch (checkTag(tif1, tif2, tag, name, (void *)&v1, (void *)&v2))     \
         {                                                                      \
             case 1:                                                            \
                 if (cmp)                                                       \

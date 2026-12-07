@@ -853,7 +853,7 @@ static void PrintASCII(FILE *fd, uint32_t cc, const unsigned char *cp)
         }
         for (tp = "\tt\bb\rr\nn\vv"; *tp; tp++)
         {
-            if (*tp++ == *cp)
+            if ((unsigned char)*tp++ == *cp)
             {
                 break;
             }
@@ -1065,7 +1065,6 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
             while (count-- > 0)
             {
                 fprintf(fd, ifd8fmt, sep, *llp++);
-                sep = " ";
                 sep = " ";
             }
             break;

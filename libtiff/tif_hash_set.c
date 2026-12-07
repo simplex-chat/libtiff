@@ -356,7 +356,7 @@ void TIFFHashSetDestroy(TIFFHashSet *set)
     if (set)
     {
         TIFFHashSetClearInternal(set, true);
-        _TIFFfreeExt(set->tif, set->tabList);
+        _TIFFfreeExt(set->tif, (void *)set->tabList);
         TIFFListDestroy(set->tif, set->psRecyclingList);
         _TIFFfreeExt(set->tif, set);
     }
@@ -463,7 +463,7 @@ static bool TIFFHashSetRehash(TIFFHashSet *set)
             cur = psNext;
         }
     }
-    _TIFFfreeExt(set->tif, set->tabList);
+    _TIFFfreeExt(set->tif, (void *)set->tabList);
     set->tabList = newTabList;
     set->nAllocatedSize = nNewAllocatedSize;
     set->bRehash = false;

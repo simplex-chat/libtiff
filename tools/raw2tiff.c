@@ -45,10 +45,6 @@
 #include <fcntl.h>
 #endif
 
-#ifdef HAVE_SYS_TYPES_H
-#include <sys/types.h>
-#endif
-
 #ifdef HAVE_IO_H
 #include <io.h>
 #endif
@@ -137,6 +133,7 @@ int main(int argc, char *argv[])
                 nbands = (uint32_t)atoi(optarg);
                 break;
             case 'd': /* type of samples in input image */
+                /* NOLINTBEGIN(bugprone-branch-clone): default repeats a case */
                 if (strncmp(optarg, "byte", 4) == 0)
                 {
                     dtype = TIFF_BYTE;
@@ -173,6 +170,7 @@ int main(int argc, char *argv[])
                 {
                     dtype = TIFF_BYTE;
                 }
+                /* NOLINTEND(bugprone-branch-clone) */
                 depth = (int16_t)TIFFDataWidth(dtype);
                 break;
             case 'L': /* input has lsb-to-msb fillorder */
@@ -182,6 +180,7 @@ int main(int argc, char *argv[])
                 fillorder = FILLORDER_MSB2LSB;
                 break;
             case 'p': /* photometric interpretation */
+                /* NOLINTBEGIN(bugprone-branch-clone): default repeats a case */
                 if (strncmp(optarg, "miniswhite", 10) == 0)
                 {
                     photometric = PHOTOMETRIC_MINISWHITE;
@@ -218,11 +217,13 @@ int main(int argc, char *argv[])
                 {
                     photometric = PHOTOMETRIC_MINISBLACK;
                 }
+                /* NOLINTEND(bugprone-branch-clone) */
                 break;
             case 's': /* do we need to swap bytes? */
                 swab = 1;
                 break;
             case 'i': /* type of interleaving */
+                /* NOLINTBEGIN(bugprone-branch-clone): default repeats a case */
                 if (strncmp(optarg, "pixel", 4) == 0)
                 {
                     interleaving = PIXEL;
@@ -235,6 +236,7 @@ int main(int argc, char *argv[])
                 {
                     interleaving = PIXEL;
                 }
+                /* NOLINTEND(bugprone-branch-clone) */
                 break;
             case 'o':
                 outfilename = optarg;
@@ -372,10 +374,12 @@ int main(int argc, char *argv[])
     switch (compression)
     {
         case COMPRESSION_JPEG:
-            if (photometric == PHOTOMETRIC_RGB &&
+            if (photometric == PHOTOMETRIC_RGB && nbands == 3 &&
                 jpegcolormode == JPEGCOLORMODE_RGB)
             {
+                /* Write YCbCr: the codec converts the RGB input. */
                 photometric = PHOTOMETRIC_YCBCR;
+                TIFFSetField(out, TIFFTAG_PHOTOMETRIC, photometric);
             }
             TIFFSetField(out, TIFFTAG_JPEGQUALITY, quality);
             TIFFSetField(out, TIFFTAG_JPEGCOLORMODE, jpegcolormode);
@@ -636,7 +640,7 @@ static int guessSize(int fd, TIFFDataType dtype, _TIFF_off_t hdr_size,
                      uint32_t nbands, int swab, uint32_t *width,
                      uint32_t *length)
 {
-    const float longt = 40.0; /* maximum possible height/width ratio */
+    const float longt = 40.0f; /* maximum possible height/width ratio */
     char *buf1, *buf2;
     _TIFF_stat_s filestat;
     uint32_t w, h, scanlinesize, imagesize;

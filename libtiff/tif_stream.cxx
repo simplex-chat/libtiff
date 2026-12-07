@@ -468,6 +468,7 @@ extern "C"
             if ((static_cast<uint64_t>(origin) + off) >
                 static_cast<uint64_t>(data->start_pos))
             {
+                const uint64_t target = static_cast<uint64_t>(origin) + off;
                 uint64_t num_fill;
 
                 // clear the fail bit
@@ -475,16 +476,14 @@ extern "C"
 
                 // extend the stream to the expected size
                 os->seekp(0, ios::end);
-                num_fill = (static_cast<uint64_t>(origin)) + off - os->tellp();
+                num_fill = target - os->tellp();
                 for (uint64_t i = 0; i < num_fill; i++)
                 {
                     os->put('\0');
                 }
 
                 // retry the seek
-                os->seekp(static_cast<ios::off_type>(
-                              static_cast<uint64_t>(origin) + off),
-                          ios::beg);
+                os->seekp(static_cast<ios::off_type>(target), ios::beg);
             }
         }
 

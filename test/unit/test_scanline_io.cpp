@@ -249,12 +249,15 @@ struct Variant
 
 /* A vector rather than an array: Coverity misreads ValuesIn() over several
  * arrays in one file as an overrun. */
-const std::vector<Variant> kVariants = {
-    {"ClassicLE", "wl"},
-    {"ClassicBE", "wb"},
-    {"BigTiffLE", "w8l"},
-    {"BigTiffBE", "w8b"},
-};
+std::vector<Variant> variants()
+{
+    return {
+        {"ClassicLE", "wl"},
+        {"ClassicBE", "wb"},
+        {"BigTiffLE", "w8l"},
+        {"BigTiffBE", "w8b"},
+    };
+}
 
 void PrintTo(const Variant &v, std::ostream *os) { *os << v.name; }
 
@@ -290,7 +293,7 @@ TEST_P(RoundTrip, SequentialReadMatchesWrite)
 INSTANTIATE_TEST_SUITE_P(
     ScanlineIO, RoundTrip,
     ::testing::Combine(::testing::ValuesIn(kRoundTripConfigs),
-                       ::testing::ValuesIn(kVariants)),
+                       ::testing::ValuesIn(variants())),
     [](const ::testing::TestParamInfo<RoundTrip::ParamType> &info)
     {
         return std::string(std::get<0>(info.param).label) + "_" +
@@ -748,7 +751,7 @@ TEST_P(ByteOrder, SixteenBitRoundTripsInHostOrder)
     EXPECT_TRUE(cap.warnings().empty());
 }
 
-INSTANTIATE_TEST_SUITE_P(ScanlineIO, ByteOrder, ::testing::ValuesIn(kVariants),
+INSTANTIATE_TEST_SUITE_P(ScanlineIO, ByteOrder, ::testing::ValuesIn(variants()),
                          [](const ::testing::TestParamInfo<Variant> &info)
                          { return std::string(info.param.name); });
 

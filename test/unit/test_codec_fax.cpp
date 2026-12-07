@@ -14,6 +14,7 @@
  */
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -200,8 +201,9 @@ void expectImage(MemoryTiff &mem, uint32_t width, uint32_t length,
         std::vector<uint8_t> row(stride, 0xAA);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << "row " << y;
         row.back() &= mask;
-        std::vector<uint8_t> want(pixels.begin() + y * stride,
-                                  pixels.begin() + (y + 1) * stride);
+        std::vector<uint8_t> want(
+            pixels.begin() + static_cast<std::ptrdiff_t>(y * stride),
+            pixels.begin() + static_cast<std::ptrdiff_t>((y + 1) * stride));
         want.back() &= mask;
         EXPECT_EQ(row, want) << "row " << y;
     }
@@ -875,7 +877,7 @@ size_t countRedecodeDifferences(uint16_t compression, uint32_t g3opts,
         EXPECT_EQ(TIFFSetField(r, TIFFTAG_FAXMODE, mode | FAXMODE_NOEOL), 1);
     }
     uint32_t seed = 12345;
-    auto rnd = [&seed]()
+    auto rnd = [&seed]
     {
         seed = static_cast<uint32_t>(uint64_t{seed} * 1103515245u + 12345u);
         return seed;
@@ -898,7 +900,8 @@ size_t countRedecodeDifferences(uint16_t compression, uint32_t g3opts,
          * own copy. */
         std::fill(a.begin(), a.end(), 0xAA);
         std::fill(b.begin(), b.end(), 0xAA);
-        std::vector<uint8_t> inA(in.begin(), in.begin() + n);
+        std::vector<uint8_t> inA(in.begin(),
+                                 in.begin() + static_cast<std::ptrdiff_t>(n));
         std::vector<uint8_t> inB(inA);
         TIFFReadFromUserBuffer(r, 0, inA.data(), static_cast<tmsize_t>(n),
                                a.data(), static_cast<tmsize_t>(size));
@@ -952,7 +955,8 @@ void padCheck(uint16_t compression, uint32_t g3opts, uint32_t width)
     unsigned char src[kPadHeight * kPadMaxRow];
     unsigned char out[kPadHeight * kPadMaxRow];
     const size_t rowbytes = (width + 7) / 8;
-    const tmsize_t size = (tmsize_t)(kPadHeight * rowbytes);
+    const tmsize_t size =
+        static_cast<tmsize_t>(kPadHeight) * static_cast<tmsize_t>(rowbytes);
 
     /* A pattern that changes from row to row; padding bits stay zero. */
     memset(src, 0, sizeof(src));

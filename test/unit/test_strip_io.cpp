@@ -285,12 +285,15 @@ struct Variant
 
 /* A vector rather than an array: Coverity misreads ValuesIn() over several
  * arrays in one file as an overrun. */
-const std::vector<Variant> kVariants = {
-    {"ClassicLE", "wl"},
-    {"ClassicBE", "wb"},
-    {"BigTiffLE", "w8l"},
-    {"BigTiffBE", "w8b"},
-};
+std::vector<Variant> variants()
+{
+    return {
+        {"ClassicLE", "wl"},
+        {"ClassicBE", "wb"},
+        {"BigTiffLE", "w8l"},
+        {"BigTiffBE", "w8b"},
+    };
+}
 
 void PrintTo(const Variant &v, std::ostream *os) { *os << v.name; }
 
@@ -316,7 +319,7 @@ TEST_P(EncodedRoundTrip, EveryStripReadsBack)
 INSTANTIATE_TEST_SUITE_P(
     StripIO, EncodedRoundTrip,
     ::testing::Combine(::testing::Values(kGrey, kRgbContig, kRgbSeparate),
-                       ::testing::ValuesIn(kVariants)),
+                       ::testing::ValuesIn(variants())),
     [](const ::testing::TestParamInfo<EncodedRoundTrip::ParamType> &info)
     {
         return std::string(std::get<0>(info.param).label) + "_" +
@@ -1253,7 +1256,7 @@ TEST_P(StrileQuery, OutOfRangeReturnsZeroWithError)
 INSTANTIATE_TEST_SUITE_P(
     StripIO, StrileQuery,
     ::testing::Combine(::testing::ValuesIn(kStrileOpens),
-                       ::testing::ValuesIn(kVariants)),
+                       ::testing::ValuesIn(variants())),
     [](const ::testing::TestParamInfo<StrileQuery::ParamType> &info)
     {
         return std::string(std::get<0>(info.param).label) + "_" +

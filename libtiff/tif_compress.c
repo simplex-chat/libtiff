@@ -342,7 +342,8 @@ TIFFCodec *TIFFRegisterCODEC(uint16_t scheme, const char *name,
 {
     size_t name_len = strlen(name) + 1;
     codec_t *cd = (codec_t *)_TIFFmallocExt(
-        NULL, (tmsize_t)(sizeof(codec_t) + sizeof(TIFFCodec) + name_len));
+        NULL,
+        (tmsize_t)(sizeof(codec_t) + sizeof(TIFFCodec)) + (tmsize_t)name_len);
 
     if (cd != NULL)
     {
@@ -427,8 +428,8 @@ TIFFCodec *TIFFGetConfiguredCODECs(void)
         }
     }
 
-    codecs = (TIFFCodec *)_TIFFmallocExt(NULL,
-                                         (tmsize_t)(count * sizeof(TIFFCodec)));
+    codecs = (TIFFCodec *)_TIFFmallocExt(NULL, (tmsize_t)count *
+                                                   (tmsize_t)sizeof(TIFFCodec));
     if (!codecs)
     {
         return NULL;

@@ -139,4 +139,28 @@ TEST(Iptcutil, ControlCharactersRoundTrip)
     EXPECT_EQ(readFile(back), record);
 }
 
+/* Bytes 0x80-0xFF are written to the text unchanged (they are not
+ * control characters), and read back as the same bytes.  iscntrl() was
+ * given them as negative values where char is signed. */
+TEST(Iptcutil, HighBytesRoundTrip)
+{
+    ScratchFiles files;
+    const std::string binary = files.add("tool_iptcutil_HighBytes_in.bin");
+    const std::string text = files.add("tool_iptcutil_HighBytes.txt");
+    const std::string back = files.add("tool_iptcutil_HighBytes_out.bin");
+    const std::string value("a\x80\xA9\xC3\xA9\xFF"
+                            "b",
+                            7);
+    const std::string record = captionRecord(value);
+    ASSERT_TRUE(tifftest::writeTextFile(binary, record));
+
+    ToolResult r = runTool("iptcutil", {"-b", "-i", binary, "-o", text});
+    ASSERT_EQ(r.exitCode, 0) << r.errors;
+    EXPECT_TRUE(tifftest::contains(readFile(text), "\"" + value + "\""));
+
+    r = runTool("iptcutil", {"-t", "-i", text, "-o", back});
+    ASSERT_EQ(r.exitCode, 0) << r.errors;
+    EXPECT_EQ(readFile(back), record);
+}
+
 } // namespace

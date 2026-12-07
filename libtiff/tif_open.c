@@ -387,7 +387,7 @@ TIFF *TIFFClientOpenExt(const char *name, const char *mode,
     /* Keep the length used for the allocation and the one used for the copy
      * in a single variable, so they cannot drift apart. */
     name_len = strlen(name) + 1;
-    size_to_alloc = (tmsize_t)(sizeof(TIFF) + name_len);
+    size_to_alloc = (tmsize_t)sizeof(TIFF) + (tmsize_t)name_len;
     if (opts && opts->max_single_mem_alloc > 0 &&
         size_to_alloc > opts->max_single_mem_alloc)
     {

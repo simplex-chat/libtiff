@@ -208,7 +208,7 @@ int main(int argc, char *argv[])
     fileindex = -1;
     if (nextImage() < 0)
     {
-        _TIFFfree(filelist);
+        _TIFFfree((void *)filelist);
         return EXIT_FAILURE;
     }
     /*
@@ -227,7 +227,7 @@ int main(int argc, char *argv[])
     photo = photo0;
     if (initImage() < 0)
     {
-        _TIFFfree(filelist);
+        _TIFFfree((void *)filelist);
         return EXIT_FAILURE;
     }
     /*
@@ -252,7 +252,7 @@ static void cleanup_and_exit(int code)
     TIFFRGBAImageEnd(&img);
     if (filelist != NULL)
     {
-        _TIFFfree(filelist);
+        _TIFFfree((void *)filelist);
     }
     if (raster != NULL)
     {

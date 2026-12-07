@@ -58,7 +58,11 @@ class RawTiff
          * (end of chain), which a later linked addIfd() patches; an
          * explicit value can create loops or dangling chains.
          */
+        /* The {} initializer prevents -Wmissing-field-initializers
+         * warnings when IfdOptions is aggregate-initialized without it. */
+        /* NOLINTBEGIN(readability-redundant-member-init) */
         std::optional<uint64_t> nextIfdOffset{};
+        /* NOLINTEND(readability-redundant-member-init) */
         /** Write the entries sorted by tag, as readers expect. */
         bool sortEntries = true;
         /**

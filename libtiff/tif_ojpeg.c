@@ -1524,7 +1524,7 @@ static int OJPEGPreDecodeSkipRaw(TIFF *tif)
     while (m >= sp->subsampling_convert_clines)
     {
         if (jpeg_read_raw_data_encap(sp, &(sp->libjpeg_jpeg_decompress_struct),
-                                     sp->subsampling_convert_ycbcrimage,
+                                     (void *)sp->subsampling_convert_ycbcrimage,
                                      (uint32_t)sp->subsampling_ver * 8) == 0)
         {
             return (0);
@@ -1534,7 +1534,7 @@ static int OJPEGPreDecodeSkipRaw(TIFF *tif)
     if (m > 0)
     {
         if (jpeg_read_raw_data_encap(sp, &(sp->libjpeg_jpeg_decompress_struct),
-                                     sp->subsampling_convert_ycbcrimage,
+                                     (void *)sp->subsampling_convert_ycbcrimage,
                                      (uint32_t)sp->subsampling_ver * 8) == 0)
         {
             return (0);
@@ -1575,7 +1575,7 @@ static int OJPEGPreDecodeSkipScanlines(TIFF *tif)
     for (m = 0; m < sp->lines_per_strile; m++)
     {
         if (jpeg_read_scanlines_encap(sp, &(sp->libjpeg_jpeg_decompress_struct),
-                                      &sp->skip_buffer, 1) == 0)
+                                      (void *)&sp->skip_buffer, 1) == 0)
         {
             return (0);
         }
@@ -1748,7 +1748,7 @@ static int OJPEGDecodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
         {
             if (jpeg_read_raw_data_encap(
                     sp, &(sp->libjpeg_jpeg_decompress_struct),
-                    sp->subsampling_convert_ycbcrimage,
+                    (void *)sp->subsampling_convert_ycbcrimage,
                     (uint32_t)sp->subsampling_ver * 8) == 0)
             {
                 if (row < sp->image_length)
@@ -1841,7 +1841,7 @@ static int OJPEGDecodeScanlines(TIFF *tif, uint8_t *buf, tmsize_t cc,
     do
     {
         if (jpeg_read_scanlines_encap(sp, &(sp->libjpeg_jpeg_decompress_struct),
-                                      &m, 1) == 0)
+                                      (void *)&m, 1) == 0)
         {
             if (row < sp->image_length)
             {
@@ -2057,7 +2057,7 @@ static void OJPEGCleanup(TIFF *tif)
         }
         if (sp->subsampling_convert_ycbcrimage != 0)
         {
-            _TIFFfreeExt(tif, sp->subsampling_convert_ycbcrimage);
+            _TIFFfreeExt(tif, (void *)sp->subsampling_convert_ycbcrimage);
         }
         if (sp->skip_buffer != 0)
         {
@@ -2554,8 +2554,8 @@ static int OJPEGWriteHeaderInfo(TIFF *tif)
                 3 + sp->subsampling_convert_ylines +
                 2 * sp->subsampling_convert_clines;
             sp->subsampling_convert_ycbcrimage = (uint8_t **)_TIFFmallocExt(
-                tif, (tmsize_t)((size_t)sp->subsampling_convert_ycbcrimagelen *
-                                sizeof(uint8_t *)));
+                tif, (tmsize_t)sp->subsampling_convert_ycbcrimagelen *
+                         (tmsize_t)sizeof(uint8_t *));
             if (sp->subsampling_convert_ycbcrimage == 0)
             {
                 TIFFErrorExtR(tif, module, "Out of memory");

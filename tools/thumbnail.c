@@ -560,7 +560,7 @@ static void expFill(float pct[], uint32_t p, uint32_t n)
     }
     for (; i < n; i++)
     {
-        pct[i] = 0.;
+        pct[i] = 0.0f;
     }
 }
 
@@ -695,6 +695,7 @@ static void setrow(uint8_t *row, uint32_t nrows, const uint8_t *rows[])
         {
             const uint8_t *src = rows[y] + off;
             acc += bits[*src++ & mask0];
+            /* NOLINTBEGIN(bugprone-branch-clone): unrolled fall-through */
             switch (fw)
             {
                 default:
@@ -722,6 +723,7 @@ static void setrow(uint8_t *row, uint32_t nrows, const uint8_t *rows[])
                 case 0:
                     break;
             }
+            /* NOLINTEND(bugprone-branch-clone) */
             acc += bits[*src & mask1];
         }
         if (255 * acc / area < 256)
@@ -861,8 +863,11 @@ static int generateThumbnail(TIFF *in, TIFF *out)
     {
         (void)TIFFReadEncodedStrip(in, s, rp, -1);
         {
+            /* NOLINTBEGIN(readability-suspicious-call-argument): rowsize is
+             * the row stride and rps the row count */
             tmsize_t strip_offset =
                 _TIFFComputeRowOffset(in, rowsize, rps, "strip buffer offset");
+            /* NOLINTEND(readability-suspicious-call-argument) */
             if (strip_offset == 0 && rps != 0 && rowsize != 0)
             {
                 _TIFFfree(raster);

@@ -101,7 +101,7 @@ int main(int argc, char *argv[])
     int rows;
     int c;
     int pn, npages;
-    float resY = 196.0;
+    float resY = 196.0f;
 
 #if !HAVE_DECL_OPTARG
     extern int optind;

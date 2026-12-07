@@ -1824,7 +1824,7 @@ int TIFFBuildOverviews(TIFF *hTIFF, int nOverviews, int *panOvList,
     {
         goto cleanup;
     }
-    _TIFFmemset(papoRawBIs, 0, nOverviewListSize);
+    _TIFFmemset((void *)papoRawBIs, 0, nOverviewListSize);
 
     for (i = 0; i < nOverviews; i++)
     {
@@ -1989,7 +1989,7 @@ cleanup:
 
     if (papoRawBIs != NULL)
     {
-        _TIFFfree(papoRawBIs);
+        _TIFFfree((void *)papoRawBIs);
     }
 
     if (bWarningHandlerChanged)

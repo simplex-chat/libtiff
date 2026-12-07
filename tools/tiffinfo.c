@@ -450,8 +450,9 @@ static void TIFFReadContigStripData(TIFF *tif)
         {
             uint32_t nrow = (row + rowsperstrip > h ? h - row : rowsperstrip);
             tstrip_t strip = TIFFComputeStrip(tif, row, 0);
-            tmsize_t readsize =
-                _TIFFMultiplySSize(tif, scanline, nrow, "strip read size");
+            /* Not scanline * nrow: subsampled YCbCr strips are padded to
+             * whole sampling blocks. */
+            tmsize_t readsize = TIFFVStripSize(tif, nrow);
             if (readsize == 0)
             {
                 break;
@@ -465,7 +466,8 @@ static void TIFFReadContigStripData(TIFF *tif)
             }
             else if (showdata)
             {
-                ShowStrip(strip, buf, nrow, scanline);
+                ShowStrip(strip, buf, (uint32_t)(readsize / scanline),
+                          scanline);
             }
         }
         _TIFFfree(buf);

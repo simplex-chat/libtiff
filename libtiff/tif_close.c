@@ -98,7 +98,7 @@ void TIFFCleanup(TIFF *tif)
             }
         }
 
-        _TIFFfreeExt(tif, tif->tif_fields);
+        _TIFFfreeExt(tif, (void *)tif->tif_fields);
     }
 
     if (tif->tif_nfieldscompat > 0)

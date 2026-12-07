@@ -547,12 +547,8 @@ int main(int argc, char *argv[])
         TIFFOpenOptionsFree(opts);
         if (tif != NULL)
         {
-            if (dirnum != -1 && !TIFFSetDirectory(tif, (tdir_t)dirnum))
-            {
-                TIFFClose(tif);
-                return (EXIT_FAILURE);
-            }
-            else if (diroff != 0 && !TIFFSetSubDirectory(tif, diroff))
+            if ((dirnum != -1 && !TIFFSetDirectory(tif, (tdir_t)dirnum)) ||
+                (diroff != 0 && !TIFFSetSubDirectory(tif, diroff)))
             {
                 TIFFClose(tif);
                 return (EXIT_FAILURE);
@@ -1174,8 +1170,7 @@ int exportMaskedImage(FILE *fp, double pagewidth, double pageheight,
             left_offset += xtran / (center ? 2 : 1);
             break;
         default:
-            xtran = 0;
-            ytran = 0;
+            break;
     }
 
     switch (rotation)
@@ -1619,6 +1614,8 @@ int psMaskImage(FILE *fd, TIFF *tif, int rotation, int center, int *npages,
             }
             fprintf(fd, "gsave\n");
             fprintf(fd, "100 dict begin\n");
+            /* NOLINTBEGIN(readability-suspicious-call-argument): the viewport
+             * is the page and pswidth/psheight are the image size */
             if (exportMaskedImage(fd, view_width, view_height, pswidth,
                                   psheight, i, j, left_margin, bottom_margin,
                                   scale, center, rotation))
@@ -1626,6 +1623,7 @@ int psMaskImage(FILE *fd, TIFF *tif, int rotation, int center, int *npages,
                 TIFFError("exportMaskedImage", "Invalid image parameters.");
                 return (-1);
             }
+            /* NOLINTEND(readability-suspicious-call-argument) */
             PSpage(fd, tif, (uint32_t)pixwidth, (uint32_t)pixheight);
             fprintf(fd, "end\n");
             fprintf(fd, "grestore\n");
@@ -2509,20 +2507,10 @@ static int PS_Lvl2ImageDict(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
             }
             break;
         case 3:
-            switch (photometric)
-            {
-                case PHOTOMETRIC_RGB:
-                    fputs("  /Decode [0 1 0 1 0 1]\n", fd);
-                    break;
-                case PHOTOMETRIC_MINISWHITE:
-                case PHOTOMETRIC_MINISBLACK:
-                default:
-                    /*
-                     * ERROR??
-                     */
-                    fputs("  /Decode [0 1 0 1 0 1]\n", fd);
-                    break;
-            }
+            /*
+             * Expected to be RGB; anything else is an error??
+             */
+            fputs("  /Decode [0 1 0 1 0 1]\n", fd);
             break;
         case 4:
             /*
@@ -2649,6 +2637,7 @@ static int PS_Lvl2ImageDict(FILE *fd, TIFF *tif, uint32_t w, uint32_t h)
             fputs(" /RunLengthDecode filter", fd);
             use_rawdata = TRUE;
             break;
+        /* NOLINTNEXTLINE(bugprone-branch-clone): JPEG has disabled code */
         case COMPRESSION_OJPEG: /* 6: !6.0 JPEG */
         case COMPRESSION_JPEG:  /* 7: %JPEG DCT compression */
 #ifdef notdef
@@ -3818,7 +3807,7 @@ void Ascii85Flush(FILE *fd)
         char *res;
         _TIFFmemset(&ascii85buf[ascii85count], 0, 3);
         res = Ascii85Encode(ascii85buf);
-        fwrite(res[0] == 'z' ? "!!!!" : res, (size_t)(ascii85count + 1), 1, fd);
+        fwrite(res[0] == 'z' ? "!!!!" : res, (size_t)ascii85count + 1, 1, fd);
     }
     fputs("~>\n", fd);
 }

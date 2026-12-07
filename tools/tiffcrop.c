@@ -1566,7 +1566,7 @@ static int writeBufferToSeparateStrips(TIFF *out, uint8_t *buf, uint32_t length,
     uint32_t bytes_per_sample;
     tsample_t s;
     tstrip_t strip = 0;
-    tsize_t stripsize = TIFFStripSize(out);
+    tsize_t stripsize;
     tsize_t rowstripsize, scanlinesize = TIFFScanlineSize(out);
     tmsize_t padded_rowstripsize;
     tdata_t obuf;
@@ -2459,8 +2459,8 @@ void process_command_opts(int argc, char *argv[], char *mp, char *mode,
             break;
             /* options for Debugging / data dump */
             case 'D':
-                for (i = 0, opt_ptr = strtok(optarg, ","); (opt_ptr != NULL);
-                     (opt_ptr = strtok(NULL, ",")), i++)
+                for (opt_ptr = strtok(optarg, ","); (opt_ptr != NULL);
+                     opt_ptr = strtok(NULL, ","))
                 {
                     opt_offset = strpbrk(opt_ptr, ":=");
                     if (opt_offset == NULL)
@@ -3997,7 +3997,7 @@ static int extractContigSamples8bits(uint8_t *in, uint8_t *out, uint32_t cols,
 
     ready_bits = 0;
     maskbits = (uint8_t)((uint8_t)-1 >> (8 - bps));
-    buff1 = buff2 = 0;
+    buff2 = 0;
     for (col = start; col < end; col++)
     { /* Compute src byte(s) and bits within byte(s) */
         if (computeBitOffset32(&bit_offset, col, spp, bps, __func__))
@@ -4316,7 +4316,6 @@ static int extractContigSamples24bits(uint8_t *in, uint8_t *out, uint32_t cols,
         *dst++ = bytebuff1;
 
         buff2 = (buff2 << 8);
-        bytebuff2 = bytebuff1;
         ready_bits -= 8;
     }
 
@@ -4511,7 +4510,7 @@ static int extractContigSamplesShifted8bits(uint8_t *in, uint8_t *out,
 
     ready_bits = shift;
     maskbits = (uint8_t)((uint8_t)-1 >> (8 - bps));
-    buff1 = buff2 = 0;
+    buff2 = 0;
     for (col = start; col < end; col++)
     { /* Compute src byte(s) and bits within byte(s) */
         if (computeBitOffset32(&bit_offset, col, spp, bps, __func__))
@@ -4834,7 +4833,6 @@ static int extractContigSamplesShifted24bits(uint8_t *in, uint8_t *out,
         *dst++ = bytebuff1;
 
         buff2 = (buff2 << 8);
-        bytebuff2 = bytebuff1;
         ready_bits -= 8;
     }
 
@@ -5425,7 +5423,7 @@ static int combineSeparateSamples8bits(uint8_t *in[], uint8_t *out,
         tmsize_t dst_offset_s;
         tmsize_t src_offset_s;
         ready_bits = 0;
-        buff1 = buff2 = 0;
+        buff2 = 0;
         dst_offset_s = _TIFFComputeRowOffset(NULL, dst_rowsize, row, __func__);
         src_offset_s = _TIFFComputeRowOffset(NULL, src_rowsize, row, __func__);
         src_offset =
@@ -5564,7 +5562,7 @@ static int combineSeparateSamples16bits(uint8_t *in[], uint8_t *out,
         tmsize_t dst_offset_s;
         tmsize_t src_offset_s;
         ready_bits = 0;
-        buff1 = buff2 = 0;
+        buff2 = 0;
         dst_offset_s = _TIFFComputeRowOffset(NULL, dst_rowsize, row, __func__);
         src_offset_s = _TIFFComputeRowOffset(NULL, src_rowsize, row, __func__);
         src_offset =
@@ -5966,7 +5964,6 @@ static int combineSeparateSamples32bits(uint8_t *in[], uint8_t *out,
                 }
                 else
                 { /* add another bps bits to the buffer */
-                    bytebuff1 = bytebuff2 = bytebuff3 = bytebuff4 = 0;
                     buff2 = (buff2 | (buff1 >> ready_bits));
                     strcpy(action, "Update");
                 }
@@ -6154,7 +6151,7 @@ static int combineSeparateTileSamples8bits(uint8_t *in[], uint8_t *out,
         tmsize_t dst_offset_s;
         tmsize_t src_offset_s;
         ready_bits = 0;
-        buff1 = buff2 = 0;
+        buff2 = 0;
         dst_offset_s = _TIFFComputeRowOffset(NULL, dst_rowsize, row, __func__);
         src_offset_s = _TIFFComputeRowOffset(NULL, src_rowsize, row, __func__);
         src_offset =
@@ -6293,7 +6290,7 @@ static int combineSeparateTileSamples16bits(uint8_t *in[], uint8_t *out,
         tmsize_t dst_offset_s;
         tmsize_t src_offset_s;
         ready_bits = 0;
-        buff1 = buff2 = 0;
+        buff2 = 0;
         dst_offset_s = _TIFFComputeRowOffset(NULL, dst_rowsize, row, __func__);
         src_offset_s = _TIFFComputeRowOffset(NULL, src_rowsize, row, __func__);
         src_offset =
@@ -6693,7 +6690,6 @@ static int combineSeparateTileSamples32bits(uint8_t *in[], uint8_t *out,
                 }
                 else
                 { /* add another bps bits to the buffer */
-                    bytebuff1 = bytebuff2 = bytebuff3 = bytebuff4 = 0;
                     buff2 = (buff2 | (buff1 >> ready_bits));
                     strcpy(action, "Update");
                 }
@@ -6777,7 +6773,7 @@ static int readSeparateStripsIntoBuffer(TIFF *in, uint8_t *obuf,
         return (0);
     }
 
-    memset(srcbuffs, '\0', sizeof(srcbuffs));
+    memset((void *)srcbuffs, '\0', sizeof(srcbuffs));
     TIFFGetFieldDefaulted(in, TIFFTAG_BITSPERSAMPLE, &bps);
     TIFFGetFieldDefaulted(in, TIFFTAG_PLANARCONFIG, &planar);
     TIFFGetFieldDefaulted(in, TIFFTAG_ROWSPERSTRIP, &rps);
@@ -6809,7 +6805,6 @@ static int readSeparateStripsIntoBuffer(TIFF *in, uint8_t *obuf,
     {
         return (0);
     }
-    dst = obuf;
 
     if ((dump->infile != NULL) && (dump->level == 3))
     {
@@ -7078,8 +7073,8 @@ static void initPageSetup(struct pagedef *page, struct pageseg *pagelist,
 
 static void initImageData(struct image_data *image)
 {
-    image->xres = 0.0;
-    image->yres = 0.0;
+    image->xres = 0.0f;
+    image->yres = 0.0f;
     image->width = 0;
     image->length = 0;
     image->res_unit = RESUNIT_NONE;
@@ -7183,8 +7178,8 @@ static int computeInputPixelOffsets(struct crop_mask *crop,
     if (image->res_unit != RESUNIT_INCH &&
         image->res_unit != RESUNIT_CENTIMETER)
     {
-        xres = 1.0;
-        yres = 1.0;
+        xres = 1.0f;
+        yres = 1.0f;
     }
     else
     {
@@ -7412,8 +7407,6 @@ static int computeInputPixelOffsets(struct crop_mask *crop,
         {
             TIFFError("computeInputPixelOffsets",
                       "Combined left and right margins exceed image width");
-            lmargin = (uint32_t)0;
-            rmargin = (uint32_t)0;
             return (-1);
         }
         if (tmargin == 0xFFFFFFFFU || bmargin == 0xFFFFFFFFU ||
@@ -7421,8 +7414,6 @@ static int computeInputPixelOffsets(struct crop_mask *crop,
         {
             TIFFError("computeInputPixelOffsets",
                       "Combined top and bottom margins exceed image length");
-            tmargin = (uint32_t)0;
-            bmargin = (uint32_t)0;
             return (-1);
         }
     } /* crop_mode == CROP_MARGINS */
@@ -8193,14 +8184,12 @@ static int computeOutputPixelOffsets(struct crop_mask *crop,
         {
             TIFFError("computeOutputPixelOffsets",
                       "Combined left and right margins exceed page width");
-            hmargin = (uint32_t)0;
             return (-1);
         }
         if (vmargin == 0xFFFFFFFFU || (vmargin * 2.0) > (plength * page->vres))
         {
             TIFFError("computeOutputPixelOffsets",
                       "Combined top and bottom margins exceed page length");
-            vmargin = (uint32_t)0;
             return (-1);
         }
     }
@@ -8429,7 +8418,7 @@ static int loadImage(TIFF *in, struct image_data *image, struct dump_opts *dump,
                      unsigned char **read_ptr)
 {
     uint32_t i;
-    float xres = 0.0, yres = 0.0;
+    float xres = 0.0f, yres = 0.0f;
     uint32_t nstrips = 0, ntiles = 0;
     uint16_t planar = 0;
     uint16_t bps = 0, spp = 0, res_unit = 0;
@@ -9036,12 +9025,10 @@ static int extractCompositeRegions(struct image_data *image,
             shift_width = bytes_per_sample + 1;
         }
     }
-    src = read_buff;
-    dst = crop_buff;
 
     /* These are setup for adding additional sections */
     prev_width = prev_length = 0;
-    prev_trailing_bits = trailing_bits = 0;
+    prev_trailing_bits = 0;
     composite_width = crop->combined_width;
     crop->combined_width = 0;
     crop->combined_length = 0;
@@ -9475,8 +9462,6 @@ static int extractSeparateRegion(struct image_data *image,
     crop->regionlist[region].width = crop_width;
     crop->regionlist[region].length = crop_length;
 
-    src = read_buff;
-    dst = crop_buff;
     if (computeRowSize32(&src_rowsize, img_width, spp, bps, __func__) ||
         computeRowSize32(&dst_rowsize, crop_width, spp, bps, __func__))
     {
@@ -9610,7 +9595,6 @@ static int extractImageSection(struct image_data *image,
     /* src = src_buff; */
     /* dst = sect_buff; */
 #endif
-    src_offset = 0;
     dst_offset = 0;
 
 #ifdef DEVELMODE
@@ -9799,7 +9783,6 @@ static int extractImageSection(struct image_data *image,
                 row, offset1, shift1, offset1 + full_bytes, trailing_bits);
 #endif
 
-            bytebuff1 = bytebuff2 = 0;
             if (shift1 == 0) /* the region is byte and sample aligned */
             {
                 if (((int64_t)offset1 + full_bytes) >= check_buffsize)
@@ -9976,7 +9959,6 @@ static int writeSelections(TIFF *in, TIFF **out, struct crop_mask *crop,
             {
                 return (1);
             }
-            page_count = (int)total_pages;
             if (writeCroppedImage(in, *out, image, dump, crop->combined_width,
                                   crop->combined_length, crop_buff, (int)*page,
                                   (int)total_pages))
@@ -10092,7 +10074,7 @@ static int writeImageSections(TIFF *in, TIFF *out, struct image_data *image,
 {
     double hres, vres;
     uint32_t i, k, width, length, sectsize;
-    unsigned char *sect_buff = *sect_buff_ptr;
+    unsigned char *sect_buff;
 
     if ((page->cols == 0) || (page->rows == 0))
     {
@@ -11452,7 +11434,6 @@ static int writeCroppedImage(TIFF *in, TIFF *out, struct image_data *image,
             CopyTag(TIFFTAG_FAXSUBADDRESS, 1, TIFF_ASCII);
             break;
         case COMPRESSION_NONE:
-            break;
         default:
             break;
     }
@@ -11585,7 +11566,7 @@ static int rotateContigSamples8bits(uint16_t rotation, uint16_t spp,
     }
     ready_bits = 0;
     maskbits = (uint8_t)((uint8_t)-1 >> (8 - bps));
-    buff1 = buff2 = 0;
+    buff2 = 0;
 
     for (row = 0; row < length; row++)
     {
@@ -11685,7 +11666,7 @@ static int rotateContigSamples16bits(uint16_t rotation, uint16_t spp,
     }
     ready_bits = 0;
     maskbits = (uint16_t)((uint16_t)-1 >> (16 - bps));
-    buff1 = buff2 = 0;
+    buff2 = 0;
     for (row = 0; row < length; row++)
     {
         tmsize_t row_offset =
@@ -11795,7 +11776,7 @@ static int rotateContigSamples24bits(uint16_t rotation, uint16_t spp,
     }
     ready_bits = 0;
     maskbits = (uint32_t)-1 >> (32 - bps);
-    buff1 = buff2 = 0;
+    buff2 = 0;
     for (row = 0; row < length; row++)
     {
         tmsize_t row_offset =
@@ -11880,7 +11861,6 @@ static int rotateContigSamples24bits(uint16_t rotation, uint16_t spp,
         *dst++ = bytebuff1;
 
         buff2 = (buff2 << 8);
-        bytebuff2 = bytebuff1;
         ready_bits -= 8;
     }
 
@@ -11916,7 +11896,7 @@ static int rotateContigSamples32bits(uint16_t rotation, uint16_t spp,
     }
     ready_bits = 0;
     maskbits = (uint64_t)-1 >> (64 - bps);
-    buff1 = buff2 = 0;
+    buff2 = 0;
     for (row = 0; row < length; row++)
     {
         tmsize_t row_offset =
@@ -12144,8 +12124,11 @@ static int rotateImage(uint16_t rotation, struct image_data *image,
                 for (row = 0; row < length; row++)
                 {
                     uint32_t dst_row = length - row - 1;
+                    /* NOLINTBEGIN(readability-suspicious-call-argument):
+                     * rowsize is the stride and dst_row the row */
                     dst_offset =
                         _TIFFComputeRowOffset(NULL, rowsize, dst_row, __func__);
+                    /* NOLINTEND(readability-suspicious-call-argument) */
                     if (dst_offset == 0 && dst_row != 0)
                     {
                         TIFFError(__func__,
@@ -12196,8 +12179,11 @@ static int rotateImage(uint16_t rotation, struct image_data *image,
                     uint32_t dst_row = length - row - 1;
                     src_offset =
                         _TIFFComputeRowOffset(NULL, rowsize, row, __func__);
+                    /* NOLINTBEGIN(readability-suspicious-call-argument):
+                     * rowsize is the stride and dst_row the row */
                     dst_offset =
                         _TIFFComputeRowOffset(NULL, rowsize, dst_row, __func__);
+                    /* NOLINTEND(readability-suspicious-call-argument) */
                     if ((src_offset == 0 && row != 0) ||
                         (dst_offset == 0 && dst_row != 0))
                     {
@@ -12709,7 +12695,6 @@ static int reverseSamples24bits(uint16_t spp, uint16_t bps, uint32_t width,
         *dst++ = bytebuff1;
 
         buff2 = (buff2 << 8);
-        bytebuff2 = bytebuff1;
         ready_bits -= 8;
     }
 

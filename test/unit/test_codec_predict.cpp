@@ -171,8 +171,8 @@ void horizontalRoundTrip(const char *mode, uint16_t samplesPerPixel)
     {
         pixel = static_cast<Sample>(rng() >> 16);
     }
-    const tmsize_t byteCount =
-        static_cast<tmsize_t>(pixels.size() * sizeof(Sample));
+    const tmsize_t byteCount = static_cast<tmsize_t>(pixels.size()) *
+                               static_cast<tmsize_t>(sizeof(Sample));
 
     MemoryTiff mem;
     TIFF *w = mem.open(mode);
@@ -211,8 +211,8 @@ void floatingPointRoundTrip(const char *mode, MemoryTiff &mem)
             static_cast<Sample>((i % 2 ? -1.0 : 1.0) *
                                 (static_cast<double>(i) * 0.3125 + 1.0 / 3.0));
     }
-    const tmsize_t byteCount =
-        static_cast<tmsize_t>(pixels.size() * sizeof(Sample));
+    const tmsize_t byteCount = static_cast<tmsize_t>(pixels.size()) *
+                               static_cast<tmsize_t>(sizeof(Sample));
 
     TIFF *w = mem.open(mode);
     ASSERT_NE(w, nullptr);
@@ -828,10 +828,10 @@ int writeFpTile(MemoryTiff &mem, tmsize_t limit, const float *data)
         TIFFClose(tif);
         return 0;
     }
-    const int ok =
-        TIFFWriteEncodedTile(tif, 0, const_cast<float *>(data),
-                             (tmsize_t)(kFpPixels * sizeof(float))) ==
-        (tmsize_t)(kFpPixels * sizeof(float));
+    const tmsize_t tileBytes =
+        static_cast<tmsize_t>(kFpPixels) * static_cast<tmsize_t>(sizeof(float));
+    const int ok = TIFFWriteEncodedTile(tif, 0, const_cast<float *>(data),
+                                        tileBytes) == tileBytes;
     TIFFClose(tif);
     return ok;
 }

@@ -1096,8 +1096,6 @@ static void usage_info(int code)
 
     fprintf(out, "%s\n\n", TIFFGetVersion());
     fprintf(out, "%s", lines);
-
-    return;
 }
 
 int tiff2pdf_match_paper_size(float *width, float *length, char *papersize)
@@ -1173,10 +1171,10 @@ T2P *t2p_init(void)
     _TIFFmemset(t2p, 0x00, sizeof(T2P));
     t2p->pdf_majorversion = 1;
     t2p->pdf_minorversion = 1;
-    t2p->pdf_defaultxres = 300.0;
-    t2p->pdf_defaultyres = 300.0;
-    t2p->pdf_defaultpagewidth = 612.0;
-    t2p->pdf_defaultpagelength = 792.0;
+    t2p->pdf_defaultxres = 300.0f;
+    t2p->pdf_defaultyres = 300.0f;
+    t2p->pdf_defaultpagewidth = 612.0f;
+    t2p->pdf_defaultpagelength = 792.0f;
     t2p->pdf_xrefcount = 3; /* Catalog, Info, Pages */
     t2p->tiff_maxdatasize = DEFAULT_MAX_MALLOC;
 
@@ -1225,8 +1223,6 @@ void t2p_free(T2P *t2p)
 #endif
         _TIFFfree((tdata_t)t2p);
     }
-
-    return;
 }
 
 /*
@@ -1275,8 +1271,6 @@ void t2p_validate(T2P *t2p)
         }
     }
 #endif
-
-    return;
 }
 
 /*
@@ -1317,7 +1311,7 @@ void t2p_read_tiff_init(T2P *t2p, TIFF *input)
         return;
     }
     _TIFFmemset(t2p->tiff_pages, 0x00,
-                (tmsize_t)((size_t)directorycount * sizeof(T2P_PAGE)));
+                TIFFSafeMultiply(tmsize_t, directorycount, sizeof(T2P_PAGE)));
     t2p->tiff_tiles = (T2P_TILES *)_TIFFmalloc(
         TIFFSafeMultiply(tmsize_t, directorycount, sizeof(T2P_TILES)));
     if (t2p->tiff_tiles == NULL)
@@ -1330,7 +1324,7 @@ void t2p_read_tiff_init(T2P *t2p, TIFF *input)
         return;
     }
     _TIFFmemset(t2p->tiff_tiles, 0x00,
-                (tmsize_t)((size_t)directorycount * sizeof(T2P_TILES)));
+                TIFFSafeMultiply(tmsize_t, directorycount, sizeof(T2P_TILES)));
     for (i = 0; i < directorycount; i++)
     {
         uint32_t subfiletype = 0;
@@ -1545,8 +1539,6 @@ void t2p_read_tiff_init(T2P *t2p, TIFF *input)
             }
         }
     }
-
-    return;
 }
 
 /*
@@ -2102,19 +2094,15 @@ void t2p_read_tiff_data(T2P *t2p, TIFF *input)
 
     if (TIFFGetField(input, TIFFTAG_XRESOLUTION, &(t2p->tiff_xres)) == 0)
     {
-        t2p->tiff_xres = 0.0;
+        t2p->tiff_xres = 0.0f;
     }
     if (TIFFGetField(input, TIFFTAG_YRESOLUTION, &(t2p->tiff_yres)) == 0)
     {
-        t2p->tiff_yres = 0.0;
+        t2p->tiff_yres = 0.0f;
     }
     TIFFGetFieldDefaulted(input, TIFFTAG_RESOLUTIONUNIT, &(t2p->tiff_resunit));
-    if (t2p->tiff_resunit == RESUNIT_CENTIMETER)
-    {
-        t2p->tiff_xres *= 2.54f;
-        t2p->tiff_yres *= 2.54f;
-    }
-    else if (t2p->tiff_resunit != RESUNIT_INCH && t2p->pdf_centimeters != 0)
+    if (t2p->tiff_resunit == RESUNIT_CENTIMETER ||
+        (t2p->tiff_resunit != RESUNIT_INCH && t2p->pdf_centimeters != 0))
     {
         t2p->tiff_xres *= 2.54f;
         t2p->tiff_yres *= 2.54f;
@@ -2374,8 +2362,6 @@ void t2p_read_tiff_data(T2P *t2p, TIFF *input)
         t2p->pdf_compression = T2P_COMPRESS_G4;
     }
 #endif
-
-    return;
 }
 
 /**
@@ -2647,8 +2633,6 @@ void t2p_read_tiff_size(T2P *t2p, TIFF *input)
     }
 
     t2p_set_tiff_datasize(t2p, k);
-
-    return;
 }
 
 /*
@@ -2733,8 +2717,6 @@ void t2p_read_tiff_size_tile(T2P *t2p, TIFF *input, ttile_t tile)
     }
 
     t2p_set_tiff_datasize(t2p, k);
-
-    return;
 }
 
 /*
@@ -4977,7 +4959,6 @@ void t2p_write_advance_directory(T2P *t2p, TIFF *output)
         return;
     }
     t2p_enable(output);
-    return;
 }
 
 tsize_t t2p_sample_planar_separate_to_contig(T2P *t2p, unsigned char *buffer,
@@ -5745,8 +5726,6 @@ void t2p_pdf_currenttime(T2P *t2p)
              TIFFmin((unsigned)currenttime->tm_hour, 23U),     /* 0-23 */
              TIFFmin((unsigned)currenttime->tm_min, 59U),      /* 0-59 */
              TIFFmin((unsigned)(currenttime->tm_sec), 60U));   /* 0-60 */
-
-    return;
 }
 
 /*
@@ -5783,8 +5762,6 @@ void t2p_pdf_tifftime(T2P *t2p, TIFF *input)
     {
         t2p_pdf_currenttime(t2p);
     }
-
-    return;
 }
 
 /*
@@ -6034,12 +6011,12 @@ void t2p_compose_pdf_page(T2P *t2p)
         t2p->pdf_pagewidth = t2p->pdf_imagewidth;
         t2p->pdf_pagelength = t2p->pdf_imagelength;
     }
-    t2p->pdf_mediabox.x1 = 0.0;
-    t2p->pdf_mediabox.y1 = 0.0;
+    t2p->pdf_mediabox.x1 = 0.0f;
+    t2p->pdf_mediabox.y1 = 0.0f;
     t2p->pdf_mediabox.x2 = t2p->pdf_pagewidth;
     t2p->pdf_mediabox.y2 = t2p->pdf_pagelength;
-    t2p->pdf_imagebox.x1 = 0.0;
-    t2p->pdf_imagebox.y1 = 0.0;
+    t2p->pdf_imagebox.x1 = 0.0f;
+    t2p->pdf_imagebox.y1 = 0.0f;
     t2p->pdf_imagebox.x2 = t2p->pdf_imagewidth;
     t2p->pdf_imagebox.y2 = t2p->pdf_imagelength;
     if (t2p->pdf_overridepagesize != 0)
@@ -6202,15 +6179,13 @@ void t2p_compose_pdf_page(T2P *t2p)
             t2p_compose_pdf_page_orient(boxp, t2p->tiff_orientation);
         }
     }
-
-    return;
 }
 
 void t2p_compose_pdf_page_orient(T2P_BOX *boxp, uint16_t orientation)
 {
 
     float m1[9];
-    float f = 0.0;
+    float f = 0.0f;
 
     if (boxp->x1 > boxp->x2)
     {
@@ -6225,14 +6200,14 @@ void t2p_compose_pdf_page_orient(T2P_BOX *boxp, uint16_t orientation)
         boxp->y2 = f;
     }
     boxp->mat[0] = m1[0] = boxp->x2 - boxp->x1;
-    boxp->mat[1] = m1[1] = 0.0;
-    boxp->mat[2] = m1[2] = 0.0;
-    boxp->mat[3] = m1[3] = 0.0;
+    boxp->mat[1] = m1[1] = 0.0f;
+    boxp->mat[2] = m1[2] = 0.0f;
+    boxp->mat[3] = m1[3] = 0.0f;
     boxp->mat[4] = m1[4] = boxp->y2 - boxp->y1;
-    boxp->mat[5] = m1[5] = 0.0;
+    boxp->mat[5] = m1[5] = 0.0f;
     boxp->mat[6] = m1[6] = boxp->x1;
     boxp->mat[7] = m1[7] = boxp->y1;
-    boxp->mat[8] = m1[8] = 1.0;
+    boxp->mat[8] = m1[8] = 1.0f;
     switch (orientation)
     {
         case 0:
@@ -6283,15 +6258,13 @@ void t2p_compose_pdf_page_orient(T2P_BOX *boxp, uint16_t orientation)
         default:
             break;
     }
-
-    return;
 }
 
 void t2p_compose_pdf_page_orient_flip(T2P_BOX *boxp, uint16_t orientation)
 {
 
     float m1[9];
-    float f = 0.0;
+    float f = 0.0f;
 
     if (boxp->x1 > boxp->x2)
     {
@@ -6347,8 +6320,6 @@ void t2p_compose_pdf_page_orient_flip(T2P_BOX *boxp, uint16_t orientation)
         default:
             break;
     }
-
-    return;
 }
 
 /*
@@ -6520,9 +6491,9 @@ tsize_t t2p_write_pdf_xobject_cs(T2P *t2p, TIFF *output)
     char buffer[128];
     int buflen = 0;
 
-    float X_W = 1.0;
-    float Y_W = 1.0;
-    float Z_W = 1.0;
+    float X_W = 1.0f;
+    float Y_W = 1.0f;
+    float Z_W = 1.0f;
     const char mod[] = "t2p_write_pdf_xobject_cs()";
 
     if ((t2p->pdf_colorspace & T2P_CS_ICCBASED) != 0)
@@ -6718,30 +6689,30 @@ tsize_t t2p_write_pdf_xobject_calcs(T2P *t2p, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_xobject_calcs()";
 
-    float X_W = 0.0;
-    float Y_W = 0.0;
-    float Z_W = 0.0;
-    float X_R = 0.0;
-    float Y_R = 0.0;
-    float Z_R = 0.0;
-    float X_G = 0.0;
-    float Y_G = 0.0;
-    float Z_G = 0.0;
-    float X_B = 0.0;
-    float Y_B = 0.0;
-    float Z_B = 0.0;
-    float x_w = 0.0;
-    float y_w = 0.0;
-    float z_w = 0.0;
-    float x_r = 0.0;
-    float y_r = 0.0;
-    float x_g = 0.0;
-    float y_g = 0.0;
-    float x_b = 0.0;
-    float y_b = 0.0;
-    float R = 1.0;
-    float G = 1.0;
-    float B = 1.0;
+    float X_W = 0.0f;
+    float Y_W = 0.0f;
+    float Z_W = 0.0f;
+    float X_R = 0.0f;
+    float Y_R = 0.0f;
+    float Z_R = 0.0f;
+    float X_G = 0.0f;
+    float Y_G = 0.0f;
+    float Z_G = 0.0f;
+    float X_B = 0.0f;
+    float Y_B = 0.0f;
+    float Z_B = 0.0f;
+    float x_w = 0.0f;
+    float y_w = 0.0f;
+    float z_w = 0.0f;
+    float x_r = 0.0f;
+    float y_r = 0.0f;
+    float x_g = 0.0f;
+    float y_g = 0.0f;
+    float x_b = 0.0f;
+    float y_b = 0.0f;
+    float R = 1.0f;
+    float G = 1.0f;
+    float B = 1.0f;
 
     add_t2pWriteFile_check(output, (tdata_t) "[", 1, mod, written);
     if (t2p->pdf_colorspace & T2P_CS_CALGRAY)

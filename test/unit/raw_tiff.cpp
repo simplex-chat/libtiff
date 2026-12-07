@@ -5,6 +5,7 @@
 #include "raw_tiff.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 #include "tiff.h"
@@ -94,7 +95,7 @@ void RawTiff::put16(uint64_t pos, uint16_t v)
     std::vector<uint8_t> enc;
     encode16(enc, v);
     std::copy(enc.begin(), enc.end(),
-              bytes_.begin() + static_cast<size_t>(pos));
+              bytes_.begin() + static_cast<std::ptrdiff_t>(pos));
 }
 
 void RawTiff::put32(uint64_t pos, uint32_t v)
@@ -102,7 +103,7 @@ void RawTiff::put32(uint64_t pos, uint32_t v)
     std::vector<uint8_t> enc;
     encode32(enc, v);
     std::copy(enc.begin(), enc.end(),
-              bytes_.begin() + static_cast<size_t>(pos));
+              bytes_.begin() + static_cast<std::ptrdiff_t>(pos));
 }
 
 void RawTiff::put64(uint64_t pos, uint64_t v)
@@ -110,7 +111,7 @@ void RawTiff::put64(uint64_t pos, uint64_t v)
     std::vector<uint8_t> enc;
     encode64(enc, v);
     std::copy(enc.begin(), enc.end(),
-              bytes_.begin() + static_cast<size_t>(pos));
+              bytes_.begin() + static_cast<std::ptrdiff_t>(pos));
 }
 
 void RawTiff::putOffset(uint64_t pos, uint64_t v)
@@ -277,7 +278,7 @@ uint64_t RawTiff::addIfd(std::vector<Entry> entries, const IfdOptions &opts)
         if (e.value.size() <= slotSize)
         {
             std::copy(e.value.begin(), e.value.end(),
-                      bytes_.begin() + static_cast<size_t>(slotPos));
+                      bytes_.begin() + static_cast<std::ptrdiff_t>(slotPos));
         }
         else
         {

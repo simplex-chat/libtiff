@@ -3145,9 +3145,9 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
         if (sp->cinfo.d.data_precision == 12)
         {
             line_work_buf = (TIFF_JSAMPROW)_TIFFmallocExt(
-                tif, (tmsize_t)((size_t)sizeof(short) *
-                                (size_t)sp->cinfo.d.output_width *
-                                (size_t)sp->cinfo.d.num_components));
+                tif, (tmsize_t)sizeof(short) *
+                         (tmsize_t)sp->cinfo.d.output_width *
+                         (tmsize_t)sp->cinfo.d.num_components);
             if (line_work_buf == NULL)
             {
                 TIFFErrorExtR(tif, "JPEGDecode",
@@ -4272,8 +4272,8 @@ static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
     if (sp->cinfo.c.data_precision == 12)
     {
         line16_count = (int)((sp->bytesperline * 2) / 3);
-        line16 = (short *)_TIFFmallocExt(
-            tif, (tmsize_t)(sizeof(short) * (size_t)line16_count));
+        line16 = (short *)_TIFFmallocExt(tif, (tmsize_t)sizeof(short) *
+                                                  (tmsize_t)line16_count);
         if (!line16)
         {
             TIFFErrorExtR(tif, "JPEGEncode", "Failed to allocate memory");
@@ -4922,11 +4922,8 @@ static int JPEGInitializeLibJPEG(TIFF *tif, int decompress)
 
     if (sp->cinfo_initialized)
     {
-        if (!decompress && sp->cinfo.comm.is_decompressor)
-        {
-            TIFFjpeg_destroy(sp);
-        }
-        else if (decompress && !sp->cinfo.comm.is_decompressor)
+        if ((!decompress && sp->cinfo.comm.is_decompressor) ||
+            (decompress && !sp->cinfo.comm.is_decompressor))
         {
             TIFFjpeg_destroy(sp);
         }

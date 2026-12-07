@@ -690,6 +690,7 @@ TIFFReadDirEntryShort(TIFF *tif, TIFFDirEntry *direntry, uint16_t *value)
             {
                 return (err);
             }
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
             *value = (uint16_t)m;
             return (TIFFReadDirEntryErrOk);
         }
@@ -814,6 +815,7 @@ TIFFReadDirEntrySshort(TIFF *tif, TIFFDirEntry *direntry, int16_t *value)
         {
             int8_t m;
             TIFFReadDirEntryCheckedSbyte(tif, direntry, &m);
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
             *value = (int16_t)m;
             return (TIFFReadDirEntryErrOk);
         }
@@ -944,6 +946,7 @@ TIFFReadDirEntryLong(TIFF *tif, TIFFDirEntry *direntry, uint32_t *value)
             {
                 return (err);
             }
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
             *value = (uint32_t)m;
             return (TIFFReadDirEntryErrOk);
         }
@@ -1065,6 +1068,7 @@ TIFFReadDirEntrySlong(TIFF *tif, TIFFDirEntry *direntry, int32_t *value)
         {
             int8_t m;
             TIFFReadDirEntryCheckedSbyte(tif, direntry, &m);
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
             *value = (int32_t)m;
             return (TIFFReadDirEntryErrOk);
         }
@@ -1185,6 +1189,7 @@ TIFFReadDirEntryLong8(TIFF *tif, TIFFDirEntry *direntry, uint64_t *value)
             {
                 return (err);
             }
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
             *value = (uint64_t)m;
             return (TIFFReadDirEntryErrOk);
         }
@@ -1297,6 +1302,7 @@ TIFFReadDirEntrySlong8(TIFF *tif, TIFFDirEntry *direntry, int64_t *value)
         {
             int8_t m;
             TIFFReadDirEntryCheckedSbyte(tif, direntry, &m);
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
             *value = (int64_t)m;
             return (TIFFReadDirEntryErrOk);
         }
@@ -2610,6 +2616,7 @@ TIFFReadDirEntryShortArray(TIFF *tif, TIFFDirEntry *direntry, uint16_t **value)
                 {
                     break;
                 }
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
                 *mb++ = (uint16_t)(*ma++);
             }
         }
@@ -2835,6 +2842,7 @@ TIFFReadDirEntrySshortArray(TIFF *tif, TIFFDirEntry *direntry, int16_t **value)
             mb = data;
             for (n = 0; n < count; n++)
             {
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
                 *mb++ = (int16_t)(*ma++);
             }
         }
@@ -3068,6 +3076,7 @@ TIFFReadDirEntryLongArray(TIFF *tif, TIFFDirEntry *direntry, uint32_t **value)
                 {
                     break;
                 }
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
                 *mb++ = (uint32_t)(*ma++);
             }
         }
@@ -3289,6 +3298,7 @@ TIFFReadDirEntrySlongArray(TIFF *tif, TIFFDirEntry *direntry, int32_t **value)
             mb = data;
             for (n = 0; n < count; n++)
             {
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
                 *mb++ = (int32_t)(*ma++);
             }
         }
@@ -3517,6 +3527,7 @@ TIFFReadDirEntryLong8ArrayWithLimit(TIFF *tif, TIFFDirEntry *direntry,
                 {
                     break;
                 }
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
                 *mb++ = (uint64_t)(*ma++);
             }
         }
@@ -3758,6 +3769,7 @@ TIFFReadDirEntrySlong8Array(TIFF *tif, TIFFDirEntry *direntry, int64_t **value)
             mb = data;
             for (n = 0; n < count; n++)
             {
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse): SBYTE value */
                 *mb++ = (int64_t)(*ma++);
             }
         }
@@ -4074,7 +4086,7 @@ TIFFReadDirEntryFloatArray(TIFF *tif, TIFFDirEntry *direntry, float **value)
                 mab = *ma++;
                 if (mab == 0)
                 {
-                    *mb++ = 0.0;
+                    *mb++ = 0.0f;
                 }
                 else
                 {
@@ -4108,7 +4120,7 @@ TIFFReadDirEntryFloatArray(TIFF *tif, TIFFDirEntry *direntry, float **value)
                 ma++;
                 if (mab == 0)
                 {
-                    *mb++ = 0.0;
+                    *mb++ = 0.0f;
                 }
                 else
                 {
@@ -4227,7 +4239,7 @@ TIFFReadDirEntryDoubleArray(TIFF *tif, TIFFDirEntry *direntry, double **value)
             break;
     }
     data = (double *)_TIFFmallocExt(tif,
-                                    (tmsize_t)((size_t)count * sizeof(double)));
+                                    (tmsize_t)count * (tmsize_t)sizeof(double));
     if (data == 0)
     {
         _TIFFfreeExt(tif, origdata);
@@ -6701,7 +6713,7 @@ int TIFFReadDirectory(TIFF *tif)
     tif->tif_dir.td_dirdatasize_offsets =
         (TIFFEntryOffsetAndLength *)_TIFFmallocExt(
             tif,
-            (tmsize_t)((size_t)dircount * sizeof(TIFFEntryOffsetAndLength)));
+            (tmsize_t)dircount * (tmsize_t)sizeof(TIFFEntryOffsetAndLength));
     if (tif->tif_dir.td_dirdatasize_offsets == NULL)
     {
         TIFFErrorExtR(
@@ -7851,7 +7863,7 @@ int TIFFReadCustomDirectory(TIFF *tif, toff_t diroff,
     tif->tif_dir.td_dirdatasize_offsets =
         (TIFFEntryOffsetAndLength *)_TIFFmallocExt(
             tif,
-            (tmsize_t)((size_t)dircount * sizeof(TIFFEntryOffsetAndLength)));
+            (tmsize_t)dircount * (tmsize_t)sizeof(TIFFEntryOffsetAndLength));
     if (tif->tif_dir.td_dirdatasize_offsets == NULL)
     {
         TIFFErrorExtR(
@@ -10804,9 +10816,7 @@ static int TIFFFetchNormalTag(TIFF *tif, TIFFDirEntry *dp, int recover)
         break;
         case TIFF_SETGET_INT:
         case TIFF_SETGET_C0_ASCII:
-        case TIFF_SETGET_OTHER:
-            assert(0); /* these should not arrive here */
-            break;
+        case TIFF_SETGET_OTHER: /* these should not arrive here */
         default:
             assert(0); /* we should never get here */
             break;
@@ -10910,11 +10920,11 @@ static int TIFFFetchStripThing(TIFF *tif, TIFFDirEntry *dir, uint32_t nstrips,
         if (dir->tdir_count)
         {
             _TIFFmemcpy(resizeddata, data,
-                        (tmsize_t)((size_t)dir->tdir_count * sizeof(uint64_t)));
+                        (tmsize_t)dir->tdir_count * (tmsize_t)sizeof(uint64_t));
         }
         _TIFFmemset(resizeddata + (uint32_t)dir->tdir_count, 0,
-                    (tmsize_t)((size_t)(nstrips - (uint32_t)dir->tdir_count) *
-                               sizeof(uint64_t)));
+                    (tmsize_t)(nstrips - (uint32_t)dir->tdir_count) *
+                        (tmsize_t)sizeof(uint64_t));
         _TIFFfreeExt(tif, data);
         data = resizeddata;
     }

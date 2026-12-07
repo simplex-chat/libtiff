@@ -538,11 +538,10 @@ class AllTagsRoundtrip : public ::testing::Test
                 case TIFF_SETGET_C32_UINT64:
                 case TIFF_SETGET_C32_SINT64:
                 case TIFF_SETGET_C32_IFD8:
-                    /* Not applicable for this walk. */
-                    break;
                 case TIFF_SETGET_OTHER:
-                    /* TransferFunction and ColorMap; not written by the
-                     * walk (and excluded by kTagsNotToWrite). */
+                    /* Not applicable for this walk.  TIFF_SETGET_OTHER
+                     * (TransferFunction and ColorMap) is not written by
+                     * the walk (and excluded by kTagsNotToWrite). */
                     break;
                 default:
                     ADD_FAILURE() << "set_get_field_type " << tSetFieldType
@@ -928,11 +927,11 @@ class AllTagsRoundtrip : public ::testing::Test
                 case TIFF_SETGET_C32_UINT64:
                 case TIFF_SETGET_C32_SINT64:
                 case TIFF_SETGET_C32_IFD8:
-                    /* Not applicable for this walk. */
-                    break;
                 case TIFF_SETGET_OTHER:
                 case TIFF_SETGET_UNDEFINED:
-                    /* Such tags are not written to the file. */
+                    /* Not applicable for this walk; TIFF_SETGET_OTHER and
+                     * TIFF_SETGET_UNDEFINED tags are not written to the
+                     * file. */
                     break;
                 default:
                     ADD_FAILURE() << "set_get_field_type " << tSetFieldType

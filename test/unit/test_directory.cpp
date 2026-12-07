@@ -812,13 +812,16 @@ TEST_P(Unlink, RemovesTheOneBasedDirectory)
     EXPECT_TRUE(cap.errors().empty());
 }
 
-const UnlinkCase kUnlinkCases[] = {
-    {"First", 1, {"ifd1", "ifd2"}},
-    {"Middle", 2, {"ifd0", "ifd2"}},
-    {"Last", 3, {"ifd0", "ifd1"}},
-};
+std::vector<UnlinkCase> unlinkCases()
+{
+    return {
+        {"First", 1, {"ifd1", "ifd2"}},
+        {"Middle", 2, {"ifd0", "ifd2"}},
+        {"Last", 3, {"ifd0", "ifd1"}},
+    };
+}
 
-INSTANTIATE_TEST_SUITE_P(Directory, Unlink, ::testing::ValuesIn(kUnlinkCases),
+INSTANTIATE_TEST_SUITE_P(Directory, Unlink, ::testing::ValuesIn(unlinkCases()),
                          [](const ::testing::TestParamInfo<UnlinkCase> &i)
                          { return std::string(i.param.label); });
 
@@ -2487,16 +2490,15 @@ class DirNumIncrementing : public ::testing::TestWithParam<OpenMode>
             /* Patch the next-IFD offset of IFD 2 (which is 0) with the
              * offset of its own tail, creating an IFD 3 with no elements
              * at the end of the file. */
-            uint64_t ss =
-                (uint64_t)seekProc(TIFFClientdata(t), offsetBase[2], 0);
+            (void)seekProc(TIFFClientdata(t), offsetBase[2], 0);
             uint16_t cnt = 0;
             (void)readProc(TIFFClientdata(t), &cnt, 2);
             if (TIFFIsByteSwapped(t))
             {
                 TIFFSwabShort(&cnt);
             }
-            ss = (uint64_t)seekProc(TIFFClientdata(t),
-                                    offsetBase[2] + (uint64_t)cnt * 12 + 2, 0);
+            const uint64_t ss = (uint64_t)seekProc(
+                TIFFClientdata(t), offsetBase[2] + (uint64_t)cnt * 12 + 2, 0);
             uint32_t wt = (uint32_t)ss;
             if (TIFFIsByteSwapped(t))
             {
@@ -2517,8 +2519,8 @@ class DirNumIncrementing : public ::testing::TestWithParam<OpenMode>
 
             /* Point IFD 3 into the middle of the file, where it has a
              * non-valid dircount of 0. */
-            ss = (uint64_t)seekProc(TIFFClientdata(t),
-                                    offsetBase[2] + (uint64_t)cnt * 12 + 2, 0);
+            (void)seekProc(TIFFClientdata(t),
+                           offsetBase[2] + (uint64_t)cnt * 12 + 2, 0);
             wt = (uint32_t)(offsetBase[1] + 8);
             if (TIFFIsByteSwapped(t))
             {

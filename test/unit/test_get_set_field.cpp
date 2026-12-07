@@ -1220,7 +1220,7 @@ class TransferFunctionWriteRead : public ::testing::Test
         {
             data_[i] = static_cast<uint16_t>(i + 1);
         }
-        ptf0_ = &data_[0];
+        ptf0_ = data_.data();
         ptf1_ = &data_[kSamples];
         ptf2_ = &data_[2 * kSamples];
     }
@@ -1307,7 +1307,8 @@ class TransferFunctionWriteRead : public ::testing::Test
         {
             return -1;
         }
-        const tmsize_t n = (tmsize_t)(kSamples * sizeof(uint16_t));
+        const tmsize_t n = static_cast<tmsize_t>(kSamples) *
+                           static_cast<tmsize_t>(sizeof(uint16_t));
         int ret = 0;
         if (r0 != nullptr && !_TIFFmemcmp(e0, r0, n))
         {

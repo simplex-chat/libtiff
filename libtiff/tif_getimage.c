@@ -335,12 +335,12 @@ void TIFFRGBAImageEnd(TIFFRGBAImage *img)
     }
     if (img->BWmap)
     {
-        _TIFFfreeExt(img->tif, img->BWmap);
+        _TIFFfreeExt(img->tif, (void *)img->BWmap);
         img->BWmap = NULL;
     }
     if (img->PALmap)
     {
-        _TIFFfreeExt(img->tif, img->PALmap);
+        _TIFFfreeExt(img->tif, (void *)img->PALmap);
         img->PALmap = NULL;
     }
     if (img->ycbcr)
@@ -522,11 +522,11 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
             /* copy the colormaps so we can modify them */
             n_color = tif->tif_dir.td_colormap_count;
             img->redcmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
+                tif, (tmsize_t)sizeof(uint16_t) * (tmsize_t)n_color);
             img->greencmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
+                tif, (tmsize_t)sizeof(uint16_t) * (tmsize_t)n_color);
             img->bluecmap = (uint16_t *)_TIFFmallocExt(
-                tif, (tmsize_t)(sizeof(uint16_t) * (size_t)n_color));
+                tif, (tmsize_t)sizeof(uint16_t) * (tmsize_t)n_color);
             if (!img->redcmap || !img->greencmap || !img->bluecmap)
             {
                 snprintf(emsg, EMSG_BUF_SIZE,
@@ -2109,6 +2109,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
  * @param[in] op Statement to expand; it may modify local cursors.
  */
 #define CASE8(x, op)                                                           \
+    /* NOLINTBEGIN(bugprone-branch-clone): unrolled fallthrough cases */       \
     switch (x)                                                                 \
     {                                                                          \
         case 7:                                                                \
@@ -2128,7 +2129,8 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
             break;                                                             \
         default:                                                               \
             break;                                                             \
-    }
+    }                                                                          \
+    /* NOLINTEND(bugprone-branch-clone) */
 /**
  * @brief Dispatch a four-pixel unrolled remainder.
  * @ingroup libtiff_private_rgba
@@ -2140,6 +2142,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
  * @param[in] op Statement to expand; it may modify local cursors.
  */
 #define CASE4(x, op)                                                           \
+    /* NOLINTBEGIN(bugprone-branch-clone): unrolled fallthrough cases */       \
     switch (x)                                                                 \
     {                                                                          \
         case 3:                                                                \
@@ -2151,7 +2154,8 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
             break;                                                             \
         default:                                                               \
             break;                                                             \
-    }
+    }                                                                          \
+    /* NOLINTEND(bugprone-branch-clone) */
 /**
  * @brief Supply an empty loop operation.
  * @ingroup libtiff_private_rgba
@@ -4163,8 +4167,7 @@ DECLAREContigPutFunc(putcontig8bitYCbCr41tile)
                 case 2:
                     YCbCrtoRGB(cp[1], pp[1]); /*-fallthrough*/
                 case 1:
-                    YCbCrtoRGB(cp[0], pp[0]); /*-fallthrough*/
-                case 0:
+                    YCbCrtoRGB(cp[0], pp[0]);
                     break;
                 default:
                     break;
@@ -4705,9 +4708,8 @@ static int makebwmap(TIFFRGBAImage *img)
     }
 
     img->BWmap = (uint32_t **)_TIFFmallocExt(
-        img->tif,
-        (tmsize_t)((size_t)256 * sizeof(uint32_t *) +
-                   ((size_t)256 * (size_t)nsamples * sizeof(uint32_t))));
+        img->tif, (tmsize_t)256 * (tmsize_t)sizeof(uint32_t *) +
+                      (tmsize_t)256 * nsamples * (tmsize_t)sizeof(uint32_t));
     if (img->BWmap == NULL)
     {
         TIFFErrorExtR(img->tif, module, "%s: No space for B&W mapping table",
@@ -4789,7 +4791,7 @@ static int setupMap(TIFFRGBAImage *img)
     }
 
     img->Map = (TIFFRGBValue *)_TIFFmallocExt(
-        img->tif, (tmsize_t)((size_t)(range + 1) * sizeof(TIFFRGBValue)));
+        img->tif, ((tmsize_t)range + 1) * (tmsize_t)sizeof(TIFFRGBValue));
     if (img->Map == NULL)
     {
         TIFFErrorExtR(img->tif, module,
@@ -4921,9 +4923,8 @@ static int makecmap(TIFFRGBAImage *img)
     int i;
 
     img->PALmap = (uint32_t **)_TIFFmallocExt(
-        img->tif,
-        (tmsize_t)((size_t)256 * sizeof(uint32_t *) +
-                   ((size_t)256 * (size_t)nsamples * sizeof(uint32_t))));
+        img->tif, (tmsize_t)256 * (tmsize_t)sizeof(uint32_t *) +
+                      (tmsize_t)256 * nsamples * (tmsize_t)sizeof(uint32_t));
     if (img->PALmap == NULL)
     {
         TIFFErrorExtR(img->tif, module,
@@ -5746,13 +5747,13 @@ int TIFFReadRGBATileExt(TIFF *tif, uint32_t col, uint32_t row, uint32_t *raster,
         _TIFFmemset(
             raster + (size_t)(tile_ysize - i_row - 1) * tile_xsize + read_xsize,
             0,
-            (tmsize_t)(sizeof(uint32_t) * (size_t)(tile_xsize - read_xsize)));
+            (tmsize_t)sizeof(uint32_t) * (tmsize_t)(tile_xsize - read_xsize));
     }
 
     for (i_row = read_ysize; i_row < tile_ysize; i_row++)
     {
         _TIFFmemset(raster + (size_t)(tile_ysize - i_row - 1) * tile_xsize, 0,
-                    (tmsize_t)(sizeof(uint32_t) * (size_t)tile_xsize));
+                    (tmsize_t)sizeof(uint32_t) * (tmsize_t)tile_xsize);
     }
 
     return ok;

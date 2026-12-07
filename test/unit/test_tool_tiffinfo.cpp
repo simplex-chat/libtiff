@@ -18,6 +18,7 @@
  */
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -172,7 +173,8 @@ void writeGreyFile(const std::string &path, uint32_t width, uint32_t length,
     std::vector<uint8_t> row(width);
     for (uint32_t y = 0; y < length; y++)
     {
-        std::copy_n(pixels.begin() + size_t{y} * width, width, row.begin());
+        std::copy_n(pixels.begin() + static_cast<std::ptrdiff_t>(y) * width,
+                    width, row.begin());
         ASSERT_EQ(TIFFWriteScanline(tif.get(), row.data(), y, 0), 1);
     }
     tif.reset();
@@ -802,6 +804,56 @@ TEST(TiffinfoOptions, JpegTablesOptionIsANoOpForModernJpeg)
     const ToolResult tables = runTiffinfo({"-j", file.path()});
     EXPECT_EQ(tables.exitCode, 0);
     EXPECT_EQ(tables.output, plain.output);
+}
+
+/* A 2x2 subsampled YCbCr strip is stored in whole sampling blocks, so an
+ * odd-height strip holds more than scanline size * rows: the 1-row final
+ * strip here is padded to a 2-row block (#1089). */
+TEST(TiffinfoOptions, SubsampledYCbCrOddHeightStripIsRead)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_JPEG))
+    {
+        GTEST_SKIP() << "JPEG codec not configured";
+    }
+
+    TempFile file("tiffinfo-ycbcr.tif");
+    {
+        ErrorCapture cap;
+        TiffPtr tif(TIFFOpenExt(file.path().c_str(), "w", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGEWIDTH, uint32_t{16}), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGELENGTH, uint32_t{17}), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_BITSPERSAMPLE, uint16_t{8}), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, uint16_t{3}), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, uint32_t{16}), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_PLANARCONFIG,
+                               uint16_t{PLANARCONFIG_CONTIG}),
+                  1);
+        ASSERT_EQ(
+            TIFFSetField(t, TIFFTAG_COMPRESSION, uint16_t{COMPRESSION_JPEG}),
+            1);
+        ASSERT_EQ(
+            TIFFSetField(t, TIFFTAG_PHOTOMETRIC, uint16_t{PHOTOMETRIC_YCBCR}),
+            1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB), 1);
+        std::vector<uint8_t> row(16 * 3, 0x80);
+        for (uint32_t y = 0; y < 17; y++)
+        {
+            ASSERT_EQ(TIFFWriteScanline(t, row.data(), y, 0), 1);
+        }
+        tif.reset();
+        EXPECT_TRUE(cap.errors().empty());
+    }
+
+    const ToolResult readOnly = runTiffinfo({"-D", file.path()});
+    EXPECT_EQ(readOnly.exitCode, 0);
+    EXPECT_TRUE(readOnly.errors.empty()) << "stderr was: " << readOnly.errors;
+
+    const ToolResult dump = runTiffinfo({"-d", file.path()});
+    EXPECT_EQ(dump.exitCode, 0);
+    EXPECT_TRUE(dump.errors.empty()) << "stderr was: " << dump.errors;
+    expectLinesInOrder(dump.output, {"Strip 0:", "Strip 1:"});
 }
 
 /* ===================================================================

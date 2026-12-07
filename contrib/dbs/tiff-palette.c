@@ -70,9 +70,6 @@ int main(int argc, char **argv)
             chunk_size = 128;
             break;
         case 2:
-            nchunks = 2;
-            chunk_size = 256;
-            break;
         case 1:
             nchunks = 2;
             chunk_size = 256;

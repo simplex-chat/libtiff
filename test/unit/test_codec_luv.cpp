@@ -188,7 +188,7 @@ std::vector<uint32_t> decodeRawCodes(MemoryTiff &mem, size_t npixels,
     if (r != nullptr)
     {
         EXPECT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_RAW), 1);
-        const tmsize_t size = static_cast<tmsize_t>(npixels * 4);
+        const tmsize_t size = static_cast<tmsize_t>(npixels) * 4;
         result = TIFFReadEncodedStrip(r, 0, out.data(), size);
         TIFFClose(r);
     }
@@ -1119,7 +1119,7 @@ TEST_F(Luv, WriteFaultFailsEncodedStrip)
     TIFF *w = mem.open("w", capture.options());
     ASSERT_NE(w, nullptr);
     setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG, SGILOGDATAFMT_16BIT);
-    const tmsize_t size = static_cast<tmsize_t>(pixels.size() * 2);
+    const tmsize_t size = static_cast<tmsize_t>(pixels.size()) * 2;
 
     mem.failWritesAfter(0);
     EXPECT_EQ(TIFFWriteEncodedStrip(w, 0, pixels.data(), size),
@@ -1151,7 +1151,7 @@ TEST_F(Luv, ReadFaultFailsDecode)
     ASSERT_NE(r, nullptr);
     ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_16BIT), 1);
     std::vector<int16_t> out(pixels.size(), 0);
-    const tmsize_t size = static_cast<tmsize_t>(out.size() * 2);
+    const tmsize_t size = static_cast<tmsize_t>(out.size()) * 2;
 
     mem.failReadsAfter(0);
     EXPECT_EQ(TIFFReadEncodedStrip(r, 0, out.data(), size),

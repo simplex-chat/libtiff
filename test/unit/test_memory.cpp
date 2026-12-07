@@ -197,7 +197,7 @@ TEST(Memory, MemsetUsesLowByteOfValue)
 {
     /* As memset: the value is converted to unsigned char. */
     std::vector<uint8_t> a(16, 0), b(16, 0);
-    _TIFFmemset(a.data(), 0x1FF, a.size());
+    _TIFFmemset(a.data(), 0x1FF, static_cast<tmsize_t>(a.size()));
     std::memset(b.data(), 0xFF, b.size());
     EXPECT_EQ(a, b);
     EXPECT_EQ(a[0], 0xFF);
@@ -438,7 +438,7 @@ TEST(Memory, FailedSetFieldDoesNotInstallTag)
     {
         ErrorCapture cap;
         TIFFOpenOptionsSetMaxCumulatedMemAlloc(
-            cap.options(), (tmsize_t)(2 * (description.size() + 1)));
+            cap.options(), 2 * (static_cast<tmsize_t>(description.size()) + 1));
         TiffPtr tif = adopt(mem.open("w", cap.options()));
         ASSERT_NE(tif, nullptr);
         const std::string prefix = description.substr(0, len);
