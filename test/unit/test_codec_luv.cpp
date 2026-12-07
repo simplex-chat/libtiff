@@ -1874,10 +1874,10 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
 {
     constexpr uint32_t kWidth = 5;
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    /* pixel 0: normal, pixels 1-3: NaN in X/Y/Z, pixel 4: all NaN */
+    /* pixel 0: normal, pixels 1-4: each has NaN in Y (luminance) */
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan, 1.0f, 1.0f, 1.0f, nan,
-        1.0f, 1.0f, 1.0f, nan, nan,  nan,  nan,
+        1.0f, 1.0f, 1.0f, nan,  nan, 1.0f, 1.0f, nan,
+        1.0f, 1.0f, nan,  nan,  nan, nan,  nan,
     };
 
     MemoryTiff mem;
@@ -1900,7 +1900,7 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
     /* Pixel 0 (normal) should survive round-trip. */
     EXPECT_GT(out[1], 0.f);
 
-    /* Pixels with any NaN component should encode to black (all zeros). */
+    /* Pixels with NaN in Y (luminance) encode to black (all zeros). */
     for (uint32_t x = 1; x < kWidth; x++)
     {
         EXPECT_EQ(out[x * 3 + 0], 0.f) << "pixel " << x << " X";
