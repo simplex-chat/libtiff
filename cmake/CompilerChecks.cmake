@@ -129,7 +129,22 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
                 -Wstringop-overflow=4
                 -Walloc-zero
                 -Wtrampolines
+                -Wformat=2
+                -Wshift-overflow=2
+                -Wshift-sign-overflow
+                -Wconditional-uninitialized
+                -Wloop-analysis
+                -Wassign-enum
+                -Wtautological-constant-in-range-compare
+                -Walloca
+                -Wframe-larger-than=65536
+                -Wflex-array-member-not-at-end
         )
+        # Clang does not accept the existing fall-through comments (#1098).
+        if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+            list(APPEND test_flags
+                    -Wimplicit-fallthrough)
+        endif()
     endif()
     if(broken-warnings)
         list(APPEND test_flags

@@ -204,9 +204,15 @@
  *
  * Sizes OJPEGState::in_buffer and OJPEGState::out_buffer. Must be at most
  * 65535 because buffer counters are uint16_t, and at least as large as the
- * largest synthetic marker (checked by asserts in the OJPEGWrite* routines).
+ * largest synthetic marker (checked below and by asserts in the
+ * OJPEGWrite* routines).
  */
 #define OJPEG_BUFFER 2048
+/* The SOF and SOS markers, for up to 255 components (samples per pixel
+ * per plane is a uint8_t). */
+#if OJPEG_BUFFER < 2 + 8 + 255 * 3 || OJPEG_BUFFER < 2 + 6 + 255 * 2
+#error "OJPEG_BUFFER is too small for the SOF and SOS markers"
+#endif
 /* define EGYPTIANWALK */
 
 /**
@@ -4257,7 +4263,8 @@ static void OJPEGWriteStreamSof(TIFF *tif, void **mem, uint32_t *len)
 {
     OJPEGState *sp = (OJPEGState *)tif->tif_data;
     uint8_t m;
-    assert(OJPEG_BUFFER >= 2 + 8 + sp->samples_per_pixel_per_plane * 3);
+    /* OJPEG_BUFFER holds the marker for any samples_per_pixel_per_plane
+     * (checked where it is defined). */
     assert(255 >= 8 + sp->samples_per_pixel_per_plane * 3);
     sp->out_buffer[0] = 255;
     sp->out_buffer[1] = sp->sof_marker_id;
@@ -4308,7 +4315,8 @@ static void OJPEGWriteStreamSos(TIFF *tif, void **mem, uint32_t *len)
 {
     OJPEGState *sp = (OJPEGState *)tif->tif_data;
     uint8_t m;
-    assert(OJPEG_BUFFER >= 2 + 6 + sp->samples_per_pixel_per_plane * 2);
+    /* OJPEG_BUFFER holds the marker for any samples_per_pixel_per_plane
+     * (checked where it is defined). */
     assert(255 >= 6 + sp->samples_per_pixel_per_plane * 2);
     sp->out_buffer[0] = 255;
     sp->out_buffer[1] = JPEG_MARKER_SOS;
