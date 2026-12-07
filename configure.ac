@@ -1364,6 +1364,7 @@ AC_CONFIG_FILES([Makefile \
 		 port/Makefile \
 		 test/Makefile \
 		 test/unit/Makefile \
+		 test/system/Makefile \
 		 tools/Makefile])
 AC_OUTPUT
 

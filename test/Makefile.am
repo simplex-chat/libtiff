@@ -23,12 +23,12 @@
 
 # Process this file with automake to produce Makefile.in.
 #
-# The tests themselves live in the 'unit' subdirectory; this directory
+# The tests live in the 'unit' and 'system' subdirectories; this directory
 # only distributes the test images and reference files they read.
 
 AUTOMAKE_OPTIONS = 1.11 color-tests parallel-tests foreign
 
-SUBDIRS = . unit
+SUBDIRS = . unit system
 
 # Environment parameters to be used during tests
 TESTS_ENVIRONMENT = \
@@ -38,6 +38,7 @@ TESTS_ENVIRONMENT = \
 EXTRA_DIST = \
 	$(REFFILES) \
 	$(IMAGES_EXTRA_DIST) \
+	$(CORPUS_IMAGES) \
 	CMakeLists.txt
 
 # This list should contain the references files
@@ -102,6 +103,29 @@ IMAGES_EXTRA_DIST = \
 	images/testfax3_bug54_1dnoEOL.tif \
 	$(PNMIMAGES) \
 	$(TIFFIMAGES)
+
+CORPUS_IMAGES = \
+	images/corpus/README.md \
+	images/corpus/SHA256SUMS \
+	images/corpus/generate.py \
+	images/corpus/complex-big-endian.tif \
+	images/corpus/external-overview.tif \
+	images/corpus/external-overview.tif.ovr \
+	images/corpus/orientation-alpha.tif \
+	images/corpus/packed-fax.tif \
+	images/corpus/pyramid-mask.tif \
+	images/corpus/gdal/LICENSE.txt \
+	images/corpus/gdal/byte.tif \
+	images/corpus/gdal/byte_little_endian_golden.tif \
+	images/corpus/gdal/byte_with_ovr.tif \
+	images/corpus/gdal/bigtiff_four_strip_be_short.tif \
+	images/corpus/gdal/bigtiff_one_block_long8.tif \
+	images/corpus/gdal/cfloat32.tif \
+	images/corpus/gdal/cint16.tif \
+	images/corpus/gdal/float16.tif \
+	images/corpus/gdal/float24.tif \
+	images/corpus/tubhiswt-2D/tubhiswt_C0.ome.tif \
+	images/corpus/tubhiswt-2D/tubhiswt_C1.ome.tif
 
 # memcheck: valgrind's memory access checker.
 #

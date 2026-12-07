@@ -16,3 +16,7 @@ test/refs/*.ps text eol=lf
 # Batch files must have CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Corpus fixture bytes are compared to the upstream originals.
+test/images/corpus/**/*.tif binary
+test/images/corpus/**/*.tif.ovr binary

@@ -22,7 +22,7 @@
 # LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
 # OF THIS SOFTWARE.
 
-# The tests live in the 'unit' subdirectory and read the images and
+# The unit and system tests read the images and
 # reference files from the source tree directly.  The authoritative list
 # of distributed test images and reference files is in Makefile.am
 # (REFFILES, TIFFIMAGES, PNMIMAGES, IMAGES_EXTRA_DIST): distribution is
@@ -30,4 +30,5 @@
 
 if(TIFF_BUILD_UNITTESTS)
   add_subdirectory(unit)
+  add_subdirectory(system)
 endif()
