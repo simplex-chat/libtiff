@@ -1864,3 +1864,130 @@ TEST_F(Luv, FractionalRowCountIsRejectedOnStripEncode)
 {
     ASSERT_NO_FATAL_FAILURE(fracCheckEncode(false));
 }
+
+/* Regression test for #1067: NaN float input must not reach tiff_itrunc()
+ * where (int)NaN is undefined behavior.  The fix negates the ordered
+ * comparisons so NaN takes the same early-return path as zero/negative. */
+
+TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
+{
+    constexpr uint32_t kWidth = 5;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    /* pixel 0: normal, pixels 1-3: NaN in X/Y/Z, pixel 4: all NaN */
+    float pixels[kWidth * 3] = {
+        1.0f, 1.0f, 1.0f,
+        nan,  1.0f, 1.0f,
+        1.0f, nan,  1.0f,
+        1.0f, 1.0f, nan,
+        nan,  nan,  nan,
+    };
+
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TIFF *w = mem.open("w", capture.options());
+        ASSERT_NE(w, nullptr);
+        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG,
+                     SGILOGDATAFMT_FLOAT);
+        ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
+        TIFFClose(w);
+    }
+
+    ErrorCapture capture;
+    TIFF *r = mem.open("r", capture.options());
+    ASSERT_NE(r, nullptr);
+    ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT), 1);
+    float out[kWidth * 3] = {0};
+    ASSERT_EQ(TIFFReadScanline(r, out, 0, 0), 1);
+
+    /* Pixel 0 (normal) should survive round-trip. */
+    EXPECT_GT(out[1], 0.f);
+
+    /* Pixels with any NaN component should encode to black (all zeros). */
+    for (uint32_t x = 1; x < kWidth; x++)
+    {
+        EXPECT_EQ(out[x * 3 + 0], 0.f) << "pixel " << x << " X";
+        EXPECT_EQ(out[x * 3 + 1], 0.f) << "pixel " << x << " Y";
+        EXPECT_EQ(out[x * 3 + 2], 0.f) << "pixel " << x << " Z";
+    }
+    TIFFClose(r);
+}
+
+TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog24)
+{
+    constexpr uint32_t kWidth = 3;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    float pixels[kWidth * 3] = {
+        1.0f, 1.0f, 1.0f,
+        nan,  nan,  nan,
+        1.0f, nan,  1.0f,
+    };
+
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TIFF *w = mem.open("w", capture.options());
+        ASSERT_NE(w, nullptr);
+        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG24,
+                     SGILOGDATAFMT_FLOAT);
+        ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
+        TIFFClose(w);
+    }
+
+    ErrorCapture capture;
+    TIFF *r = mem.open("r", capture.options());
+    ASSERT_NE(r, nullptr);
+    ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT), 1);
+    float out[kWidth * 3] = {0};
+    ASSERT_EQ(TIFFReadScanline(r, out, 0, 0), 1);
+
+    EXPECT_GT(out[1], 0.f);
+    for (uint32_t x = 1; x < kWidth; x++)
+    {
+        EXPECT_EQ(out[x * 3 + 0], 0.f) << "pixel " << x << " X";
+        EXPECT_EQ(out[x * 3 + 1], 0.f) << "pixel " << x << " Y";
+        EXPECT_EQ(out[x * 3 + 2], 0.f) << "pixel " << x << " Z";
+    }
+    TIFFClose(r);
+}
+
+TEST_F(Luv, NanFloatLogLEncodesToBlack)
+{
+    constexpr uint32_t kWidth = 4;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    float pixels[kWidth * 3] = {
+        1.0f, 1.0f, 1.0f,
+        nan,  nan,  nan,
+        0.0f, 0.0f, 0.0f,
+        nan,  1.0f, nan,
+    };
+
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TIFF *w = mem.open("w", capture.options());
+        ASSERT_NE(w, nullptr);
+        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG,
+                     SGILOGDATAFMT_FLOAT);
+        ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
+        TIFFClose(w);
+    }
+
+    ErrorCapture capture;
+    TIFF *r = mem.open("r", capture.options());
+    ASSERT_NE(r, nullptr);
+    ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT), 1);
+    float out[kWidth * 3] = {0};
+    ASSERT_EQ(TIFFReadScanline(r, out, 0, 0), 1);
+
+    EXPECT_GT(out[1], 0.f);
+    /* NaN pixel encodes to black. */
+    EXPECT_EQ(out[1 * 3 + 0], 0.f);
+    EXPECT_EQ(out[1 * 3 + 1], 0.f);
+    EXPECT_EQ(out[1 * 3 + 2], 0.f);
+    /* Explicit zero also encodes to black. */
+    EXPECT_EQ(out[2 * 3 + 1], 0.f);
+    /* NaN in X/Z with valid Y: Y still encodes, but NaN in u/v
+     * computation should not cause UB. */
+    TIFFClose(r);
+}
