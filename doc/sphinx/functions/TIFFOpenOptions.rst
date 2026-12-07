@@ -52,16 +52,24 @@ handlers for that message; it does not change the operation's status.
 
 :c:func:`TIFFOpenOptionsSetMaxSingleMemAlloc` (added in libtiff 4.5.0) sets
 the value for the maximum single memory limit in byte that ``libtiff`` internal
-memory allocation functions are allowed to request per call.
+memory allocation functions are allowed to request per call. This limit also
+applies to codec allocations made through ``zlib`` (ZIP, PixarLog, and LERC
+with its deflate subcodec) and ``liblzma`` (LZMA). Allocations performed inside
+``libdeflate``, ``libzstd``, and the LERC C++ core are not currently bounded by
+this option.
 
 .. note::
     However, the ``libtiff`` external functions :c:func:`_TIFFmalloc`
     and :c:func:`_TIFFrealloc` **do not apply** this internal memory
     allocation limit set by :c:func:`TIFFOpenOptionsSetMaxSingleMemAlloc`!
+    Also note that ``liblzma`` encoding at the default preset allocates a
+    single block slightly larger than 64 MiB, and decoding preset-9 streams
+    requires a 64 MiB dictionary allocation.
 
 :c:func:`TIFFOpenOptionsSetMaxCumulatedMemAlloc` (added in libtiff 4.6.1) sets
 the maximum cumulated memory allocations in byte, for a given TIFF handle,
-that ``libtiff`` internal memory allocation functions are allowed.
+that ``libtiff`` internal memory allocation functions are allowed, including
+``zlib`` and ``liblzma`` codec allocations.
 
 This cumulative limit applies to allocations tracked by the handle-aware
 helpers, rather than total process memory. The initial TIFF handle/name

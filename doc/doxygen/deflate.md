@@ -17,8 +17,8 @@ Failed zlib decoding can change raw byte counts before committing the raw
 pointer. Errors latch for the current strile and clear remaining output;
 predecode resets the latch. Quality/backend setters store attempted values
 before rejecting them. Quality changes can update active dependency state.
-The allocation callback checks a size_t bound but retains unsigned-int
-multiplication; its narrower product must also be representable.
+The shared zlib allocation callback checks zero operands and size_t/tmsize_t
+overflow before delegating to the handle Ext allocator.
 
 Transfer failures provide no rollback of file bytes, cache or stream progress.
 Cleanup releases dependency/state objects without completing a frame. Codec

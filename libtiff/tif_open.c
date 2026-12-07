@@ -326,6 +326,35 @@ void _TIFFfreeExt(TIFF *tif, void *p)
     _TIFFfree(p);
 }
 
+void *_TIFFCodecMallocExt(TIFF *tif, size_t nmemb, size_t size,
+                          const char *module)
+{
+    if (nmemb == 0 || size == 0)
+    {
+        return NULL;
+    }
+    if (nmemb > (size_t)TIFF_TMSIZE_T_MAX / size)
+    {
+        TIFFErrorExtR(tif, module,
+                      "Integer overflow in codec allocation of %" PRIu64
+                      " x %" PRIu64 " bytes",
+                      (uint64_t)nmemb, (uint64_t)size);
+        return NULL;
+    }
+    const tmsize_t alloc_size = (tmsize_t)nmemb * (tmsize_t)size;
+    return _TIFFmallocExt(tif, alloc_size);
+}
+
+void *_TIFFZlibAlloc(void *opaque, unsigned int items, unsigned int size)
+{
+    return _TIFFCodecMallocExt((TIFF *)opaque, items, size, "_TIFFZlibAlloc");
+}
+
+void _TIFFZlibFree(void *opaque, void *ptr)
+{
+    _TIFFfreeExt((TIFF *)opaque, ptr);
+}
+
 TIFF *TIFFClientOpen(const char *name, const char *mode, thandle_t clientdata,
                      TIFFReadWriteProc readproc, TIFFReadWriteProc writeproc,
                      TIFFSeekProc seekproc, TIFFCloseProc closeproc,

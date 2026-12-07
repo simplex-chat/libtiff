@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -1863,4 +1864,53 @@ TEST_F(Luv, FractionalRowCountIsRejectedOnTileEncode)
 TEST_F(Luv, FractionalRowCountIsRejectedOnStripEncode)
 {
     ASSERT_NO_FATAL_FAILURE(fracCheckEncode(false));
+}
+
+/* Regression test for #1067: NaN float input must not reach tiff_itrunc()
+ * where (int)NaN is undefined behavior.  The fix negates the ordered
+ * comparisons so NaN takes the same early-return path as zero/negative. */
+
+TEST_F(Luv, NanFloatXyzPreservesValidLuminance)
+{
+    constexpr uint32_t kWidth = 5;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (const uint16_t compression :
+         {uint16_t{COMPRESSION_SGILOG}, uint16_t{COMPRESSION_SGILOG24}})
+    {
+        SCOPED_TRACE(compression);
+        /* At Y=1, X=-15 and Z=0 give a zero chromaticity denominator.
+         * This reference pixel uses the codec's neutral chroma fallback. */
+        float pixels[kWidth * 3] = {
+            -15.f, 1.f, 0.f, nan, 1.f, 0.f, 0.f, 1.f,
+            nan,   0.f, nan, 0.f, nan, nan, nan,
+        };
+
+        MemoryTiff mem;
+        ErrorCapture capture;
+        TIFF *w = mem.open("w", capture.options());
+        ASSERT_NE(w, nullptr);
+        setLuvFields(w, kWidth, 1, 1, compression, SGILOGDATAFMT_FLOAT);
+        ASSERT_EQ(TIFFSetField(w, TIFFTAG_SGILOGENCODE, SGILOGENCODE_NODITHER),
+                  1);
+        EXPECT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
+        TIFFClose(w);
+
+        TIFF *r = mem.open("r", capture.options());
+        ASSERT_NE(r, nullptr);
+        ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT),
+                  1);
+        float out[kWidth * 3] = {};
+        const int result = TIFFReadScanline(r, out, 0, 0);
+        TIFFClose(r);
+        ASSERT_EQ(result, 1);
+
+        EXPECT_GT(out[1], 0.f);
+        for (uint32_t component = 0; component < 3; ++component)
+        {
+            EXPECT_EQ(out[3 + component], out[component]);
+            EXPECT_EQ(out[6 + component], out[component]);
+            EXPECT_EQ(out[9 + component], 0.f);
+            EXPECT_EQ(out[12 + component], 0.f);
+        }
+    }
 }

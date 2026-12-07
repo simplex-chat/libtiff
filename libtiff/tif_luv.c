@@ -1678,7 +1678,7 @@ static
     {
         return (0x3ff);
     }
-    else if (Y <= .00024283)
+    else if (!(Y > .00024283))
     {
         return (0);
     }
@@ -1901,7 +1901,7 @@ static
     Le = LogL10fromY((double)XYZ[1], em);
     /* encode color */
     s = (double)XYZ[0] + 15. * (double)XYZ[1] + 3. * (double)XYZ[2];
-    if (!Le || s <= 0.)
+    if (!Le || !(s > 0.))
     {
         u = U_NEU;
         v = V_NEU;
@@ -2172,7 +2172,7 @@ static
     Le = (unsigned int)LogL16fromY((double)XYZ[1], em);
     /* encode color */
     s = (double)XYZ[0] + 15. * (double)XYZ[1] + 3. * (double)XYZ[2];
-    if (!Le || s <= 0.)
+    if (!Le || !(s > 0.))
     {
         u = U_NEU;
         v = V_NEU;
@@ -2182,7 +2182,7 @@ static
         u = 4. * (double)XYZ[0] / s;
         v = 9. * (double)XYZ[1] / s;
     }
-    if (u <= 0.)
+    if (!(u > 0.))
     {
         ue = 0;
     }
@@ -2194,7 +2194,7 @@ static
     {
         ue = 255;
     }
-    if (v <= 0.)
+    if (!(v > 0.))
     {
         ve = 0;
     }
