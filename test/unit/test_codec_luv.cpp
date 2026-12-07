@@ -1872,11 +1872,8 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
     const float nan = std::numeric_limits<float>::quiet_NaN();
     /* pixel 0: normal, pixels 1-3: NaN in X/Y/Z, pixel 4: all NaN */
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f,
-        nan,  1.0f, 1.0f,
-        1.0f, nan,  1.0f,
-        1.0f, 1.0f, nan,
-        nan,  nan,  nan,
+        1.0f, 1.0f, 1.0f, nan, 1.0f, 1.0f, 1.0f, nan,
+        1.0f, 1.0f, 1.0f, nan, nan,  nan,  nan,
     };
 
     MemoryTiff mem;
@@ -1884,8 +1881,7 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
         ErrorCapture capture;
         TIFF *w = mem.open("w", capture.options());
         ASSERT_NE(w, nullptr);
-        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG,
-                     SGILOGDATAFMT_FLOAT);
+        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG, SGILOGDATAFMT_FLOAT);
         ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
         TIFFClose(w);
     }
@@ -1915,9 +1911,7 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog24)
     constexpr uint32_t kWidth = 3;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f,
-        nan,  nan,  nan,
-        1.0f, nan,  1.0f,
+        1.0f, 1.0f, 1.0f, nan, nan, nan, 1.0f, nan, 1.0f,
     };
 
     MemoryTiff mem;
@@ -1953,10 +1947,7 @@ TEST_F(Luv, NanFloatLogLEncodesToBlack)
     constexpr uint32_t kWidth = 4;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f,
-        nan,  nan,  nan,
-        0.0f, 0.0f, 0.0f,
-        nan,  1.0f, nan,
+        1.0f, 1.0f, 1.0f, nan, nan, nan, 0.0f, 0.0f, 0.0f, nan, 1.0f, nan,
     };
 
     MemoryTiff mem;
@@ -1964,8 +1955,7 @@ TEST_F(Luv, NanFloatLogLEncodesToBlack)
         ErrorCapture capture;
         TIFF *w = mem.open("w", capture.options());
         ASSERT_NE(w, nullptr);
-        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG,
-                     SGILOGDATAFMT_FLOAT);
+        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG, SGILOGDATAFMT_FLOAT);
         ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
         TIFFClose(w);
     }
