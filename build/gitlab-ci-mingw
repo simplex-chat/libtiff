@@ -121,7 +121,7 @@ for CONFIG in $CONFIGS; do
     echo "============================================================"
     echo "Installing ($CONFIG)"
     echo "============================================================"
-    cmake --build . --config "$CONFIG" --target install
+    cmake --install . --config "$CONFIG"
 
     # Test
     echo ""
@@ -141,7 +141,7 @@ for CONFIG in $CONFIGS; do
         echo "============================================================"
         echo "Building Test Project (find_package CONFIG)"
         echo "============================================================"
-        TEST_BUILD_DIR="${SOURCE_DIR}/cmake-test-build"
+        TEST_BUILD_DIR="${SOURCE_DIR}/cmake-test-build-${CONFIG}"
         rm -rf "$TEST_BUILD_DIR"
         mkdir -p "$TEST_BUILD_DIR"
         cd "$TEST_BUILD_DIR"
@@ -156,7 +156,7 @@ for CONFIG in $CONFIGS; do
         echo "============================================================"
         echo "Building Test Project (no target)"
         echo "============================================================"
-        TEST_NO_TARGET_DIR="${SOURCE_DIR}/cmake-test-no-target-build"
+        TEST_NO_TARGET_DIR="${SOURCE_DIR}/cmake-test-no-target-build-${CONFIG}"
         rm -rf "$TEST_NO_TARGET_DIR"
         mkdir -p "$TEST_NO_TARGET_DIR"
         cd "$TEST_NO_TARGET_DIR"
@@ -171,7 +171,7 @@ for CONFIG in $CONFIGS; do
         echo "============================================================"
         echo "Building and Running Test Project (codec round trips)"
         echo "============================================================"
-        TEST_CODECS_DIR="${SOURCE_DIR}/cmake-test-codecs-build"
+        TEST_CODECS_DIR="${SOURCE_DIR}/cmake-test-codecs-build-${CONFIG}"
         rm -rf "$TEST_CODECS_DIR"
         mkdir -p "$TEST_CODECS_DIR"
         cd "$TEST_CODECS_DIR"

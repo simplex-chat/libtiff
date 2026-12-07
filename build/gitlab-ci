@@ -161,7 +161,7 @@ cmake_build()
     cmake -G "$generator" -DCMAKE_UNITY_BUILD=ON "${config_opts}" -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} ..
     for config in $configs; do
         $COVERITY_BUILD cmake --build . --config "$config"
-        cmake --build . --config "$config" --target install
+        cmake --install . --config "$config"
         ctest --output-on-failure -j "$(ncpus)" -C "$config"
         if [ "$para3" = "coverage" ]; then
             # Writes coverage/cobertura.xml and prints the summary with

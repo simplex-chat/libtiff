@@ -26,9 +26,10 @@ target_link_libraries(test_codecs PRIVATE TIFF::tiff)
 enable_testing()
 add_test(NAME test_codecs COMMAND test_codecs
          WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-# Find a shared libtiff (a DLL on Windows) without installing it on PATH.
+# Find a shared libtiff (a DLL on Windows and Cygwin) without installing it
+# on PATH.
 get_target_property(_tiff_type TIFF::tiff TYPE)
-if(WIN32 AND _tiff_type STREQUAL "SHARED_LIBRARY")
+if((WIN32 OR CYGWIN) AND _tiff_type STREQUAL "SHARED_LIBRARY")
   set_property(TEST test_codecs PROPERTY ENVIRONMENT_MODIFICATION
                "PATH=path_list_prepend:$<TARGET_FILE_DIR:TIFF::tiff>")
 endif()

@@ -40,9 +40,6 @@ $TestGenerator = $Generator -replace " Multi-Config$", ""
 $SourceDir = $PSScriptRoot | Split-Path -Parent
 $BuildDir = Join-Path $SourceDir "cmake-build"
 $InstallDir = Join-Path $SourceDir "cmake-install"
-$TestBuildDir = Join-Path $SourceDir "cmake-test-build"
-$TestNoTargetBuildDir = Join-Path $SourceDir "cmake-test-no-target-build"
-$TestCodecsBuildDir = Join-Path $SourceDir "cmake-test-codecs-build"
 
 # vcpkg integration (if available)
 # Honour VCPKG_ROOT, as vcpkg itself does, so that a local vcpkg tree can be
@@ -253,7 +250,7 @@ function Invoke-CMakeInstall {
 
     Push-Location $BuildDir
     try {
-        $installArgs = @("--build", ".", "--config", $BuildType, "--target", "install")
+        $installArgs = @("--install", ".", "--config", $BuildType)
 
         Write-Host "Running: cmake $($installArgs -join ' ')"
         & cmake @installArgs
@@ -319,6 +316,13 @@ function Invoke-CTest {
 
 function Invoke-TestProjectBuild {
     param([string]$BuildType)
+    # Each build type has its own directories: a program that has just
+    # run can stay locked for a while on Windows, so the previous build
+    # type's directory may not be removable yet.
+    $TestBuildDir = Join-Path $SourceDir "cmake-test-build-$BuildType"
+    $TestNoTargetBuildDir = Join-Path $SourceDir "cmake-test-no-target-build-$BuildType"
+    $TestCodecsBuildDir = Join-Path $SourceDir "cmake-test-codecs-build-$BuildType"
+
     Write-Header "Building Test Project (find_package CONFIG, $BuildType)"
 
     $TiffDir = Join-Path $InstallDir "lib\cmake\tiff"
