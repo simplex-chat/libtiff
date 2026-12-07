@@ -5408,7 +5408,8 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * the call.
      * @param[in] refWhite Borrowed three-float XYZ reference-white array;
      * positive Y.
-     * @return Zero unconditionally; not a validation status.
+     * @return Zero on success, -1 if any refWhite component is non-finite or
+     * Y is non-positive.
      */
     extern int TIFFCIELabToRGBInit(TIFFCIELabToRGB *cielab,
                                    const TIFFDisplay *display, float *refWhite);
@@ -5480,8 +5481,10 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * @param[in] luma Borrowed three-float red/green/blue luma weights; green
      * must support finite division.
      * @param[in] refBlackWhite Borrowed six-float Y/Cb/Cr black-white endpoint
-     * pairs.
-     * @return Zero unconditionally; not a validation status.
+     * pairs; each value must be finite and within int32_t-representable range.
+     * @return Zero on success, -1 if any luma component is non-finite, green
+     * luma is non-positive, or any refBlackWhite value is non-finite or out of
+     * the representable range for the internal integer conversion.
      */
     extern int TIFFYCbCrToRGBInit(TIFFYCbCrToRGB *ycbcr, float *luma,
                                   float *refBlackWhite);

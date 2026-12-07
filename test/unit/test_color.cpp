@@ -26,6 +26,7 @@
  *    struct), so a plain local object is initialised in place.
  */
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -373,6 +374,107 @@ TEST(CIELabCustomDisplay, PerChannelStepsUseOwnLuminanceRange)
     EXPECT_EQ(r, 0u);
     EXPECT_EQ(g, 0u);
     EXPECT_EQ(b, 0u);
+}
+
+/* Regression tests for #1071: non-finite and finite out-of-range inputs
+ * must be rejected with -1 instead of triggering float-cast-overflow UB. */
+
+TEST(YCbCrInitValidation, RejectsNanLuma)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {NAN, 0.587F, 0.114F};
+    float rbw[6] = {0.0F, 255.0F, 128.0F, 255.0F, 128.0F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), -1);
+}
+
+TEST(YCbCrInitValidation, RejectsInfLuma)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {0.299F, INFINITY, 0.114F};
+    float rbw[6] = {0.0F, 255.0F, 128.0F, 255.0F, 128.0F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), -1);
+}
+
+TEST(YCbCrInitValidation, RejectsZeroGreenLuma)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {0.299F, 0.0F, 0.114F};
+    float rbw[6] = {0.0F, 255.0F, 128.0F, 255.0F, 128.0F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), -1);
+}
+
+TEST(YCbCrInitValidation, RejectsNanRefBlackWhite)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {0.299F, 0.587F, 0.114F};
+    float rbw[6] = {NAN, 255.0F, 128.0F, 255.0F, 128.0F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), -1);
+}
+
+TEST(YCbCrInitValidation, RejectsHugeRefBlackWhite)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {0.299F, 0.587F, 0.114F};
+    float rbw[6] = {1e30F, 255.0F, 128.0F, 255.0F, 128.0F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), -1);
+}
+
+TEST(YCbCrInitValidation, RejectsHugeNegativeRefBlackWhite)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {0.299F, 0.587F, 0.114F};
+    float rbw[6] = {0.0F, 255.0F, 128.0F, 255.0F, -1e30F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), -1);
+}
+
+TEST(YCbCrInitValidation, AcceptsNormalValues)
+{
+    YCbCrPtr ycbcr = allocYCbCr();
+    ASSERT_NE(ycbcr, nullptr);
+    float luma[3] = {0.299F, 0.587F, 0.114F};
+    float rbw[6] = {0.0F, 255.0F, 128.0F, 255.0F, 128.0F, 255.0F};
+    EXPECT_EQ(TIFFYCbCrToRGBInit(ycbcr.get(), luma, rbw), 0);
+}
+
+TEST(CIELabInitValidation, RejectsNanRefWhite)
+{
+    TIFFCIELabToRGB cielab;
+    float rw[3] = {kD65X, NAN, kD65Z};
+    EXPECT_EQ(TIFFCIELabToRGBInit(&cielab, &display_sRGB, rw), -1);
+}
+
+TEST(CIELabInitValidation, RejectsInfRefWhite)
+{
+    TIFFCIELabToRGB cielab;
+    float rw[3] = {INFINITY, kD65Y, kD65Z};
+    EXPECT_EQ(TIFFCIELabToRGBInit(&cielab, &display_sRGB, rw), -1);
+}
+
+TEST(CIELabInitValidation, RejectsZeroY)
+{
+    TIFFCIELabToRGB cielab;
+    float rw[3] = {kD65X, 0.0F, kD65Z};
+    EXPECT_EQ(TIFFCIELabToRGBInit(&cielab, &display_sRGB, rw), -1);
+}
+
+TEST(CIELabInitValidation, RejectsNegativeY)
+{
+    TIFFCIELabToRGB cielab;
+    float rw[3] = {kD65X, -50.0F, kD65Z};
+    EXPECT_EQ(TIFFCIELabToRGBInit(&cielab, &display_sRGB, rw), -1);
+}
+
+TEST(CIELabInitValidation, AcceptsNormalValues)
+{
+    TIFFCIELabToRGB cielab;
+    float rw[3] = {kD65X, kD65Y, kD65Z};
+    EXPECT_EQ(TIFFCIELabToRGBInit(&cielab, &display_sRGB, rw), 0);
 }
 
 } // namespace

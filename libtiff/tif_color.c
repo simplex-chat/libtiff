@@ -169,6 +169,16 @@ int TIFFCIELabToRGBInit(TIFFCIELabToRGB *cielab, const TIFFDisplay *display,
     size_t i;
     double dfGamma;
 
+    if (!isfinite(refWhite[0]) || !isfinite(refWhite[1]) ||
+        !isfinite(refWhite[2]))
+    {
+        return -1;
+    }
+    if (refWhite[1] <= 0.0f)
+    {
+        return -1;
+    }
+
     cielab->range = CIELABTORGB_TABLE_RANGE;
 
     _TIFFmemcpy(&cielab->display, display, sizeof(TIFFDisplay));
@@ -359,6 +369,27 @@ int TIFFYCbCrToRGBInit(TIFFYCbCrToRGB *ycbcr, float *luma, float *refBlackWhite)
 {
     TIFFRGBValue *clamptab;
     int i;
+
+    if (!isfinite(luma[0]) || !isfinite(luma[1]) || !isfinite(luma[2]))
+    {
+        return -1;
+    }
+    if (luma[1] <= 0.0f)
+    {
+        return -1;
+    }
+    for (i = 0; i < 6; i++)
+    {
+        if (!isfinite(refBlackWhite[i]))
+        {
+            return -1;
+        }
+        if (!(refBlackWhite[i] > (float)(-0x7FFFFFFF + 128) &&
+              refBlackWhite[i] < (float)0x7FFFFFFF))
+        {
+            return -1;
+        }
+    }
 
 #define LumaRed luma[0]
 #define LumaGreen luma[1]
