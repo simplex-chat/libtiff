@@ -341,7 +341,8 @@ void *_TIFFCodecMallocExt(TIFF *tif, size_t nmemb, size_t size,
                       (uint64_t)nmemb, (uint64_t)size);
         return NULL;
     }
-    return _TIFFmallocExt(tif, (tmsize_t)(nmemb * size));
+    const tmsize_t alloc_size = (tmsize_t)nmemb * (tmsize_t)size;
+    return _TIFFmallocExt(tif, alloc_size);
 }
 
 void *_TIFFZlibAlloc(void *opaque, unsigned int items, unsigned int size)
