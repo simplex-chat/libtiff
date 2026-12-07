@@ -135,19 +135,23 @@ std::vector<uint8_t> xzStored(const std::vector<uint8_t> &payload)
     append32le(block, crc32(block.data(), block.size()));
 
     /* LZMA2 chunks: control 0x01 (uncompressed, dictionary reset),
-     * 16-bit big-endian size-1, raw bytes; 0x00 ends the block data. */
-    size_t pos = 0;
-    do
+     * 16-bit big-endian size-1, raw bytes; 0x00 ends the block data.
+     * The block is sized first and then filled, because growing it with
+     * range inserts gives GCC 13 -O3 false -Wstringop-overflow warnings. */
+    const size_t maxChunk = size_t{1} << 16;
+    const size_t chunks = (payload.size() + maxChunk - 1) / maxChunk;
+    size_t at = block.size();
+    block.resize(at + (3 * chunks) + payload.size() + 1);
+    for (size_t pos = 0; pos < payload.size(); pos += maxChunk)
     {
-        const size_t n = std::min<size_t>(payload.size() - pos, 1 << 16);
-        block.push_back(0x01);
-        block.push_back(static_cast<uint8_t>((n - 1) >> 8));
-        block.push_back(static_cast<uint8_t>((n - 1) & 0xFF));
-        block.insert(block.end(), payload.begin() + static_cast<ptrdiff_t>(pos),
-                     payload.begin() + static_cast<ptrdiff_t>(pos + n));
-        pos += n;
-    } while (pos < payload.size());
-    block.push_back(0x00);
+        const size_t n = std::min(payload.size() - pos, maxChunk);
+        block[at++] = 0x01;
+        block[at++] = static_cast<uint8_t>((n - 1) >> 8);
+        block[at++] = static_cast<uint8_t>((n - 1) & 0xFF);
+        std::copy_n(payload.data() + pos, n, block.data() + at);
+        at += n;
+    }
+    block[at] = 0x00;
 
     /* The index records the block's size (header plus data, no check
      * here) before its padding. */

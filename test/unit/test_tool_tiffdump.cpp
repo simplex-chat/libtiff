@@ -68,6 +68,27 @@ TEST(TiffdumpListing, MissingFileFailsWithDiagnostic)
     EXPECT_TRUE(contains(result.errors, "No such file")) << result.errors;
 }
 
+/* A directory with no entries is dumped, not reported as an allocation
+ * failure: _TIFFmalloc(0) returns NULL. */
+TEST(TiffdumpListing, EmptyDirectoryIsDumped)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string file = scratch.add("tool_tiffdump_empty_ifd.tif");
+    /* Little-endian header, IFD at offset 8 with no entries and no next
+     * IFD. */
+    static const char bytes[] = "II*\0\x08\0\0\0"
+                                "\0\0"
+                                "\0\0\0\0";
+    ASSERT_TRUE(
+        tifftest::writeTextFile(file, std::string(bytes, sizeof(bytes) - 1)));
+
+    ToolResult result = runTool("tiffdump", {file});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(contains(result.errors, "No space")) << result.errors;
+    EXPECT_TRUE(contains(result.output, "Directory 0: offset 8 (0x8) next 0"))
+        << result.output;
+}
+
 } // namespace
 
 /* ---------------------- command-line argument tests ---------------------- */

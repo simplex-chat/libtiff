@@ -40,6 +40,15 @@ Software configuration changes
 * configure.ac: build the 12-bit JPEG tests when a separate 12-bit libjpeg is
   used (--enable-jpeg12), as CMake already did
 
+* Build with run-time hardening flags by default, with GCC and Clang: stack
+  protection, initialised automatic variables, strict flexible array members,
+  control-flow protection, _FORTIFY_SOURCE=3 in optimised builds, C++ standard
+  library assertions, and read-only relocations.  Each is used only if the
+  compiler accepts it.  Disable with the CMake option hardening=OFF or the
+  configure option --disable-hardening; choose how automatic variables are
+  initialised with hardening-auto-var-init or --with-hardening-auto-var-init
+  (:issue:`1095`)
+
 Library changes
 ---------------
 
@@ -464,6 +473,9 @@ Bug fixes:
 
 * tiffmedian: refuse 16-bit input and skip extra samples, which were read as
   colour data and produced a palette image that did not match the input
+
+* tiffdump: dump directories with no entries, instead of failing with "No space
+  for TIFF directory"
 
 Changes to contributed and unsupported tools
 --------------------------------------------

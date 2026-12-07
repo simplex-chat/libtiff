@@ -238,6 +238,35 @@ Static/Shared Objects Support
     several major versions of libtiff might be loaded at once into the
     same program.
 
+Hardening
+.........
+
+``hardening[=ON|OFF]``
+
+    Build with run-time hardening flags (default is ``ON``)
+
+    With GCC and Clang (except on Windows), build with flags that trap,
+    or limit the damage from, memory errors: stack protection
+    (``-fstack-protector-strong``, ``-fstack-clash-protection``),
+    control-flow protection (``-fcf-protection=full`` on x86,
+    ``-mbranch-protection=standard`` on AArch64, except on Apple
+    platforms), initialised automatic variables
+    (``-ftrivial-auto-var-init``), strict flexible array
+    members (``-fstrict-flex-arrays=3``), ``_FORTIFY_SOURCE=3`` in the
+    optimised build types, the C++ standard library's assertions
+    (``_GLIBCXX_ASSERTIONS`` and ``_LIBCPP_HARDENING_MODE``), and
+    read-only relocations and a non-executable stack
+    (``-z relro``, ``-z now``, ``-z noexecstack``).  Each flag is used
+    only if the compiler or linker accepts it without a warning.  None
+    of them changes the ABI.
+
+``hardening-auto-var-init=zero|pattern|uninitialized``
+
+    How to initialise automatic variables when hardening (default is
+    ``zero``).  ``zero`` makes a missed initialisation harmless;
+    ``pattern``, used by the CI builds, makes one more likely to fail
+    visibly.
+
 JPEG Support
 ............
 
@@ -573,6 +602,20 @@ Static/Shared Objects Support
     Linux and FreeBSD) which use the GNU linker. This is needed if
     several major versions of libtiff might be loaded at once into the
     same program.
+
+Hardening
+.........
+
+.. option:: --disable-hardening
+
+    Do not build with run-time hardening flags [hardening enabled]
+
+    The same flags as the CMake ``hardening`` option.  ``_FORTIFY_SOURCE``
+    is only used if ``CFLAGS`` enables optimisation.
+
+.. option:: --with-hardening-auto-var-init=zero|pattern|uninitialized
+
+    How to initialise automatic variables when hardening [zero]
 
 JPEG Support
 ............

@@ -419,7 +419,9 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
         Fatal("TIFF directory too large");
     }
 
-    dirmem = _TIFFmalloc(dirsize);
+    /* _TIFFmalloc(0) returns NULL, so allocate a byte for a directory
+     * with no entries. */
+    dirmem = _TIFFmalloc(dirsize > 0 ? dirsize : 1);
     if (dirmem == NULL)
     {
         Fatal("No space for TIFF directory");

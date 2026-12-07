@@ -14,6 +14,7 @@
  * every zstd version.
  */
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -89,6 +90,20 @@ std::vector<uint8_t> zstdRawFrame(const std::vector<uint8_t> &payload,
      * dictionary; no Window_Descriptor in single-segment frames. */
     std::vector<uint8_t> out = {
         0x28, 0xB5, 0x2F, 0xFD, 0x20, static_cast<uint8_t>(payload.size())};
+    /* The frame is sized first and then filled, because growing it with
+     * range inserts gives GCC 13 -O3 false -Wstringop-overflow warnings. */
+    size_t total = 0;
+    for (const size_t n : blockSizes)
+    {
+        total += n;
+    }
+    EXPECT_EQ(total, payload.size());
+    if (total > payload.size())
+    {
+        return {};
+    }
+    size_t at = out.size();
+    out.resize(at + (3 * blockSizes.size()) + total);
     size_t pos = 0;
     for (size_t i = 0; i < blockSizes.size(); i++)
     {
@@ -97,14 +112,13 @@ std::vector<uint8_t> zstdRawFrame(const std::vector<uint8_t> &payload,
          * bits 1-2 Block_Type (0 = Raw_Block), bits 3-23 Block_Size. */
         const uint32_t header = (i + 1 == blockSizes.size() ? 1u : 0u) |
                                 (static_cast<uint32_t>(n) << 3);
-        out.push_back(static_cast<uint8_t>(header & 0xFF));
-        out.push_back(static_cast<uint8_t>((header >> 8) & 0xFF));
-        out.push_back(static_cast<uint8_t>((header >> 16) & 0xFF));
-        out.insert(out.end(), payload.begin() + static_cast<ptrdiff_t>(pos),
-                   payload.begin() + static_cast<ptrdiff_t>(pos + n));
+        out[at++] = static_cast<uint8_t>(header & 0xFF);
+        out[at++] = static_cast<uint8_t>((header >> 8) & 0xFF);
+        out[at++] = static_cast<uint8_t>((header >> 16) & 0xFF);
+        std::copy_n(payload.data() + pos, n, out.data() + at);
+        at += n;
         pos += n;
     }
-    EXPECT_EQ(pos, payload.size());
     return out;
 }
 

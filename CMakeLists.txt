@@ -239,6 +239,10 @@ find_package(CMath REQUIRED)
 # Release support
 include(Release)
 
+# Run-time hardening flags.  Added after the feature checks, so that they
+# do not affect them, and after C++ has been enabled (if it is used).
+include(Hardening)
+
 # Process subdirectories
 add_subdirectory(port)
 add_subdirectory(libtiff)
@@ -288,6 +292,7 @@ message(STATUS "  Build contrib:                      ${tiff-contrib}")
 message(STATUS "  Build docs:                         ${tiff-docs}")
 message(STATUS "  Build deprecated features:          ${tiff-deprecated}")
 message(STATUS "  Enable linker symbol versioning:    ${HAVE_LD_VERSION_SCRIPT}")
+message(STATUS "  Hardening flags:                    ${TIFF_HARDENING_SUMMARY}")
 message(STATUS "  Support Microsoft Document Imaging: ${mdi}")
 message(STATUS "  Use win32 IO:                       ${USE_WIN32_FILEIO}")
 message(STATUS "")

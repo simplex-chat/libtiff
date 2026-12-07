@@ -1339,6 +1339,134 @@ case "$enable_coverage" in
   *) AC_MSG_ERROR([invalid value '$enable_coverage' for --enable-coverage (use yes or no)]) ;;
 esac
 
+dnl ---------------------------------------------------------------------------
+dnl Run-time hardening flags (GCC and Clang); see cmake/Hardening.cmake.
+dnl Done after the coverage flags, so that the _FORTIFY_SOURCE check sees
+dnl the final optimisation level.  Each flag is used only if it causes no
+dnl warning.  Windows GNU toolchains are skipped, as their stack protector
+dnl and _FORTIFY_SOURCE need libssp.
+dnl ---------------------------------------------------------------------------
+
+AC_ARG_ENABLE([hardening],
+	      AS_HELP_STRING([--disable-hardening],
+			     [do not build with run-time hardening flags (default: enabled with GCC and Clang)]),
+	      [enable_hardening=$enableval], [enable_hardening=yes])
+AC_ARG_WITH([hardening-auto-var-init],
+	    AS_HELP_STRING([--with-hardening-auto-var-init=zero|pattern|uninitialized],
+			   [initialise automatic variables when hardening (default: zero)]),
+	    [], [with_hardening_auto_var_init=zero])
+
+case "$enable_hardening" in
+  yes|no) ;;
+  *) AC_MSG_ERROR([invalid value '$enable_hardening' for --enable-hardening (use yes or no)]) ;;
+esac
+case "$with_hardening_auto_var_init" in
+  zero|pattern|uninitialized) ;;
+  *) AC_MSG_ERROR([invalid value '$with_hardening_auto_var_init' for --with-hardening-auto-var-init (use zero, pattern or uninitialized)]) ;;
+esac
+
+tiff_hardening_flags=
+case "$host_os" in
+  mingw* | cygwin* | msys*) tiff_hardening_host=no ;;
+  *) tiff_hardening_host=yes ;;
+esac
+if test "$enable_hardening" = "yes" && test "$GCC" = "yes" && \
+   test "$tiff_hardening_host" = "yes"; then
+  dnl Stack canaries and probing of large stack allocations; control-flow
+  dnl protection (CET on x86, PAC and BTI on AArch64, each rejected on the
+  dnl other); initialised automatic variables; and only [] arrays as
+  dnl flexible array members, so that bounds checks apply to [0] and [1].
+  dnl Branch protection is not used on Apple platforms, where C++
+  dnl exceptions cannot unwind through functions built with it (and the
+  dnl arm64 ABI does not use pointer authentication; arm64e does).
+  tiff_compile_flags="-fstack-protector-strong -fstack-clash-protection -fcf-protection=full -fstrict-flex-arrays=3"
+  case "$host_os" in
+    darwin*) ;;
+    *) tiff_compile_flags="$tiff_compile_flags -mbranch-protection=standard" ;;
+  esac
+  if test "$with_hardening_auto_var_init" != "uninitialized"; then
+    tiff_compile_flags="$tiff_compile_flags -ftrivial-auto-var-init=$with_hardening_auto_var_init"
+  fi
+  for tiff_flag in $tiff_compile_flags; do
+    AC_MSG_CHECKING([whether $CC accepts $tiff_flag])
+    tiff_save_CFLAGS="$CFLAGS"
+    CFLAGS="$CFLAGS -Werror $tiff_flag"
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([], [])], [tiff_ok=yes], [tiff_ok=no])
+    CFLAGS="$tiff_save_CFLAGS"
+    AC_MSG_RESULT([$tiff_ok])
+    if test "$tiff_ok" = "yes"; then
+      CFLAGS="$CFLAGS $tiff_flag"
+      tiff_hardening_flags="$tiff_hardening_flags $tiff_flag"
+    fi
+    if test "$HAVE_CXX" = "yes"; then
+      AC_LANG_PUSH([C++])
+      AC_MSG_CHECKING([whether $CXX accepts $tiff_flag])
+      tiff_save_CXXFLAGS="$CXXFLAGS"
+      CXXFLAGS="$CXXFLAGS -Werror $tiff_flag"
+      AC_COMPILE_IFELSE([AC_LANG_PROGRAM([], [])], [tiff_ok=yes], [tiff_ok=no])
+      CXXFLAGS="$tiff_save_CXXFLAGS"
+      AC_MSG_RESULT([$tiff_ok])
+      if test "$tiff_ok" = "yes"; then
+        CXXFLAGS="$CXXFLAGS $tiff_flag"
+      fi
+      AC_LANG_POP([C++])
+    fi
+  done
+
+  dnl The C library's checks of memcpy() and similar calls against known
+  dnl object sizes.  They need optimisation: the C library warns without
+  dnl it, so the check fails unless CFLAGS optimises.  Any level that the
+  dnl compiler or CPPFLAGS already set is replaced.  The check calls the
+  dnl fortified functions, as some C libraries' fortified macros cause
+  dnl warnings with some flags: FreeBSD's, for example, with -Wc++-compat.
+  AC_MSG_CHECKING([whether _FORTIFY_SOURCE=3 can be used])
+  tiff_save_CFLAGS="$CFLAGS"
+  CFLAGS="$CFLAGS -Werror -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3"
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <stdio.h>
+#include <string.h>]],
+      [[char b[16]; strcpy(b, "x"); memcpy(b + 1, "yz", 2);
+        snprintf(b + 3, sizeof(b) - 3, "%d", 1); return b[0];]])],
+    [tiff_ok=yes], [tiff_ok=no])
+  CFLAGS="$tiff_save_CFLAGS"
+  AC_MSG_RESULT([$tiff_ok])
+  if test "$tiff_ok" = "yes"; then
+    CPPFLAGS="$CPPFLAGS -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3"
+    tiff_hardening_flags="$tiff_hardening_flags -D_FORTIFY_SOURCE=3"
+  fi
+
+  dnl Bounds and precondition checks in the C++ standard library (libstdc++
+  dnl and libc++); neither changes the ABI.
+  if test "$HAVE_CXX" = "yes"; then
+    CXXFLAGS="$CXXFLAGS -D_GLIBCXX_ASSERTIONS"
+    case "$CPPFLAGS $CXXFLAGS" in
+      *_LIBCPP_HARDENING_MODE*) ;;
+      *) CXXFLAGS="$CXXFLAGS -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE" ;;
+    esac
+  fi
+
+  dnl Read-only relocations bound at load time, and a non-executable stack
+  dnl (ELF linkers).
+  for tiff_flag in -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack; do
+    AC_MSG_CHECKING([whether the linker accepts $tiff_flag])
+    tiff_save_LDFLAGS="$LDFLAGS"
+    LDFLAGS="$LDFLAGS -Werror $tiff_flag"
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [tiff_ok=yes], [tiff_ok=no])
+    LDFLAGS="$tiff_save_LDFLAGS"
+    AC_MSG_RESULT([$tiff_ok])
+    if test "$tiff_ok" = "yes"; then
+      LDFLAGS="$LDFLAGS $tiff_flag"
+      tiff_hardening_flags="$tiff_hardening_flags $tiff_flag"
+    fi
+  done
+fi
+if test -n "$tiff_hardening_flags"; then
+  tiff_hardening_summary=$(echo $tiff_hardening_flags)
+elif test "$enable_hardening" = "yes"; then
+  tiff_hardening_summary="none supported"
+else
+  tiff_hardening_summary="disabled"
+fi
+
 AC_SUBST(LIBDIR)
 
 AC_CONFIG_HEADERS([config/config.h libtiff/tif_config.h libtiff/tiffconf.h port/libport_config.h])
@@ -1391,6 +1519,7 @@ LOC_MSG([  Build deprecated features:          ${enable_deprecated}])
 LOC_MSG([  Enable counted_by annotations:      ${enable_counted_by}])
 LOC_MSG([  Enable runtime linker paths:        ${HAVE_RPATH}])
 LOC_MSG([  Enable linker symbol versioning:    ${have_ld_version_script}])
+LOC_MSG([  Hardening flags:                    ${tiff_hardening_summary}])
 LOC_MSG([  Support Microsoft Document Imaging: ${HAVE_MDI}])
 LOC_MSG([  Use Win32 IO:                       ${win32_io_ok}])
 LOC_MSG()
