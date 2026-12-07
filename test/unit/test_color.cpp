@@ -26,6 +26,7 @@
  *    struct), so a plain local object is initialised in place.
  */
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
