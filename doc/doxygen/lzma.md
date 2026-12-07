@@ -5,9 +5,11 @@ Implement filtered LZMA2 stream compression.
 The @ref libtiff_private_lzma group covers dependency status descriptions,
 stream setup/transfers, mode flags, filter options and tag-method chains.
 The filter chain borrows embedded delta/LZMA2 options. The dependency stream
-owns internal allocations until lzma_end; outer state uses the Ext family.
+routes internal allocations through handle Ext allocator callbacks until
+lzma_end; outer state also uses the Ext family.
 
-Decoder setup disables the dependency memory limit. Decode errors can latch
+Decoder setup disables liblzma's own memory limit; per-handle open-options
+memory limits are enforced through the installed allocator callbacks. Decode errors can latch
 failure for the strile; later calls clear output and fail until predecode
 resets the latch. Successful requested output does not prove complete stream
 consumption or absence of a diagnosed dependency error.

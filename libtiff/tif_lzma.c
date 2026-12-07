@@ -65,6 +65,11 @@ typedef struct
     /** @brief Dependency stream owning internal allocations until lzma_end. */
     lzma_stream stream;
     /**
+     * @brief Handle-aware allocator callbacks installed on stream for open
+     * memory limits.
+     */
+    lzma_allocator allocator;
+    /**
      * @brief Terminated delta/LZMA2 filter descriptors borrowing embedded
      * option members.
      */
@@ -154,6 +159,43 @@ static const char *LZMAStrerror(lzma_ret ret)
 }
 
 /**
+ * @brief Allocate liblzma internal storage through handle Ext allocation.
+ * @ingroup libtiff_private_lzma
+ *
+ * Delegates to _TIFFCodecMallocExt() so per-handle open-options memory limits
+ * and overflow checks apply to liblzma allocations. Dependency owns the
+ * returned storage until TIFF_lzma_free().
+ *
+ * @param[in,out] opaque Borrowed live TIFF handle supplied as liblzma
+ * allocator context.
+ * @param[in] nmemb Requested element count.
+ * @param[in] size Requested bytes per element.
+ * @return Owned dependency allocation, or NULL on zero size, overflow, limit
+ * rejection, or allocator failure.
+ */
+static void *LZMA_API_CALL TIFF_lzma_alloc(void *opaque, size_t nmemb,
+                                           size_t size)
+{
+    return _TIFFCodecMallocExt((TIFF *)opaque, nmemb, size, "TIFF_lzma_alloc");
+}
+
+/**
+ * @brief Release liblzma storage through the matching handle Ext allocator.
+ * @ingroup libtiff_private_lzma
+ *
+ * Consumes ptr and invalidates all views of it. Does not free the borrowed
+ * handle or perform payload I/O; NULL storage is allowed.
+ *
+ * @param[in,out] opaque Borrowed live TIFF handle supplied as liblzma
+ * allocator context.
+ * @param[in] ptr Allocation from TIFF_lzma_alloc(), or NULL; consumed by free.
+ */
+static void LZMA_API_CALL TIFF_lzma_free(void *opaque, void *ptr)
+{
+    _TIFFfreeExt((TIFF *)opaque, ptr);
+}
+
+/**
  * @brief Accept LZMA tag fixup without changes.
  * @ingroup libtiff_private_lzma
  *
@@ -240,8 +282,8 @@ static int LZMAPreDecode(TIFF *tif, uint16_t s)
     }
 
     /*
-     * Disable memory limit when decoding. UINT64_MAX is a flag to disable
-     * the limit, we are passing (uint64_t)-1 which should be the same.
+     * Disable liblzma's own decoder memory limit; per-handle open-options
+     * memory limits are enforced directly through sp->stream.allocator.
      */
     ret = lzma_stream_decoder(&sp->stream, (uint64_t)-1, 0);
     if (ret != LZMA_OK)
@@ -262,8 +304,7 @@ static int LZMAPreDecode(TIFF *tif, uint16_t s)
  *
  * Requires successful predecode. A latched same-strile error clears
  * requested output and fails. Configures input/output and runs until
- * filled/end/error; memory-limit recovery can reinitialise the decoder at
- * reported usage and restore saved input. Short output clears its remaining
+ * filled/end/error. Short output clears its remaining
  * tail and latches failure. Other dependency errors can diagnose yet return
  * success if output is already full. Only successful completion commits
  * rawcp/rawcc; stream and output can change before failure. No caller
@@ -314,34 +355,10 @@ static int LZMADecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
 
     do
     {
-        /*
-         * Save the current stream state to properly recover from the
-         * decoding errors later.
-         */
-        const uint8_t *next_in = sp->stream.next_in;
-        size_t avail_in = sp->stream.avail_in;
-
         lzma_ret ret = lzma_code(&sp->stream, LZMA_RUN);
         if (ret == LZMA_STREAM_END)
         {
             break;
-        }
-        if (ret == LZMA_MEMLIMIT_ERROR)
-        {
-            lzma_ret r =
-                lzma_stream_decoder(&sp->stream, lzma_memusage(&sp->stream), 0);
-            if (r != LZMA_OK)
-            {
-                sp->read_error = 1;
-                memset(op, 0, (size_t)occ);
-                TIFFErrorExtR(tif, module,
-                              "Error initializing the stream decoder, %s",
-                              LZMAStrerror(r));
-                break;
-            }
-            sp->stream.next_in = next_in;
-            sp->stream.avail_in = avail_in;
-            continue;
         }
         if (ret != LZMA_OK)
         {
@@ -802,6 +819,15 @@ int TIFFInitLZMA(TIFF *tif, int scheme)
     }
     sp = GetLZMAState(tif);
     memcpy(&sp->stream, &tmp_stream, sizeof(lzma_stream));
+    sp->allocator.alloc = TIFF_lzma_alloc;
+    sp->allocator.free = TIFF_lzma_free;
+    sp->allocator.opaque = tif;
+    /*
+     * Note: if lzma_stream_encoder_mt() is ever adopted, liblzma will
+     * invoke this allocator from worker threads, which would race with
+     * non-atomic tif_cur_cumulated_mem_alloc updates.
+     */
+    sp->stream.allocator = &sp->allocator;
 
     /*
      * Override parent get/set field methods.

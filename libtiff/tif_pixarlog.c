@@ -2600,6 +2600,9 @@ int TIFFInitPixarLog(TIFF *tif, int scheme)
     }
     sp = (PixarLogState *)tif->tif_data;
     _TIFFmemset(sp, 0, sizeof(*sp));
+    sp->stream.zalloc = _TIFFZlibAlloc;
+    sp->stream.zfree = _TIFFZlibFree;
+    sp->stream.opaque = tif;
     sp->stream.data_type = Z_BINARY;
     sp->user_datafmt = PIXARLOGDATAFMT_UNKNOWN;
 

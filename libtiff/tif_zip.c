@@ -1013,57 +1013,6 @@ static const TIFFField zipFields[] = {
 };
 
 /**
- * @brief Allocate zlib internal storage through handle Ext allocation.
- * @ingroup libtiff_private_deflate
- *
- * Requires positive size and a product representable in unsigned int and
- * tmsize_t. Checks items against SIZE_MAX/size, then multiplies
- * unsigned-int operands; that guard alone does not prevent narrower
- * multiplication wrap. Memory is not zeroed by this wrapper. Dependency
- * owns the result until TIFF_zfree. Overflow diagnoses through the handle;
- * allocation limits follow Ext semantics. No pixel I/O.
- *
- * @param[in,out] opaque Borrowed live TIFF handle supplied as zlib
- * allocator context.
- * @param[in] items Requested object count; product must fit both unsigned
- * int arithmetic and tmsize_t.
- * @param[in] size Positive bytes per object; zero would divide by zero in
- * the overflow guard.
- * @return Owned dependency allocation, or NULL for rejected
- * extent/allocation failure.
- */
-static void *TIFF_zalloc(void *opaque, unsigned int items, unsigned int size)
-{
-    static const char module[] = "TIFF_zalloc";
-    TIFF *tif = (TIFF *)opaque;
-
-    if (items > ~(size_t)0 / size)
-    {
-        TIFFErrorExtR(tif, module, "Overflow");
-        return NULL;
-    }
-
-    return _TIFFmallocExt(tif, items * size);
-}
-
-/**
- * @brief Release zlib storage through the matching handle Ext allocator.
- * @ingroup libtiff_private_deflate
- *
- * Consumes ptr and invalidates all views of it. Does not free the borrowed
- * handle, perform payload I/O or return status; NULL storage is allowed.
- *
- * @param[in,out] opaque Borrowed live TIFF handle supplied as zlib
- * allocator context.
- * @param[in] ptr Allocation from the matching Ext family, or NULL; consumed
- * by free.
- */
-static void TIFF_zfree(void *opaque, void *ptr)
-{
-    _TIFFfreeExt((TIFF *)opaque, ptr);
-}
-
-/**
  * @brief Report the Deflate expansion allocation heuristic.
  * @ingroup libtiff_private_deflate
  *
@@ -1110,8 +1059,8 @@ int TIFFInitZIP(TIFF *tif, int scheme)
         goto bad;
     }
     sp = GetZIPState(tif);
-    sp->stream.zalloc = TIFF_zalloc;
-    sp->stream.zfree = TIFF_zfree;
+    sp->stream.zalloc = _TIFFZlibAlloc;
+    sp->stream.zfree = _TIFFZlibFree;
     sp->stream.opaque = tif;
     sp->stream.data_type = Z_BINARY;
 
