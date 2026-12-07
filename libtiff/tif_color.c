@@ -384,6 +384,11 @@ int TIFFYCbCrToRGBInit(TIFFYCbCrToRGB *ycbcr, float *luma, float *refBlackWhite)
         {
             return -1;
         }
+        if (!(refBlackWhite[i] > (float)(-0x7FFFFFFF + 128) &&
+              refBlackWhite[i] < (float)0x7FFFFFFF))
+        {
+            return -1;
+        }
     }
 
 #define LumaRed luma[0]
