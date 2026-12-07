@@ -220,10 +220,10 @@ function(tiff_target_compile_as_cxx target_name)
         # Use target properties for C++ standard (more portable than COMPILE_FLAGS)
         set_target_properties(${target_name}
             PROPERTIES
-                CXX_STANDARD 17
+                CXX_STANDARD 20
                 CXX_STANDARD_REQUIRED ON
                 CXX_EXTENSIONS OFF
         )
-        message(STATUS "C++ compatibility mode: compiling ${target_name} C sources as C++17")
+        message(STATUS "C++ compatibility mode: compiling ${target_name} C sources as C++20")
     endif()
 endfunction()
