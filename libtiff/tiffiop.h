@@ -3036,6 +3036,79 @@ extern "C"
     extern int _TIFFSeekOK(TIFF *tif, toff_t off);
 
     /**
+     * @brief Return a bounds-checked pointer into a handle's memory-mapped
+     * buffer.
+     * @ingroup libtiff_private_arithmetic
+     *
+     * Validates that @p tif is non-NULL and currently memory-mapped with a
+     * non-NULL base and nonnegative size, that @p size is strictly positive
+     * and does not exceed @c tif->tif_size, and that the byte range
+     * <tt>[offset, offset + size)</tt> lies wholly within the mapped buffer
+     * without signed overflow or unsigned underflow. Requires that @p tif
+     * holds a live mapping whose reported @c tif->tif_size extent is valid;
+     * this function validates bounds against @c tif->tif_size only and does
+     * not validate the underlying storage's lifetime or protect against
+     * concurrent external truncation of the backing file. Emits no
+     * diagnostics, allocates nothing, and does not transfer ownership; the
+     * returned pointer remains valid only while the handle's mapping
+     * remains active.
+     *
+     * @param[in] tif Handle whose mapped buffer is queried, or NULL.
+     * @param[in] offset Zero-based byte offset from @c tif->tif_base.
+     * @param[in] size Requested strictly positive byte count.
+     * @return Borrowed pointer to @c tif->tif_base + offset when the slice
+     * lies within the mapped buffer, or NULL if any precondition fails.
+     */
+    extern uint8_t *_TIFFMappedSlice(const TIFF *tif, uint64_t offset,
+                                     tmsize_t size);
+
+    /**
+     * @brief Copy a bounds-checked byte range from a handle's memory-mapped
+     * buffer.
+     * @ingroup libtiff_private_arithmetic
+     *
+     * Validates @p dest and the requested range via _TIFFMappedSlice(), then
+     * copies @p size bytes into @p dest. Leaves @p dest untouched on failure.
+     * Inherits the same mapping-lifetime/extent precondition as
+     * _TIFFMappedSlice(): the handle's mapping must remain live and its
+     * reported @c tif->tif_size accurate for the duration of the call. Emits
+     * no diagnostics, allocates nothing, and does not transfer ownership.
+     *
+     * @param[in] tif Handle whose mapped buffer is read, or NULL.
+     * @param[in] offset Zero-based byte offset from @c tif->tif_base.
+     * @param[out] dest Caller-owned writable destination of at least @p size
+     * bytes, or NULL (rejected). Must not overlap the mapped source range.
+     * @param[in] size Requested strictly positive byte count.
+     * @return One if all @p size bytes were copied, or zero if the handle is
+     * not mapped, @p dest is NULL, @p size is non-positive, or the range
+     * exceeds the mapped buffer.
+     */
+    extern int _TIFFReadMapped(const TIFF *tif, uint64_t offset, void *dest,
+                               tmsize_t size);
+
+    /**
+     * @brief Compute the readable byte count at an offset in a mapped buffer.
+     * @ingroup libtiff_private_arithmetic
+     *
+     * Returns the number of bytes available starting at @p offset within
+     * @c tif->tif_base[0..tif->tif_size), clamped to @p size, without signed
+     * overflow or unsigned underflow. Intended for short-read diagnostics
+     * after _TIFFMappedSlice() or _TIFFReadMapped() rejects a request. Emits
+     * no diagnostics and allocates nothing.
+     *
+     * @param[in] tif Handle whose mapped buffer is queried, or NULL.
+     * @param[in] offset Zero-based byte offset from @c tif->tif_base.
+     * @param[in] size Upper bound on the returned byte count; non-positive
+     * values yield zero.
+     * @return Available byte count in <tt>[0, size]</tt> when @p size is
+     * strictly positive, or zero if @p size is non-positive, @p tif is NULL
+     * or unmapped, @c tif->tif_base is NULL, @c tif->tif_size is
+     * non-positive, or @p offset is at or past @c tif->tif_size.
+     */
+    extern tmsize_t _TIFFMappedAvailable(const TIFF *tif, uint64_t offset,
+                                         tmsize_t size);
+
+    /**
      * @brief Install uncompressed transfer callbacks.
      * @ingroup libtiff_private_basic_codecs
      *

@@ -1189,3 +1189,250 @@ TEST(DirReadMalformedFixed, FailedAnonymousFieldRegistrationDoesNotLeak)
     EXPECT_TRUE(exifMergeFailed)
         << "no limit made the EXIF IFD's field registration fail";
 }
+
+/*
+ * Issue #1045: TIFFFetchDirectory() and TIFFReadDirEntryData() on a
+ * memory-mapped handle must reject mappings truncated before or inside the
+ * IFD count/entries as well as out-of-line tag payloads extending past
+ * tif_size, across ClassicTIFF/BigTIFF and both byte orders.
+ */
+TEST(MalformedIfdMappedBounds, TruncatedMappedIfdFailsToOpen)
+{
+    struct TruncMapStream
+    {
+        std::vector<uint8_t> data;
+        uint64_t pos = 0;
+        uint8_t *mappedBase = nullptr;
+        toff_t mappedSize = 0;
+        int mapCalls = 0;
+        int unmapCalls = 0;
+
+        static tmsize_t readProc(thandle_t h, void *buf, tmsize_t size)
+        {
+            auto *s = static_cast<TruncMapStream *>(h);
+            if (size < 0 || (size > 0 && buf == nullptr))
+            {
+                return -1;
+            }
+            if (size == 0 || s->pos >= s->data.size())
+            {
+                return 0;
+            }
+            const uint64_t avail = s->data.size() - s->pos;
+            const uint64_t n = static_cast<uint64_t>(size) < avail
+                                   ? static_cast<uint64_t>(size)
+                                   : avail;
+            std::memcpy(buf, s->data.data() + static_cast<size_t>(s->pos),
+                        static_cast<size_t>(n));
+            s->pos += n;
+            return static_cast<tmsize_t>(n);
+        }
+
+        static tmsize_t writeProc(thandle_t, void *, tmsize_t) { return -1; }
+
+        static toff_t seekProc(thandle_t h, toff_t off, int whence)
+        {
+            auto *s = static_cast<TruncMapStream *>(h);
+            switch (whence)
+            {
+                case SEEK_SET:
+                    s->pos = off;
+                    break;
+                case SEEK_CUR:
+                    s->pos += off;
+                    break;
+                case SEEK_END:
+                    s->pos = s->data.size() + off;
+                    break;
+                default:
+                    return static_cast<toff_t>(-1);
+            }
+            return s->pos;
+        }
+
+        static int closeProc(thandle_t) { return 0; }
+
+        static toff_t sizeProc(thandle_t h)
+        {
+            return static_cast<TruncMapStream *>(h)->data.size();
+        }
+
+        static int mapProc(thandle_t h, void **pbase, toff_t *psize)
+        {
+            auto *s = static_cast<TruncMapStream *>(h);
+            s->mapCalls++;
+            *pbase = s->mappedBase;
+            *psize = s->mappedSize;
+            return 1;
+        }
+
+        static void unmapProc(thandle_t h, void *, toff_t)
+        {
+            static_cast<TruncMapStream *>(h)->unmapCalls++;
+        }
+    };
+
+    const std::vector<uint8_t> pixels(256, 0x96U);
+    for (const auto order :
+         {RawTiff::ByteOrder::little, RawTiff::ByteOrder::big})
+    {
+        SCOPED_TRACE(order == RawTiff::ByteOrder::little ? "little-endian"
+                                                         : "big-endian");
+        for (const auto variant :
+             {RawTiff::Variant::classic, RawTiff::Variant::bigtiff})
+        {
+            const bool isBig = (variant == RawTiff::Variant::bigtiff);
+            SCOPED_TRACE(isBig ? "BigTIFF" : "ClassicTIFF");
+
+            RawTiff raw(order, variant);
+            const uint64_t stripOff = raw.addData(pixels.data(), pixels.size());
+            const uint64_t ifdOff = raw.addIfd({
+                raw.entryLong(TIFFTAG_IMAGEWIDTH, {16}),
+                raw.entryLong(TIFFTAG_IMAGELENGTH, {16}),
+                raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+                raw.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_NONE}),
+                raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_MINISBLACK}),
+                raw.entryLong(TIFFTAG_STRIPOFFSETS,
+                              {static_cast<uint32_t>(stripOff)}),
+                raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
+                raw.entryLong(TIFFTAG_ROWSPERSTRIP, {16}),
+                raw.entryLong(TIFFTAG_STRIPBYTECOUNTS, {256}),
+            });
+
+            /* Cut (1) halfway through the file (before IFD), (2) 1 byte into
+             * the IFD entry count, and (3) mid-way through the entry table. */
+            const std::vector<size_t> cuts = {
+                raw.bytes().size() / 2U,
+                static_cast<size_t>(ifdOff) + 1U,
+                static_cast<size_t>(ifdOff) + (isBig ? 8U + 40U : 2U + 24U),
+            };
+            for (const size_t cutLen : cuts)
+            {
+                SCOPED_TRACE("cutLen=" + std::to_string(cutLen));
+                ASSERT_GT(cutLen, 0u);
+                ASSERT_LT(cutLen, raw.bytes().size());
+
+                auto shortBuf = std::make_unique<uint8_t[]>(cutLen);
+                std::memcpy(shortBuf.get(), raw.bytes().data(), cutLen);
+
+                TruncMapStream s;
+                s.data = raw.bytes();
+                s.mappedBase = shortBuf.get();
+                s.mappedSize = static_cast<toff_t>(cutLen);
+
+                ErrorCapture cap;
+                TIFF *tif = TIFFClientOpenExt(
+                    "truncated_ifd.tif", "r", &s, TruncMapStream::readProc,
+                    TruncMapStream::writeProc, TruncMapStream::seekProc,
+                    TruncMapStream::closeProc, TruncMapStream::sizeProc,
+                    TruncMapStream::mapProc, TruncMapStream::unmapProc,
+                    cap.options());
+                EXPECT_EQ(tif, nullptr);
+                if (tif != nullptr)
+                {
+                    TIFFClose(tif);
+                }
+                EXPECT_EQ(s.mapCalls, 1);
+                EXPECT_EQ(s.unmapCalls, 1);
+                ASSERT_FALSE(cap.errors().empty());
+                EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFFetchDirectory",
+                                   {"Can not read TIFF directory"}));
+            }
+        }
+    }
+}
+
+TEST(MalformedIfdMappedBounds, OutOfLineEntryPastMappedSizeRejected)
+{
+    const std::vector<uint8_t> pixels(8, 0x42U);
+    for (const auto order :
+         {RawTiff::ByteOrder::little, RawTiff::ByteOrder::big})
+    {
+        SCOPED_TRACE(order == RawTiff::ByteOrder::little ? "little-endian"
+                                                         : "big-endian");
+        for (const auto variant :
+             {RawTiff::Variant::classic, RawTiff::Variant::bigtiff})
+        {
+            const bool isBig = (variant == RawTiff::Variant::bigtiff);
+            SCOPED_TRACE(isBig ? "BigTIFF" : "ClassicTIFF");
+
+            /* Craft an out-of-line ImageDescription entry (count = 32 > inline
+             * slot) whose encoded file offset points past EOF. */
+            std::vector<uint8_t> badOffsetBytes;
+            if (isBig)
+            {
+                const uint64_t bad = 0x7FFFFFF0ULL;
+                badOffsetBytes.resize(8);
+                for (size_t b = 0; b < 8; b++)
+                {
+                    const size_t shift = (order == RawTiff::ByteOrder::little)
+                                             ? (b * 8U)
+                                             : ((7U - b) * 8U);
+                    badOffsetBytes[b] =
+                        static_cast<uint8_t>((bad >> shift) & 0xFFU);
+                }
+            }
+            else
+            {
+                const uint32_t bad = 0x7FFFFFF0U;
+                badOffsetBytes.resize(4);
+                for (size_t b = 0; b < 4; b++)
+                {
+                    const size_t shift = (order == RawTiff::ByteOrder::little)
+                                             ? (b * 8U)
+                                             : ((3U - b) * 8U);
+                    badOffsetBytes[b] =
+                        static_cast<uint8_t>((bad >> shift) & 0xFFU);
+                }
+            }
+
+            RawTiff raw(order, variant);
+            const uint64_t stripOff = raw.addData(pixels.data(), pixels.size());
+            raw.addIfd({
+                raw.entryLong(TIFFTAG_IMAGEWIDTH, {kWidth}),
+                raw.entryLong(TIFFTAG_IMAGELENGTH, {2}),
+                raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+                raw.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_NONE}),
+                raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_MINISBLACK}),
+                RawTiff::entryRaw(TIFFTAG_IMAGEDESCRIPTION, TIFF_ASCII, 32,
+                                  badOffsetBytes),
+                raw.entryLong(TIFFTAG_STRIPOFFSETS,
+                              {static_cast<uint32_t>(stripOff)}),
+                raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
+                raw.entryLong(TIFFTAG_ROWSPERSTRIP, {2}),
+                raw.entryLong(TIFFTAG_STRIPBYTECOUNTS, {8}),
+            });
+
+            MemoryTiff mem;
+            mem.data() = raw.bytes();
+            mem.enableMap(true);
+            ErrorCapture cap;
+            {
+                TiffPtr tif = adopt(mem.open("rM", cap.options()));
+                /* Non-required tag read error is reported as a warning and
+                 * ignored without reading past the mapped buffer. */
+                ASSERT_NE(tif, nullptr);
+                ASSERT_EQ(mem.mapCalls(), 1u);
+                ASSERT_EQ(mem.unmapCalls(), 0u);
+                char *desc = nullptr;
+                EXPECT_EQ(
+                    TIFFGetField(tif.get(), TIFFTAG_IMAGEDESCRIPTION, &desc),
+                    0);
+                EXPECT_TRUE(cap.errors().empty());
+                ASSERT_EQ(cap.warnings().size(), 1u);
+                EXPECT_TRUE(
+                    isDiag(cap.warnings()[0], "TIFFFetchNormalTag",
+                           {"IO error", "ImageDescription", "ignored"}));
+
+                std::vector<uint8_t> out(pixels.size(), 0);
+                ASSERT_EQ(
+                    TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                         static_cast<tmsize_t>(out.size())),
+                    static_cast<tmsize_t>(out.size()));
+                EXPECT_EQ(out, pixels);
+                EXPECT_EQ(mem.unmapCalls(), 0u);
+            }
+            EXPECT_EQ(mem.unmapCalls(), 1u);
+        }
+    }
+}

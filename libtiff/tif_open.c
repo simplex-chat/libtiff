@@ -825,11 +825,23 @@ TIFF *TIFFClientOpenExt(const char *name, const char *mode,
              */
             if (tif->tif_flags & TIFF_MAPPED)
             {
-                toff_t n;
+                toff_t n = 0;
                 if (TIFFMapFileContents(tif, (void **)(&tif->tif_base), &n))
                 {
-                    tif->tif_size = (tmsize_t)n;
-                    assert((toff_t)tif->tif_size == n);
+                    if (tif->tif_base != NULL && n <= (toff_t)TIFF_TMSIZE_T_MAX)
+                    {
+                        tif->tif_size = (tmsize_t)n;
+                    }
+                    else
+                    {
+                        if (tif->tif_base != NULL)
+                        {
+                            TIFFUnmapFileContents(tif, tif->tif_base, n);
+                        }
+                        tif->tif_base = NULL;
+                        tif->tif_size = 0;
+                        tif->tif_flags &= ~TIFF_MAPPED;
+                    }
                 }
                 else
                 {

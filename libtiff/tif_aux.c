@@ -695,3 +695,44 @@ int _TIFFSeekOK(TIFF *tif, toff_t off)
     /* See http://bugzilla.maptools.org/show_bug.cgi?id=2726 */
     return off <= (~(uint64_t)0) / 2 && TIFFSeekFile(tif, off, SEEK_SET) == off;
 }
+
+uint8_t *_TIFFMappedSlice(const TIFF *tif, uint64_t offset, tmsize_t size)
+{
+    if (tif == NULL || !isMapped(tif) || tif->tif_base == NULL ||
+        tif->tif_size < 0 || size <= 0 || size > tif->tif_size ||
+        offset > (uint64_t)(tif->tif_size - size))
+    {
+        return NULL;
+    }
+    return tif->tif_base + (tmsize_t)offset;
+}
+
+int _TIFFReadMapped(const TIFF *tif, uint64_t offset, void *dest, tmsize_t size)
+{
+    const uint8_t *src;
+
+    if (dest == NULL)
+    {
+        return 0;
+    }
+    src = _TIFFMappedSlice(tif, offset, size);
+    if (src == NULL)
+    {
+        return 0;
+    }
+    _TIFFmemcpy(dest, src, size);
+    return 1;
+}
+
+tmsize_t _TIFFMappedAvailable(const TIFF *tif, uint64_t offset, tmsize_t size)
+{
+    tmsize_t avail;
+
+    if (tif == NULL || !isMapped(tif) || tif->tif_base == NULL ||
+        tif->tif_size <= 0 || size <= 0 || offset >= (uint64_t)tif->tif_size)
+    {
+        return 0;
+    }
+    avail = tif->tif_size - (tmsize_t)offset;
+    return avail < size ? avail : size;
+}

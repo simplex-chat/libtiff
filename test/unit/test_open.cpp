@@ -23,6 +23,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -275,6 +276,187 @@ TEST(ClientOpen, ReadModeWithLowercaseMDoesNotMap)
     TiffPtr tif = adopt(s.open("rm", /*withMapProcs=*/true));
     ASSERT_NE(tif, nullptr);
     EXPECT_EQ(s.mapCalls, 0);
+}
+
+/*
+ * Issue #1045: TIFFClientOpenExt() validates at runtime (including under
+ * NDEBUG) that a successful mapproc returns a non-NULL base and a size fit
+ * for tmsize_t; otherwise any non-NULL mapping is unmapped once with its
+ * original (base, size) arguments and the handle falls back cleanly to
+ * stream I/O.
+ */
+TEST(ClientOpen, InvalidMappingsFallBackToStreamWithoutLeaking)
+{
+    struct CustomMapStream
+    {
+        std::vector<uint8_t> data;
+        uint64_t pos = 0;
+        void *customBase = nullptr;
+        toff_t customSize = 0;
+        int mapCalls = 0;
+        int unmapCalls = 0;
+        void *lastUnmapBase = nullptr;
+        toff_t lastUnmapSize = 0;
+
+        static tmsize_t readProc(thandle_t h, void *buf, tmsize_t size)
+        {
+            auto *s = static_cast<CustomMapStream *>(h);
+            if (size < 0 || (size > 0 && buf == nullptr))
+            {
+                return -1;
+            }
+            if (size == 0 || s->pos >= s->data.size())
+            {
+                return 0;
+            }
+            const uint64_t avail = s->data.size() - s->pos;
+            const uint64_t n = static_cast<uint64_t>(size) < avail
+                                   ? static_cast<uint64_t>(size)
+                                   : avail;
+            std::memcpy(buf, s->data.data() + s->pos, static_cast<size_t>(n));
+            s->pos += n;
+            return static_cast<tmsize_t>(n);
+        }
+
+        static tmsize_t writeProc(thandle_t, void *, tmsize_t) { return -1; }
+
+        static toff_t seekProc(thandle_t h, toff_t off, int whence)
+        {
+            auto *s = static_cast<CustomMapStream *>(h);
+            switch (whence)
+            {
+                case SEEK_SET:
+                    s->pos = off;
+                    break;
+                case SEEK_CUR:
+                    s->pos += off;
+                    break;
+                case SEEK_END:
+                    s->pos = s->data.size() + off;
+                    break;
+                default:
+                    return static_cast<toff_t>(-1);
+            }
+            return s->pos;
+        }
+
+        static int closeProc(thandle_t) { return 0; }
+
+        static toff_t sizeProc(thandle_t h)
+        {
+            return static_cast<CustomMapStream *>(h)->data.size();
+        }
+
+        static int mapProc(thandle_t h, void **pbase, toff_t *psize)
+        {
+            auto *s = static_cast<CustomMapStream *>(h);
+            s->mapCalls++;
+            *pbase = s->customBase;
+            *psize = s->customSize;
+            return 1;
+        }
+
+        static void unmapProc(thandle_t h, void *base, toff_t size)
+        {
+            auto *s = static_cast<CustomMapStream *>(h);
+            s->unmapCalls++;
+            s->lastUnmapBase = base;
+            s->lastUnmapSize = size;
+        }
+    };
+
+    constexpr uint8_t kFillByte = 0x96U;
+    constexpr size_t kPixels = 256;
+    MemoryTiff builder;
+    ErrorCapture cap;
+    {
+        TiffPtr wtif = adopt(builder.open("wl", cap.options()));
+        ASSERT_NE(wtif, nullptr);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_IMAGEWIDTH, uint32_t{16}),
+                  1);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_IMAGELENGTH, uint32_t{16}),
+                  1);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_BITSPERSAMPLE, uint16_t{8}),
+                  1);
+        ASSERT_EQ(
+            TIFFSetField(wtif.get(), TIFFTAG_SAMPLESPERPIXEL, uint16_t{1}), 1);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_PHOTOMETRIC,
+                               static_cast<uint16_t>(PHOTOMETRIC_MINISBLACK)),
+                  1);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_PLANARCONFIG,
+                               static_cast<uint16_t>(PLANARCONFIG_CONTIG)),
+                  1);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_COMPRESSION,
+                               static_cast<uint16_t>(COMPRESSION_NONE)),
+                  1);
+        ASSERT_EQ(TIFFSetField(wtif.get(), TIFFTAG_ROWSPERSTRIP, uint32_t{16}),
+                  1);
+        std::vector<uint8_t> pixels(kPixels, kFillByte);
+        ASSERT_EQ(TIFFWriteEncodedStrip(wtif.get(), 0, pixels.data(),
+                                        static_cast<tmsize_t>(pixels.size())),
+                  static_cast<tmsize_t>(pixels.size()));
+    }
+
+    /* Subcase A: non-NULL base with unrepresentable size (> TIFF_TMSIZE_T_MAX)
+     * unmaps immediately with the original (base, size) and falls back. */
+    uint8_t dummy = 0;
+    for (const toff_t badSize :
+         {static_cast<toff_t>((std::numeric_limits<tmsize_t>::max)()) +
+              toff_t{1},
+          static_cast<toff_t>(UINT64_MAX)})
+    {
+        SCOPED_TRACE("badSize=" + std::to_string(badSize));
+        CustomMapStream s;
+        s.data = builder.data();
+        s.customBase = &dummy;
+        s.customSize = badSize;
+        {
+            TiffPtr tif = adopt(TIFFClientOpenExt(
+                "oversize_map.tif", "r", &s, CustomMapStream::readProc,
+                CustomMapStream::writeProc, CustomMapStream::seekProc,
+                CustomMapStream::closeProc, CustomMapStream::sizeProc,
+                CustomMapStream::mapProc, CustomMapStream::unmapProc,
+                cap.options()));
+            ASSERT_NE(tif, nullptr);
+            EXPECT_EQ(s.mapCalls, 1);
+            EXPECT_EQ(s.unmapCalls, 1);
+            EXPECT_EQ(s.lastUnmapBase, &dummy);
+            EXPECT_EQ(s.lastUnmapSize, badSize);
+
+            std::vector<uint8_t> out(kPixels, 0);
+            ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                           static_cast<tmsize_t>(out.size())),
+                      static_cast<tmsize_t>(out.size()));
+            EXPECT_EQ(out, std::vector<uint8_t>(kPixels, kFillByte));
+        }
+        /* Closing must not unmap a second time. */
+        EXPECT_EQ(s.unmapCalls, 1);
+    }
+
+    /* Subcase B: NULL base with positive size is rejected without calling
+     * unmapproc and falls back to stream I/O. */
+    CustomMapStream s;
+    s.data = builder.data();
+    s.customBase = nullptr;
+    s.customSize = static_cast<toff_t>(s.data.size());
+    {
+        TiffPtr tif = adopt(TIFFClientOpenExt(
+            "null_map.tif", "r", &s, CustomMapStream::readProc,
+            CustomMapStream::writeProc, CustomMapStream::seekProc,
+            CustomMapStream::closeProc, CustomMapStream::sizeProc,
+            CustomMapStream::mapProc, CustomMapStream::unmapProc,
+            cap.options()));
+        ASSERT_NE(tif, nullptr);
+        EXPECT_EQ(s.mapCalls, 1);
+        EXPECT_EQ(s.unmapCalls, 0);
+
+        std::vector<uint8_t> out(kPixels, 0);
+        ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                       static_cast<tmsize_t>(out.size())),
+                  static_cast<tmsize_t>(out.size()));
+        EXPECT_EQ(out, std::vector<uint8_t>(kPixels, kFillByte));
+    }
+    EXPECT_EQ(s.unmapCalls, 0);
 }
 
 TEST(ClientOpenExt, FailingOpenReportsThroughOptionsHandler)
