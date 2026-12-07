@@ -1870,123 +1870,47 @@ TEST_F(Luv, FractionalRowCountIsRejectedOnStripEncode)
  * where (int)NaN is undefined behavior.  The fix negates the ordered
  * comparisons so NaN takes the same early-return path as zero/negative. */
 
-TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
+TEST_F(Luv, NanFloatXyzPreservesValidLuminance)
 {
     constexpr uint32_t kWidth = 5;
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    /* pixel 0: normal white
-     * pixel 1: all-NaN
-     * pixel 2: NaN Y only  (LogL16fromY short-circuit)
-     * pixel 3: NaN X and Y (LogL16fromY short-circuit)
-     * pixel 4: Y=0 explicit black
-     */
-    float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan, nan, nan, 1.0f, nan,
-        1.0f, nan,  nan,  nan, 0.f, 0.f, 0.f,
-    };
-
-    MemoryTiff mem;
+    for (const uint16_t compression :
+         {uint16_t{COMPRESSION_SGILOG}, uint16_t{COMPRESSION_SGILOG24}})
     {
+        SCOPED_TRACE(compression);
+        /* At Y=1, X=-15 and Z=0 give a zero chromaticity denominator.
+         * This reference pixel uses the codec's neutral chroma fallback. */
+        float pixels[kWidth * 3] = {
+            -15.f, 1.f, 0.f, nan, 1.f, 0.f, 0.f, 1.f,
+            nan,   0.f, nan, 0.f, nan, nan, nan,
+        };
+
+        MemoryTiff mem;
         ErrorCapture capture;
         TIFF *w = mem.open("w", capture.options());
         ASSERT_NE(w, nullptr);
-        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG, SGILOGDATAFMT_FLOAT);
-        ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
+        setLuvFields(w, kWidth, 1, 1, compression, SGILOGDATAFMT_FLOAT);
+        ASSERT_EQ(TIFFSetField(w, TIFFTAG_SGILOGENCODE, SGILOGENCODE_NODITHER),
+                  1);
+        EXPECT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
         TIFFClose(w);
+
+        TIFF *r = mem.open("r", capture.options());
+        ASSERT_NE(r, nullptr);
+        ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT),
+                  1);
+        float out[kWidth * 3] = {};
+        const int result = TIFFReadScanline(r, out, 0, 0);
+        TIFFClose(r);
+        ASSERT_EQ(result, 1);
+
+        EXPECT_GT(out[1], 0.f);
+        for (uint32_t component = 0; component < 3; ++component)
+        {
+            EXPECT_EQ(out[3 + component], out[component]);
+            EXPECT_EQ(out[6 + component], out[component]);
+            EXPECT_EQ(out[9 + component], 0.f);
+            EXPECT_EQ(out[12 + component], 0.f);
+        }
     }
-
-    ErrorCapture capture;
-    TIFF *r = mem.open("r", capture.options());
-    ASSERT_NE(r, nullptr);
-    ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT), 1);
-    float out[kWidth * 3] = {0};
-    ASSERT_EQ(TIFFReadScanline(r, out, 0, 0), 1);
-
-    /* Pixel 0 (normal) should survive round-trip. */
-    EXPECT_GT(out[1], 0.f);
-
-    /* Pixels 1-4 all have NaN or zero Y, so LogL16fromY returns 0
-     * and the entire pixel encodes to black. */
-    for (uint32_t x = 1; x < kWidth; x++)
-    {
-        EXPECT_EQ(out[x * 3 + 0], 0.f) << "pixel " << x << " X";
-        EXPECT_EQ(out[x * 3 + 1], 0.f) << "pixel " << x << " Y";
-        EXPECT_EQ(out[x * 3 + 2], 0.f) << "pixel " << x << " Z";
-    }
-    TIFFClose(r);
-}
-
-TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog24)
-{
-    constexpr uint32_t kWidth = 3;
-    const float nan = std::numeric_limits<float>::quiet_NaN();
-    /* pixel 0: normal
-     * pixel 1: all NaN
-     * pixel 2: NaN Y (short-circuits in LogL10fromY)
-     */
-    float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan, nan, nan, 1.0f, nan, 1.0f,
-    };
-
-    MemoryTiff mem;
-    {
-        ErrorCapture capture;
-        TIFF *w = mem.open("w", capture.options());
-        ASSERT_NE(w, nullptr);
-        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG24,
-                     SGILOGDATAFMT_FLOAT);
-        ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
-        TIFFClose(w);
-    }
-
-    ErrorCapture capture;
-    TIFF *r = mem.open("r", capture.options());
-    ASSERT_NE(r, nullptr);
-    ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT), 1);
-    float out[kWidth * 3] = {0};
-    ASSERT_EQ(TIFFReadScanline(r, out, 0, 0), 1);
-
-    EXPECT_GT(out[1], 0.f);
-    for (uint32_t x = 1; x < kWidth; x++)
-    {
-        EXPECT_EQ(out[x * 3 + 0], 0.f) << "pixel " << x << " X";
-        EXPECT_EQ(out[x * 3 + 1], 0.f) << "pixel " << x << " Y";
-        EXPECT_EQ(out[x * 3 + 2], 0.f) << "pixel " << x << " Z";
-    }
-    TIFFClose(r);
-}
-
-TEST_F(Luv, NanFloatLogLEncodesToBlack)
-{
-    constexpr uint32_t kWidth = 4;
-    const float nan = std::numeric_limits<float>::quiet_NaN();
-    float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan, nan, nan, 0.0f, 0.0f, 0.0f, nan, 1.0f, nan,
-    };
-
-    MemoryTiff mem;
-    {
-        ErrorCapture capture;
-        TIFF *w = mem.open("w", capture.options());
-        ASSERT_NE(w, nullptr);
-        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG, SGILOGDATAFMT_FLOAT);
-        ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
-        TIFFClose(w);
-    }
-
-    ErrorCapture capture;
-    TIFF *r = mem.open("r", capture.options());
-    ASSERT_NE(r, nullptr);
-    ASSERT_EQ(TIFFSetField(r, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_FLOAT), 1);
-    float out[kWidth * 3] = {0};
-    ASSERT_EQ(TIFFReadScanline(r, out, 0, 0), 1);
-
-    EXPECT_GT(out[1], 0.f);
-    /* NaN pixel encodes to black. */
-    EXPECT_EQ(out[1 * 3 + 0], 0.f);
-    EXPECT_EQ(out[1 * 3 + 1], 0.f);
-    EXPECT_EQ(out[1 * 3 + 2], 0.f);
-    /* Explicit zero also encodes to black. */
-    EXPECT_EQ(out[2 * 3 + 1], 0.f);
-    TIFFClose(r);
 }
