@@ -142,12 +142,6 @@ coverage:
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
-    # The image's gcovr (7.0) cannot parse gcov output for source lines past
-    # 9999, which tif_dirread.c reaches; use a newer gcovr from PyPI.
-    - apt-get update && apt-get install -y --no-install-recommends python3-venv
-    - python3 -m venv /opt/gcovr
-    - /opt/gcovr/bin/pip install --quiet gcovr==8.9
-    - export PATH="/opt/gcovr/bin:$PATH"
     - gcovr --version
     - sh build/gitlab-ci cmake "Ninja" Debug coverage
   coverage: '/^TOTAL.*\s(\d+(?:\.\d+)?%)/'
@@ -166,10 +160,6 @@ linux-fuzzers:
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
-    # libclang-rt-dev provides the sanitizer and libFuzzer runtimes; it is
-    # only a recommendation of clang, so name it explicitly.
-    - apt-get update && apt-get install -y clang libclang-rt-dev nasm zip
-      unzip curl
     # The OSS-Fuzz container has none of these optional codecs, and
     # build.sh's link line does not list them, so remove them to build the
     # same libtiff configuration that OSS-Fuzz builds.
@@ -181,6 +171,19 @@ linux-fuzzers:
     - apt-get remove -y googletest libgtest-dev libgmock-dev || true
     - '! find /usr -name GTestConfig.cmake | grep .'
     - sh build/gitlab-ci-fuzz
+
+# Run the whole test suite under AddressSanitizer and
+# UndefinedBehaviorSanitizer, in the Debug and Release builds.  Any report
+# fails the job (see the "sanitize" variant in build/gitlab-ci).
+linux-sanitizers:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  variables:
+    CC: clang
+    CXX: clang++
+  script:
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release sanitize
 
 gcc-cpp-compat:
   stage: compat

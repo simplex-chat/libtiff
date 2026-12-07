@@ -94,7 +94,8 @@ cmake_test_projects()
 #     "Ninja Multi-Config".  The build types are built, installed into
 #     cmake-install and tested one after another, each install replacing
 #     the last, and the downstream test projects are built against each.
-# $3: optional variant: static, conly, cxxcompat, doxygen or coverage.
+# $3: optional variant: static, conly, cxxcompat, doxygen, tidy, sanitize
+#     or coverage.
 cmake_build()
 {
     PATH="$(pwd)/tools/bin:$PATH"
@@ -149,6 +150,18 @@ cmake_build()
         if [ -n "$CLANG_TIDY" ]; then
             opts2="$opts2 -DCLANG_TIDY_EXECUTABLE=$CLANG_TIDY"
         fi
+    elif [ "$para3" = "sanitize" ]; then
+        # Build with AddressSanitizer and UndefinedBehaviorSanitizer (Clang),
+        # and run the test suite.  Every report is fatal, so any memory
+        # error or undefined behaviour fails the test that triggered it.
+        opts2=""
+        sanitize="-fsanitize=address,undefined,float-divide-by-zero -fno-sanitize-recover=all -fno-omit-frame-pointer"
+        CFLAGS="$sanitize ${CFLAGS:-}"
+        CXXFLAGS="$sanitize ${CXXFLAGS:-}"
+        LDFLAGS="-fsanitize=address,undefined ${LDFLAGS:-}"
+        ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1"
+        UBSAN_OPTIONS="print_stacktrace=1"
+        export CFLAGS CXXFLAGS LDFLAGS ASAN_OPTIONS UBSAN_OPTIONS
     elif [ "$para3" = "coverage" ]; then
         # Build with coverage instrumentation, run the unit tests and the
         # regular test suite, then report coverage with gcovr.
@@ -168,6 +181,12 @@ cmake_build()
             # TOTAL line
             cmake --build . --config "$config" --target coverage
             echo No test project build for COVERAGE CI/CD build - skipped -.
+            continue
+        fi
+        if [ "$para3" = "sanitize" ]; then
+            # The downstream test programs are not built with the
+            # sanitizers, so cannot link against the instrumented library.
+            echo No test project build for SANITIZE CI/CD build - skipped -.
             continue
         fi
         if [ "$nconfigs" -gt 1 ]; then

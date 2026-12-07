@@ -176,7 +176,11 @@ static void *limitMalloc(tmsize_t s)
 
 int main(int argc, char *argv[])
 {
-    TIFF *tiff;
+    /* On an error, tiffset exits without closing the file, as closing
+     * would write out the changes made so far.  Static, so that the
+     * abandoned handle is still reachable at exit and is not reported as
+     * a leak. */
+    static TIFF *tiff;
     int arg_index;
 
     if (argc < 2)

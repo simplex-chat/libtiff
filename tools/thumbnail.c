@@ -131,6 +131,7 @@ int main(int argc, char *argv[])
     in = TIFFOpen(argv[optind], "r");
     if (in == NULL)
     {
+        TIFFClose(out);
         return 2;
     }
 
@@ -139,6 +140,8 @@ int main(int argc, char *argv[])
 
     if (thumbsize == 0)
     {
+        TIFFClose(in);
+        TIFFClose(out);
         return EXIT_FAILURE;
     }
 
@@ -147,6 +150,8 @@ int main(int argc, char *argv[])
     {
         TIFFError(TIFFFileName(in),
                   "Can't allocate space for thumbnail buffer.");
+        TIFFClose(in);
+        TIFFClose(out);
         return EXIT_FAILURE;
     }
 
@@ -167,9 +172,12 @@ int main(int argc, char *argv[])
         TIFFClose(in);
     }
     TIFFClose(out);
+    _TIFFfree(thumbnail);
     return EXIT_SUCCESS;
 bad:
+    TIFFClose(in);
     TIFFClose(out);
+    _TIFFfree(thumbnail);
     return EXIT_FAILURE;
 }
 

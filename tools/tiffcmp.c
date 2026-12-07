@@ -128,11 +128,15 @@ int main(int argc, char *argv[])
                 break;
             }
             printf("No more directories for %s\n", TIFFFileName(tif1));
+            TIFFClose(tif1);
+            TIFFClose(tif2);
             return (1);
         }
         else if (!TIFFReadDirectory(tif2))
         {
             printf("No more directories for %s\n", TIFFFileName(tif2));
+            TIFFClose(tif1);
+            TIFFClose(tif2);
             return (1);
         }
         printf("Directory %d:\n", ++dirnum);
