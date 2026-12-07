@@ -280,11 +280,12 @@ extern const TIFFFaxTabEnt TIFFFaxBlackTable[];
     } while (0)
 #endif
 #define GetBits(n) (BitAcc & ((1 << (n)) - 1))
+/* Shift before subtracting: n may be BitsAvail itself, to clear them all. */
 #define ClrBits(n)                                                             \
     do                                                                         \
     {                                                                          \
-        BitsAvail -= (n);                                                      \
         BitAcc >>= (n);                                                        \
+        BitsAvail -= (n);                                                      \
     } while (0)
 
 #ifdef FAX3_DEBUG

@@ -28,6 +28,7 @@
 #include <ostream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -490,7 +491,7 @@ TEST(StripIOMapped, LargerCopiedAfterMappedReads)
         {
             image[i] = (uint8_t)(i * 7 + d.side);
         }
-        images.push_back(image);
+        images.push_back(std::move(image));
     }
 
     MemoryTiff mem;

@@ -37,6 +37,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -979,14 +980,14 @@ std::vector<uint32_t> fileTags(const std::vector<uint8_t> &data)
         return tags;
     }
     const uint32_t n = ccwGet16(&data[off], big);
+    if ((size_t)off + 2 + (size_t)n * 12 > data.size())
+    {
+        ADD_FAILURE() << "truncated IFD";
+        return tags;
+    }
     for (uint32_t i = 0; i < n; i++)
     {
         const size_t entry = off + 2 + (size_t)i * 12;
-        if (entry + 12 > data.size())
-        {
-            ADD_FAILURE() << "truncated IFD";
-            break;
-        }
         tags.push_back(ccwGet16(&data[entry], big));
     }
     return tags;

@@ -29,6 +29,7 @@
 #include <ostream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -1499,7 +1500,7 @@ TEST(TileIOReadEncoded, MappedPastEofReportsReadError)
                 entries.push_back(
                     raw.entryLong(TIFFTAG_STRIPBYTECOUNTS, {(uint32_t)kSize}));
             }
-            raw.addIfd(entries);
+            raw.addIfd(std::move(entries));
 
             MemoryTiff mem;
             mem.data() = raw.bytes();
@@ -1551,7 +1552,7 @@ TEST(TileIOMapped, LargerCopiedAfterMappedReads)
         {
             image[i] = (uint8_t)(i * 7 + d.side);
         }
-        images.push_back(image);
+        images.push_back(std::move(image));
     }
 
     MemoryTiff mem;

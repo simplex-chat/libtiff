@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -374,7 +375,8 @@ RawTiff::Entry shorts(uint16_t tag, const std::vector<uint16_t> &values)
         bytes.push_back((uint8_t)(v & 0xff));
         bytes.push_back((uint8_t)(v >> 8));
     }
-    return RawTiff::entryRaw(tag, 3 /* SHORT */, values.size(), bytes);
+    return RawTiff::entryRaw(tag, 3 /* SHORT */, values.size(),
+                             std::move(bytes));
 }
 
 struct ImageDesc
@@ -415,15 +417,15 @@ void buildFile(MemoryTiff &mem, const ImageDesc &d,
         raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {d.samples}),
         raw.entryLong(TIFFTAG_ROWSPERSTRIP, {d.rowsPerStrip}),
         RawTiff::entryRaw(TIFFTAG_STRIPOFFSETS, 4 /* LONG */, strips.size(),
-                          offsets),
+                          std::move(offsets)),
         RawTiff::entryRaw(TIFFTAG_STRIPBYTECOUNTS, 4 /* LONG */, strips.size(),
-                          counts),
+                          std::move(counts)),
     };
     if (d.fillOrder != 0)
     {
         entries.push_back(raw.entryShort(TIFFTAG_FILLORDER, {d.fillOrder}));
     }
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
     mem.data() = raw.bytes();
 }
 
@@ -544,7 +546,7 @@ TEST_F(TiffFx, T85StripsAreIndependentBies)
     /* The second strip is the last 8 rows of the pattern. */
     std::vector<Plane> rest(
         1, Plane(all.pixels.begin() + 16 * (kW / 8), all.pixels.end()));
-    const std::vector<uint8_t> bottom = encodeBie(kW, kH - 16, rest);
+    const std::vector<uint8_t> bottom = encodeBie(kW, kH - 16, std::move(rest));
     MemoryTiff mem;
     buildFile(mem,
               {COMPRESSION_T85, kW, kH, 1, 1, PHOTOMETRIC_MINISWHITE, 0, 16},
@@ -757,13 +759,13 @@ TEST_F(TiffFx, T43MalformedHeadersAreRejected)
     badType[17] = 99;
     std::vector<uint8_t> truncated(good.begin(), good.begin() + 20);
     const std::vector<Mutation> mutations = {
-        {"no BCIH marker", noMarker, "Missing BCIH marker"},
-        {"bad entry marker", badEntry, "Malformed BCIH entry"},
-        {"entry past the end", longLength, "Truncated BCIH entry"},
-        {"bad identifier", badId, "Unknown BCIH entry identifier"},
-        {"coding method", badCoding, "Unsupported coding method"},
-        {"image type", badType, "Unsupported image type"},
-        {"truncated header", truncated, "Truncated BCIH entry"},
+        {"no BCIH marker", std::move(noMarker), "Missing BCIH marker"},
+        {"bad entry marker", std::move(badEntry), "Malformed BCIH entry"},
+        {"entry past the end", std::move(longLength), "Truncated BCIH entry"},
+        {"bad identifier", std::move(badId), "Unknown BCIH entry identifier"},
+        {"coding method", std::move(badCoding), "Unsupported coding method"},
+        {"image type", std::move(badType), "Unsupported image type"},
+        {"truncated header", std::move(truncated), "Truncated BCIH entry"},
     };
     for (const Mutation &m : mutations)
     {

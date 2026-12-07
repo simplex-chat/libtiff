@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -272,6 +273,12 @@ unsigned char expectedValue(uint32_t x, uint32_t y, uint32_t s, uint32_t f,
             sum += sourceValue(sx, sy, s);
             count++;
         }
+    }
+    if (count == 0)
+    {
+        ADD_FAILURE() << "overview pixel (" << x << ", " << y
+                      << ") covers no source pixel";
+        return 0;
     }
     return static_cast<unsigned char>(sum / count);
 }
@@ -812,7 +819,7 @@ bool writeTruncatedInput(const std::string &path, bool tiled)
             raw.entryLong(TIFFTAG_STRIPBYTECOUNTS,
                           {blockBytes, blockBytes, blockBytes, blockBytes}));
     }
-    raw.addIfd(entries);
+    raw.addIfd(std::move(entries));
 
     std::FILE *fp = std::fopen(path.c_str(), "wb");
     if (fp == nullptr)

@@ -525,6 +525,35 @@ TEST_F(FaxRlew, MultiRowStripReadsBackAsOneStrip)
     TIFFClose(r);
 }
 
+TEST_F(FaxRlew, PaddingBitsBeforeOddByteAreDiscarded)
+{
+    /* Coverity CID 1712617: when a row ended before an odd byte, the
+     * decoder discarded its padding bits without clearing them from the
+     * bit accumulator, so set padding bits corrupted the next row.
+     * Each row is white 0 (00110101) and black 16 (0000010111): 18 bits,
+     * which the decoder reads as three bytes, so it ends before byte 3.
+     * The remaining 6 bits of byte 2 are set, and byte 3 pads the row to
+     * a word. */
+    constexpr uint32_t kWidth = 16;
+    constexpr uint32_t kLength = 2;
+    const std::vector<uint8_t> strip = {0x35, 0x05, 0xFF, 0xFF,
+                                        0x35, 0x05, 0xFF, 0xFF};
+    MemoryTiff mem;
+    buildFaxFile(mem, COMPRESSION_CCITTRLEW, strip, kWidth, kLength, kLength);
+    ErrorCapture capture;
+    TIFF *r = mem.open("r", capture.options());
+    ASSERT_NE(r, nullptr);
+    std::vector<uint8_t> out(rowBytes(kWidth) * kLength, 0xAA);
+    const tmsize_t size = static_cast<tmsize_t>(out.size());
+    EXPECT_EQ(TIFFReadEncodedStrip(r, 0, out.data(), size), size);
+    EXPECT_TRUE(capture.errors().empty());
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        EXPECT_EQ(out[i], 0xFF) << "byte " << i; /* all black */
+    }
+    TIFFClose(r);
+}
+
 TEST_F(FaxRle, BadCodeWordFailsTheStrip)
 {
     /* Part of #989: a bad code word used to be reported as an error and
