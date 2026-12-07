@@ -23,7 +23,12 @@ Options
 
 .. option:: -s tagnumber [ count ] value …
 
-  Set the value of the named tag to the value or values specified.
+  Set the value of the named tag to the value or values specified.  For a
+  tag whose number of values varies, give the count before the values.
+  ``SampleFormat``, ``MinSampleValue`` and ``MaxSampleValue``
+  have one value for each sample in the file, but libtiff keeps a single
+  value for all of them: give a count of 1 and the value (or a value for
+  each sample, all of them the same).
 
 .. option:: -sd diroffset
 

@@ -98,6 +98,43 @@ static void usage(int code)
     exit(code);
 }
 
+/*
+ * Whether TIFFSetField() takes a single integer value for @p fip, although
+ * its count in the file varies.  libtiff stores one value for all of the
+ * samples of SampleFormat, MinSampleValue, MaxSampleValue and DataType.
+ */
+static int IsSingleValueField(const TIFFField *fip)
+{
+    const TIFFSetGetFieldType type = fip->set_get_field_type;
+    if (TIFFFieldWriteCount(fip) != TIFF_VARIABLE || TIFFFieldPassCount(fip) ||
+        TIFFFieldDataType(fip) == TIFF_ANY)
+    {
+        return 0;
+    }
+    return type == TIFF_SETGET_UINT8 || type == TIFF_SETGET_SINT8 ||
+           type == TIFF_SETGET_UINT16 || type == TIFF_SETGET_SINT16 ||
+           type == TIFF_SETGET_UINT32 || type == TIFF_SETGET_SINT32 ||
+           type == TIFF_SETGET_UINT64 || type == TIFF_SETGET_SINT64;
+}
+
+/* Whether the @p count integer values are all the same (and there is one). */
+static int AllValuesEqual(char *const *values, int count)
+{
+    int i;
+    if (count < 1)
+    {
+        return 0;
+    }
+    for (i = 1; i < count; i++)
+    {
+        if (strtoll(values[i], NULL, 10) != strtoll(values[0], NULL, 10))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static const TIFFField *GetField(TIFF *tiff, const char *tagname)
 {
     const TIFFField *fip;
@@ -241,6 +278,7 @@ int main(int argc, char *argv[])
             {
                 int ret = 1;
                 short wc;
+                const int single = IsSingleValueField(fip);
 
                 if (TIFFFieldWriteCount(fip) == TIFF_VARIABLE)
                 {
@@ -251,6 +289,12 @@ int main(int argc, char *argv[])
                     wc = (short)TIFFFieldWriteCount(fip);
                 }
 
+                if (wc < 0)
+                {
+                    fprintf(stderr, "Invalid count %d for %s tag\n", wc,
+                            TIFFFieldName(fip));
+                    return EXIT_FAILURE;
+                }
                 if (argc - arg_index < wc)
                 {
                     fprintf(stderr,
@@ -260,7 +304,15 @@ int main(int argc, char *argv[])
                     return EXIT_FAILURE;
                 }
 
-                if (wc > 1 || TIFFFieldWriteCount(fip) == TIFF_VARIABLE)
+                if (single && !AllValuesEqual(argv + arg_index, wc))
+                {
+                    fprintf(stderr,
+                            "%s takes one value, the same for every sample\n",
+                            TIFFFieldName(fip));
+                    ret = 0;
+                }
+                else if (!single &&
+                         (wc > 1 || TIFFFieldWriteCount(fip) == TIFF_VARIABLE))
                 {
                     int i, size;
                     void *array;
@@ -446,30 +498,30 @@ int main(int argc, char *argv[])
                         case TIFF_SBYTE:
                         case TIFF_SSHORT:
                             ret = TIFFSetField(tiff, TIFFFieldTag(fip),
-                                               atoi(argv[arg_index++]));
+                                               atoi(argv[arg_index]));
                             break;
                         case TIFF_LONG:
                         case TIFF_SLONG:
                         case TIFF_IFD:
                             ret = TIFFSetField(tiff, TIFFFieldTag(fip),
-                                               atol(argv[arg_index++]));
+                                               atol(argv[arg_index]));
                             break;
                         case TIFF_LONG8:
                         case TIFF_SLONG8:
                         case TIFF_IFD8:
                             ret = TIFFSetField(
                                 tiff, TIFFFieldTag(fip),
-                                strtoll(argv[arg_index++], (char **)NULL, 10));
+                                strtoll(argv[arg_index], (char **)NULL, 10));
                             break;
                         case TIFF_DOUBLE:
                             ret = TIFFSetField(tiff, TIFFFieldTag(fip),
-                                               atof(argv[arg_index++]));
+                                               atof(argv[arg_index]));
                             break;
                         case TIFF_RATIONAL:
                         case TIFF_SRATIONAL:
                         case TIFF_FLOAT:
                             ret = TIFFSetField(tiff, TIFFFieldTag(fip),
-                                               atof(argv[arg_index++]));
+                                               atof(argv[arg_index]));
                             break;
                         case TIFF_NOTYPE:
                         case TIFF_ASCII:
@@ -483,7 +535,9 @@ int main(int argc, char *argv[])
                 {
                     fprintf(stderr, "Failed to set %s\n", TIFFFieldName(fip));
                 }
-                arg_index += wc;
+                /* Leave arg_index at the last value, which the loop steps
+                 * past, so that a following option is not skipped. */
+                arg_index += wc - 1;
             }
         }
         else if (strcmp(argv[arg_index], "-sf") == 0 && arg_index < argc - 3)

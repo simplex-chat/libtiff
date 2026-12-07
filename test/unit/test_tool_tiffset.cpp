@@ -70,6 +70,24 @@ std::string description(const std::string &path, tdir_t dir = 0)
     return value;
 }
 
+/* The uint16_t value of @p tag in the first directory, or -1. */
+int shortField(const std::string &path, ttag_t tag)
+{
+    int value = -1;
+    TIFF *tif = TIFFOpen(path.c_str(), "r");
+    if (tif == nullptr)
+    {
+        return value;
+    }
+    uint16_t v = 0;
+    if (TIFFGetField(tif, tag, &v) == 1)
+    {
+        value = v;
+    }
+    TIFFClose(tif);
+    return value;
+}
+
 class TiffSet : public ::testing::Test
 {
   protected:
@@ -302,4 +320,84 @@ TEST_F(TiffSet, SetInSecondDirectory)
     ASSERT_EQ(result.exitCode, 0) << result.errors;
     EXPECT_EQ(description(two, 0), "<none>");
     EXPECT_EQ(description(two, 1), "second");
+}
+
+/* SampleFormat, MinSampleValue and MaxSampleValue have a variable count in
+ * the file, but libtiff stores one value for all samples (#1076). */
+TEST_F(TiffSet, SetSampleFormat)
+{
+    ASSERT_EQ(shortField(copy_, TIFFTAG_SAMPLEFORMAT), SAMPLEFORMAT_UINT);
+    const ToolResult result =
+        runTool("tiffset", {"-s", "SampleFormat", "1", "2", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(result.errors, "");
+    EXPECT_EQ(shortField(copy_, TIFFTAG_SAMPLEFORMAT), SAMPLEFORMAT_INT);
+}
+
+TEST_F(TiffSet, SetSampleFormatByNumberWithAValuePerSample)
+{
+    const ToolResult result =
+        runTool("tiffset", {"-s", "339", "2", "2", "2", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(result.errors, "");
+    EXPECT_EQ(shortField(copy_, TIFFTAG_SAMPLEFORMAT), SAMPLEFORMAT_INT);
+}
+
+TEST_F(TiffSet, SetSampleFormatRejectsDifferentValuesPerSample)
+{
+    const ToolResult result =
+        runTool("tiffset", {"-s", "SampleFormat", "2", "1", "2", copy_});
+    EXPECT_NE(result.errors.find("Failed to set SampleFormat"),
+              std::string::npos)
+        << result.errors;
+    EXPECT_EQ(shortField(copy_, TIFFTAG_SAMPLEFORMAT), SAMPLEFORMAT_UINT);
+}
+
+TEST_F(TiffSet, SetMinAndMaxSampleValue)
+{
+    ToolResult result =
+        runTool("tiffset", {"-s", "MinSampleValue", "1", "5", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(result.errors, "");
+    result = runTool("tiffset", {"-s", "MaxSampleValue", "1", "200", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(result.errors, "");
+    EXPECT_EQ(shortField(copy_, TIFFTAG_MINSAMPLEVALUE), 5);
+    EXPECT_EQ(shortField(copy_, TIFFTAG_MAXSAMPLEVALUE), 200);
+}
+
+/* The options can be repeated: each -s consumes exactly its own values. */
+TEST_F(TiffSet, SetSingleValueTagThenAnother)
+{
+    const ToolResult result = runTool(
+        "tiffset", {"-s", "Orientation", "3", "-s", "270", "after", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(shortField(copy_, TIFFTAG_ORIENTATION), ORIENTATION_BOTRIGHT);
+    EXPECT_EQ(description(copy_), "after");
+}
+
+TEST_F(TiffSet, SetTwoValueTagThenAnother)
+{
+    const ToolResult result = runTool(
+        "tiffset", {"-s", "PageNumber", "3", "7", "-s", "270", "after", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(description(copy_), "after");
+    TIFF *tif = TIFFOpen(copy_.c_str(), "r");
+    ASSERT_NE(tif, nullptr);
+    uint16_t page = 0;
+    uint16_t total = 0;
+    EXPECT_EQ(TIFFGetField(tif, TIFFTAG_PAGENUMBER, &page, &total), 1);
+    EXPECT_EQ(page, 3);
+    EXPECT_EQ(total, 7);
+    TIFFClose(tif);
+}
+
+TEST_F(TiffSet, SetVariableCountTagThenAnother)
+{
+    const ToolResult result =
+        runTool("tiffset",
+                {"-s", "SampleFormat", "1", "2", "-s", "270", "after", copy_});
+    ASSERT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(shortField(copy_, TIFFTAG_SAMPLEFORMAT), SAMPLEFORMAT_INT);
+    EXPECT_EQ(description(copy_), "after");
 }
