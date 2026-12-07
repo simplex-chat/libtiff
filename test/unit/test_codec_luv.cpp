@@ -1919,8 +1919,7 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog24)
         ErrorCapture capture;
         TIFF *w = mem.open("w", capture.options());
         ASSERT_NE(w, nullptr);
-        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG24,
-                     SGILOGDATAFMT_FLOAT);
+        setLuvFields(w, kWidth, 1, 1, COMPRESSION_SGILOG24, SGILOGDATAFMT_FLOAT);
         ASSERT_EQ(TIFFWriteScanline(w, pixels, 0, 0), 1);
         TIFFClose(w);
     }
