@@ -1876,8 +1876,8 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
     const float nan = std::numeric_limits<float>::quiet_NaN();
     /* pixel 0: normal, pixels 1-4: each has NaN in Y (luminance) */
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan,  nan, 1.0f, 1.0f, nan,
-        1.0f, 1.0f, nan,  nan,  nan, nan,  nan,
+        1.0f, 1.0f, 1.0f, nan, nan, 1.0f, 1.0f, nan,
+        1.0f, 1.0f, nan,  nan, nan, nan,  nan,
     };
 
     MemoryTiff mem;
