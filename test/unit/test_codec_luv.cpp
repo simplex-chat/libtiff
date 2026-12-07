@@ -1869,12 +1869,17 @@ TEST_F(Luv, FractionalRowCountIsRejectedOnStripEncode)
 
 TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
 {
-    constexpr uint32_t kWidth = 5;
+    constexpr uint32_t kWidth = 7;
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    /* pixel 0: normal, pixels 1-4: each has NaN in Y (luminance) */
+    /* pixel 0: normal
+     * pixels 1-4: NaN in Y (short-circuits in LogL16fromY)
+     * pixel 5: NaN X, valid Y/Z (exercises !(s>0) in LogLuv32fromXYZ)
+     * pixel 6: NaN Z, valid Y/X (exercises !(s>0) in LogLuv32fromXYZ)
+     */
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan, nan, 1.0f, 1.0f, nan,
-        1.0f, 1.0f, nan,  nan, nan, nan,  nan,
+        1.0f, 1.0f, 1.0f, nan,  nan,  1.0f, 1.0f, nan,
+        1.0f, 1.0f, nan,  nan,  nan,  nan,  nan,  nan,
+        1.0f, 1.0f, 1.0f, 1.0f, nan,
     };
 
     MemoryTiff mem;
@@ -1897,7 +1902,10 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
     /* Pixel 0 (normal) should survive round-trip. */
     EXPECT_GT(out[1], 0.f);
 
-    /* Pixels with NaN in Y (luminance) encode to black (all zeros). */
+    /* Pixels 1-4 have NaN in Y (short-circuit in LogL16fromY).
+     * Pixels 5-6 have valid Y but NaN in X or Z, exercising
+     * the !(s > 0) guard in LogLuv32fromXYZ.  All encode to black.
+     */
     for (uint32_t x = 1; x < kWidth; x++)
     {
         EXPECT_EQ(out[x * 3 + 0], 0.f) << "pixel " << x << " X";
@@ -1909,10 +1917,17 @@ TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog)
 
 TEST_F(Luv, NanFloatXyzEncodesToBlackSgilog24)
 {
-    constexpr uint32_t kWidth = 3;
+    constexpr uint32_t kWidth = 5;
     const float nan = std::numeric_limits<float>::quiet_NaN();
+    /* pixel 0: normal
+     * pixel 1: all NaN
+     * pixel 2: NaN Y (short-circuits in LogL10fromY)
+     * pixel 3: NaN X, valid Y/Z (exercises !(s>0) guard)
+     * pixel 4: NaN Z, valid Y/X (exercises !(s>0) guard)
+     */
     float pixels[kWidth * 3] = {
-        1.0f, 1.0f, 1.0f, nan, nan, nan, 1.0f, nan, 1.0f,
+        1.0f, 1.0f, 1.0f, nan,  nan,  nan,  1.0f, nan,
+        1.0f, nan,  1.0f, 1.0f, 1.0f, 1.0f, nan,
     };
 
     MemoryTiff mem;
@@ -1975,7 +1990,10 @@ TEST_F(Luv, NanFloatLogLEncodesToBlack)
     EXPECT_EQ(out[1 * 3 + 2], 0.f);
     /* Explicit zero also encodes to black. */
     EXPECT_EQ(out[2 * 3 + 1], 0.f);
-    /* NaN in X/Z with valid Y: Y still encodes, but NaN in u/v
-     * computation should not cause UB. */
+    /* NaN in X/Z with valid Y=1: exercises !(s > 0) guard in
+     * LogLuv32fromXYZ since s = NaN + 15*1 + 3*NaN = NaN. */
+    EXPECT_EQ(out[3 * 3 + 0], 0.f) << "pixel 3 X";
+    EXPECT_EQ(out[3 * 3 + 1], 0.f) << "pixel 3 Y";
+    EXPECT_EQ(out[3 * 3 + 2], 0.f) << "pixel 3 Z";
     TIFFClose(r);
 }
