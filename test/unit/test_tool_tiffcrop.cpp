@@ -586,6 +586,35 @@ TEST(TiffcropDirectoryCount, ZeroDirectoriesRejected)
     (void)std::remove(source.c_str());
 }
 
+/* Regression test for signed-shift undefined behaviour in the 24/32-bit
+ * extract, flip and rotation paths.  The input has sample bytes >= 0x80, which
+ * overflowed an int in expressions like (src[0] << 24).  The shift does
+ * not change the output, so a plain build passes either way; a build with
+ * -fsanitize=undefined -fno-sanitize-recover=undefined aborts without the
+ * fix. */
+TEST(TiffcropShiftUb, ExtractAndFlipHighBitBytes)
+{
+    const std::string source = imagePath("tiffcrop-ubsan-repro.tif");
+    const std::string out = "tool_tiffcrop_shiftub_out.tif";
+    const std::string flipped = "tool_tiffcrop_shiftub_flipped.tif";
+
+    runTiffcropOk(
+        {"-U", "px", "-E", "top", "-X", "20", "-Y", "20", source, out});
+    EXPECT_TRUE(structurallySound(out));
+
+    runTiffcropOk({"-E", "left", "-Z1:4,2:4", source, out});
+    EXPECT_TRUE(structurallySound(out));
+
+    runTiffcropOk({"-F", "both", source, flipped});
+    EXPECT_TRUE(structurallySound(flipped));
+
+    runTiffcropOk({"-R90", source, out});
+    EXPECT_TRUE(structurallySound(out));
+
+    std::remove(out.c_str());
+    std::remove(flipped.c_str());
+}
+
 } /* namespace */
 
 /* ---------------------- command-line argument tests ---------------------- */
