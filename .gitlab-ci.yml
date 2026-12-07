@@ -135,6 +135,19 @@ linux-cmake-old:
   script:
     - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release doxygen
 
+# Oldest supported Clang: the Clang of the oldest supported Ubuntu LTS
+# (Ubuntu 24.04 provides Clang 18), as linux-cmake-old does for GCC.
+linux-cmake-old-clang:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
+  variables:
+    CC: clang
+    CXX: clang++
+  script:
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release
+
 # Unit tests and coverage. gcovr prints a TOTAL line, which GitLab parses for
 # the coverage percentage; the Cobertura report annotates merge request diffs.
 coverage:
