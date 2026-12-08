@@ -798,8 +798,15 @@ if test "x$enable_lerc" != "xno" ; then
 
 fi
 
+dnl LERC applies Deflate compression with zlib (tif_lerc.c calls it
+dnl directly), so it cannot be built without zlib support.
+if test "$HAVE_LERC" = "yes" -a "$HAVE_ZLIB" != "yes" ; then
+  AC_MSG_WARN([liblerc available but zlib is not. LERC cannot be used])
+  HAVE_LERC=no
+fi
+
 if test "x$enable_lerc" = "xyes" -a "$HAVE_LERC" != "yes" ; then
-  AC_MSG_ERROR([LERC support requested but liblerc was not found; use --with-lerc-include-dir and --with-lerc-lib-dir, or --disable-lerc])
+  AC_MSG_ERROR([LERC support requested but liblerc was not found or zlib support is not available; use --with-lerc-include-dir and --with-lerc-lib-dir, enable zlib, or --disable-lerc])
 fi
 
 if test "$HAVE_LERC" = "yes" ; then
