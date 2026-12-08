@@ -65,6 +65,11 @@ New/improved functionalities:
 * JBIG: decode images with more than one strip, each strip holding a
   complete BIE
 
+* JPEG: read and write images with 16 bits per sample as lossless JPEG (ITU-T
+  T.81 process 14), as used by DNG, when built with libjpeg-turbo 3.0 or later.
+  Reading streams with 13 to 15 bits of precision needs libjpeg-turbo 3.1 or
+  later.  Lossless JPEG has no colour conversion or subsampling (:issue:`635`)
+
 * TIFFFieldWithTag(), TIFFFieldWithName(): only warn about unknown tags when
   enabled with TIFFOpenOptionsSetWarnAboutUnknownTags() (:issue:`863`)
 
@@ -454,9 +459,14 @@ Tools changes
 
 New/improved functionality:
 
-None
+* tiffcp: compress 16-bit images with lossless JPEG, keeping their photometric
+  interpretation (:issue:`635`)
 
 Bug fixes:
+
+* tiffcp: copy YCbCr images that are not JPEG-compressed as YCbCr, with their
+  sampling and colour tags.  Their unconverted samples were labelled RGB, or,
+  with JPEG output, converted again as if they were RGB
 
 * tiffset: pass the values of an IFD tag as 64-bit values when the library
   stores them so, as it does for tags registered with TIFFMergeFieldInfo() and

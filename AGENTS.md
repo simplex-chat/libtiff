@@ -135,7 +135,7 @@ description (or set them, if the human submitter has permission and asks
 you to):
 
 - At least one area label, naming where the fix goes:
-  - `codec:` ccitt, deflate, jbig, jpeg (8- and 12-bit), lerc, logluv,
+  - `codec:` ccitt, deflate, jbig, jpeg (8-, 12- and 16-bit), lerc, logluv,
     lzma, lzw, next, none, ojpeg, packbits, pixarlog, predictor, thunder,
     webp, zstd, new (requests for new schemes).
   - `lib:` open-close, io, dir-read, dir-write, fields (tags,

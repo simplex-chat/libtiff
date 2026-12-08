@@ -172,6 +172,15 @@ tiff_public_test(codec_jpeg)
 if(HAVE_JPEGTURBO_DUAL_MODE_8_12 OR JPEG_DUAL_MODE_8_12)
   target_compile_definitions(unit_codec_jpeg PRIVATE TIFFTEST_HAVE_JPEG12)
 endif()
+# 16-bit lossless JPEG: libjpeg-turbo >= 3.0
+if(HAVE_JPEGTURBO_LOSSLESS_16)
+  target_compile_definitions(unit_codec_jpeg PRIVATE TIFFTEST_HAVE_JPEG16)
+endif()
+# 13- to 15-bit data precision in 16-bit lossless JPEG: libjpeg-turbo >= 3.1
+if(HAVE_JPEGTURBO_LOSSLESS_16_ANY_PRECISION)
+  target_compile_definitions(unit_codec_jpeg PRIVATE
+    TIFFTEST_HAVE_JPEG16_ANY_PRECISION)
+endif()
 tiff_public_test(codec_lerc)
 if(JBIG_SUPPORT)
   tiff_unit_test(codec_jbig)
@@ -230,6 +239,10 @@ if(tiff-tools)
   # also drive tiffcp.
   target_compile_definitions(unit_tools PRIVATE
                              TIFFTEST_TOOLS_DIR="$<TARGET_FILE_DIR:tiffcp>")
+  # 16-bit lossless JPEG: libjpeg-turbo >= 3.0
+  if(HAVE_JPEGTURBO_LOSSLESS_16)
+    target_compile_definitions(unit_tools PRIVATE TIFFTEST_HAVE_JPEG16)
+  endif()
   add_dependencies(unit_tools ${tiff_tool_suites})
 
   # The suite names come from the TEST, TEST_F and TEST_P definitions in

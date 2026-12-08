@@ -183,6 +183,12 @@
 #undef HAVE_JPEGTURBO_DUAL_MODE_8_12
 
 /**
+ * @brief Indicate 16-bit lossless JPEG support in libjpeg-turbo when defined.
+ * @ingroup libtiff_private_configuration
+ */
+#undef HAVE_JPEGTURBO_LOSSLESS_16
+
+/**
  * @brief Repeat of the tiffconf.h definition of LERC_SUPPORT.
  * @ingroup libtiff_public_configuration
  */

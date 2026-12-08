@@ -137,6 +137,39 @@ int TIFFReInitJPEG_12(TIFF *tif, const JPEGOtherSettings *otherSettings,
  * failure.
  */
 int TIFFJPEGIsFullStripRequired_12(TIFF *tif);
+/**
+ * @brief Replace JPEG state with the sixteen-bit lossless ABI and restore
+ * saved options.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Sixteen-bit counterpart of TIFFReInitJPEG_12(), defined in
+ * tif_jpeg_16.c when libjpeg-turbo 3.0 or later provides the jpeg16_*
+ * functions; same replacement, ownership and failure contract.
+ *
+ * @param[in,out] tif Non-NULL handle whose old JPEG allocation may be
+ * replaced.
+ * @param[in] otherSettings Borrowed disjoint ABI-independent snapshot,
+ * including live parent hooks/table ownership.
+ * @param[in] scheme COMPRESSION_JPEG, asserted in debug builds.
+ * @param[in] is_encode Nonzero invokes encoder setup, zero decoder setup.
+ * @return Setup status after replacement, or zero on outer realloc failure.
+ */
+int TIFFReInitJPEG_16(TIFF *tif, const JPEGOtherSettings *otherSettings,
+                      int scheme, int is_encode);
+/**
+ * @brief Probe cached sixteen-bit JPEG input for whole-strile requirements.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Sixteen-bit ABI counterpart of TIFFJPEGIsFullStripRequired(); same
+ * borrowed input, temporary dependency lifetime, diagnostic and
+ * ambiguous-zero status contract.
+ *
+ * @param[in,out] tif Non-NULL live handle with compatible sixteen-bit raw
+ * input.
+ * @return One for multiple scans, zero for single-scan or trapped/header
+ * failure.
+ */
+int TIFFJPEGIsFullStripRequired_16(TIFF *tif);
 
 #include "jerror.h"
 #include "jpeglib.h"
@@ -169,6 +202,18 @@ int TIFFJPEGIsFullStripRequired_12(TIFF *tif);
  * twelve-bit directories to tif_jpeg_12.c through TIFFReInitJPEG_12().
  */
 #define JPEG_DUAL_MODE_8_12
+#if defined(HAVE_JPEGTURBO_LOSSLESS_16)
+/**
+ * @brief Enable the sixteen-bit lossless dependency bridge.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Defined when HAVE_JPEGTURBO_LOSSLESS_16 is set (libjpeg-turbo 3.0 or
+ * later, which provides lossless JPEG and the J16-prefixed sixteen-bit
+ * API). The eight-bit translation then hands sixteen-bit directories to
+ * tif_jpeg_16.c through TIFFReInitJPEG_16().
+ */
+#define JPEG_LOSSLESS_16
+#endif
 /* Start by undefining BITS_IN_JSAMPLE which is always set to 8 in libjpeg-turbo
  * >= 3.0 Cf
  * https://github.com/libjpeg-turbo/libjpeg-turbo/commit/8b9bc4b9635a2a047fb23ebe70c9acd728d3f99b
@@ -217,6 +262,46 @@ int TIFFJPEGIsFullStripRequired_12(TIFF *tif);
  * translation (J12SAMPLE is a short).
  */
 #define TIFF_JSAMPROW J12SAMPROW
+#elif defined(FROM_TIF_JPEG_16)
+/**
+ * @brief Select the sixteen-bit sample ABI for this translation.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Set in the tif_jpeg_16.c translation (FROM_TIF_JPEG_16) of a
+ * dual-mode build, replacing the header's value of 8. libjpeg-turbo
+ * supports this precision only in lossless mode, without colour
+ * conversion, subsampling or raw (downsampled) data.
+ */
+#define BITS_IN_JSAMPLE 16
+/**
+ * @brief Select the dependency scalar sample type.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Maps to libjpeg-turbo's J16SAMPLE in the sixteen-bit translation
+ * (J16SAMPLE is an unsigned short).
+ */
+#define TIFF_JSAMPLE J16SAMPLE
+/**
+ * @brief Select the dependency row-array sample type.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Maps to libjpeg-turbo's J16SAMPARRAY in the sixteen-bit translation.
+ */
+#define TIFF_JSAMPARRAY J16SAMPARRAY
+/**
+ * @brief Select the dependency component-plane sample type.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Maps to libjpeg-turbo's J16SAMPIMAGE in the sixteen-bit translation.
+ */
+#define TIFF_JSAMPIMAGE J16SAMPIMAGE
+/**
+ * @brief Select the dependency row-pointer sample type.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Maps to libjpeg-turbo's J16SAMPROW in the sixteen-bit translation.
+ */
+#define TIFF_JSAMPROW J16SAMPROW
 #else
 /**
  * @brief Select the eight-bit sample ABI for this translation.
@@ -314,6 +399,19 @@ int TIFFJPEGIsFullStripRequired_12(TIFF *tif);
  * decode and encode paths as the MK1 variant.
  */
 #define JPEG_LIB_MK1_OR_12BIT 1
+#endif
+
+#if !defined(FROM_TIF_JPEG_16)
+/**
+ * @brief Enable the raw (downsampled) dependency data paths.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Defined in every translation except the sixteen-bit one: libjpeg-turbo
+ * has no sixteen-bit raw data functions, and lossless JPEG does not
+ * support downsampling, so subsampled sixteen-bit data is rejected
+ * before decompression or compression starts.
+ */
+#define JPEG_HAVE_RAW_DATA 1
 #endif
 
 /*
@@ -532,11 +630,13 @@ typedef struct
 #define JState(tif) ((JPEGState *)(tif)->tif_data)
 
 static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
-static int JPEGDecodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
 static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
-static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
 static int JPEGInitializeLibJPEG(TIFF *tif, int decompress);
+#if defined(JPEG_HAVE_RAW_DATA)
+static int JPEGDecodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
+static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
 static int DecodeRowError(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s);
+#endif
 
 /**
  * @brief Reserve the codec field bit for JPEGTables.
@@ -814,6 +914,7 @@ static int TIFFjpeg_set_colorspace(JPEGState *sp, J_COLOR_SPACE colorspace)
     return CALLVJPEG(sp, jpeg_set_colorspace(&sp->cinfo.c, colorspace));
 }
 
+#if !defined(FROM_TIF_JPEG_16)
 /**
  * @brief Set dependency quantisation quality and baseline policy.
  * @ingroup libtiff_private_jpeg
@@ -839,7 +940,34 @@ static int TIFFjpeg_set_quality(JPEGState *sp, int quality,
     return CALLVJPEG(sp,
                      jpeg_set_quality(&sp->cinfo.c, quality, force_baseline));
 }
+#endif /* !defined(FROM_TIF_JPEG_16) */
 
+#if defined(FROM_TIF_JPEG_16)
+/**
+ * @brief Select lossless (predictive) dependency compression.
+ * @ingroup libtiff_private_jpeg
+ *
+ * Runs the libjpeg call under CALLJPEG()/CALLVJPEG(), which set a jump point on
+ * sp->exit_jmpbuf. A fatal libjpeg error is reported by TIFFjpeg_error_exit(),
+ * which aborts the libjpeg object and longjmps back here. Compiled only in the
+ * sixteen-bit translation, where libjpeg-turbo requires lossless mode.
+ *
+ * @param[in,out] sp Borrowed live JPEGState with a compressor whose
+ * defaults and colour space are set.
+ * @param[in] predictor Predictor selection value, 1 through 7.
+ * @param[in] point_transform Point transform, zero for exact coding.
+ * @return One if the dependency call returns without a fatal longjmp, zero
+ * on trapped failure.
+ */
+static int TIFFjpeg_enable_lossless(JPEGState *sp, int predictor,
+                                    int point_transform)
+{
+    return CALLVJPEG(
+        sp, jpeg_enable_lossless(&sp->cinfo.c, predictor, point_transform));
+}
+#endif
+
+#if !defined(FROM_TIF_JPEG_16)
 /**
  * @brief Set dependency table-emission suppression.
  * @ingroup libtiff_private_jpeg
@@ -860,6 +988,7 @@ static int TIFFjpeg_suppress_tables(JPEGState *sp, boolean suppress)
 {
     return CALLVJPEG(sp, jpeg_suppress_tables(&sp->cinfo.c, suppress));
 }
+#endif /* !defined(FROM_TIF_JPEG_16) */
 
 /**
  * @brief Start the dependency compressor for a strile.
@@ -891,9 +1020,9 @@ static int TIFFjpeg_start_compress(JPEGState *sp, boolean write_all_tables)
  * sp->exit_jmpbuf. A fatal libjpeg error is reported by TIFFjpeg_error_exit(),
  * which aborts the libjpeg object and longjmps back here; work done before the
  * error (allocations, buffer and manager state, I/O) is not rolled back. Uses
- * the twelve-bit dependency entry point in the enabled dual-mode twelve-bit
- * translation. Buffers must match that compile-time sample ABI and requested
- * row capacities.
+ * the twelve- or sixteen-bit dependency entry point in the enabled twelve-
+ * or sixteen-bit translation. Buffers must match that compile-time sample ABI
+ * and requested row capacities.
  *
  * @param[in,out] sp Borrowed live JPEGState with cinfo at offset zero,
  * valid dependency mode and saved handle context.
@@ -911,6 +1040,10 @@ static int TIFFjpeg_write_scanlines(JPEGState *sp, TIFF_JSAMPARRAY scanlines,
     return CALLJPEG(sp, -1,
                     (int)jpeg12_write_scanlines(&sp->cinfo.c, scanlines,
                                                 (JDIMENSION)num_lines));
+#elif defined(FROM_TIF_JPEG_16)
+    return CALLJPEG(sp, -1,
+                    (int)jpeg16_write_scanlines(&sp->cinfo.c, scanlines,
+                                                (JDIMENSION)num_lines));
 #else
     return CALLJPEG(sp, -1,
                     (int)jpeg_write_scanlines(&sp->cinfo.c, scanlines,
@@ -918,6 +1051,7 @@ static int TIFFjpeg_write_scanlines(JPEGState *sp, TIFF_JSAMPARRAY scanlines,
 #endif
 }
 
+#if defined(JPEG_HAVE_RAW_DATA)
 /**
  * @brief Encode dependency downsampled component rows.
  * @ingroup libtiff_private_jpeg
@@ -952,6 +1086,7 @@ static int TIFFjpeg_write_raw_data(JPEGState *sp, TIFF_JSAMPIMAGE data,
         (int)jpeg_write_raw_data(&sp->cinfo.c, data, (JDIMENSION)num_lines));
 #endif
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /**
  * @brief Finish dependency compression through the attached destination.
@@ -973,6 +1108,7 @@ static int TIFFjpeg_finish_compress(JPEGState *sp)
     return CALLVJPEG(sp, jpeg_finish_compress(&sp->cinfo.c));
 }
 
+#if !defined(FROM_TIF_JPEG_16)
 /**
  * @brief Emit a tables-only JPEG stream through the destination.
  * @ingroup libtiff_private_jpeg
@@ -992,6 +1128,7 @@ static int TIFFjpeg_write_tables(JPEGState *sp)
 {
     return CALLVJPEG(sp, jpeg_write_tables(&sp->cinfo.c));
 }
+#endif /* !defined(FROM_TIF_JPEG_16) */
 
 /**
  * @brief Parse a dependency JPEG header or tables-only stream.
@@ -1080,9 +1217,9 @@ static int TIFFjpeg_start_decompress(JPEGState *sp)
  * sp->exit_jmpbuf. A fatal libjpeg error is reported by TIFFjpeg_error_exit(),
  * which aborts the libjpeg object and longjmps back here; work done before the
  * error (allocations, buffer and manager state, I/O) is not rolled back. Uses
- * the twelve-bit dependency entry point in the enabled dual-mode twelve-bit
- * translation. Buffers must match that compile-time sample ABI and requested
- * row capacities.
+ * the twelve- or sixteen-bit dependency entry point in the enabled twelve-
+ * or sixteen-bit translation. Buffers must match that compile-time sample ABI
+ * and requested row capacities.
  *
  * @param[in,out] sp Borrowed live JPEGState with cinfo at offset zero,
  * valid dependency mode and saved handle context.
@@ -1100,6 +1237,10 @@ static int TIFFjpeg_read_scanlines(JPEGState *sp, TIFF_JSAMPARRAY scanlines,
     return CALLJPEG(sp, -1,
                     (int)jpeg12_read_scanlines(&sp->cinfo.d, scanlines,
                                                (JDIMENSION)max_lines));
+#elif defined(FROM_TIF_JPEG_16)
+    return CALLJPEG(sp, -1,
+                    (int)jpeg16_read_scanlines(&sp->cinfo.d, scanlines,
+                                               (JDIMENSION)max_lines));
 #else
     return CALLJPEG(sp, -1,
                     (int)jpeg_read_scanlines(&sp->cinfo.d, scanlines,
@@ -1107,6 +1248,7 @@ static int TIFFjpeg_read_scanlines(JPEGState *sp, TIFF_JSAMPARRAY scanlines,
 #endif
 }
 
+#if defined(JPEG_HAVE_RAW_DATA)
 /**
  * @brief Decode dependency downsampled component rows.
  * @ingroup libtiff_private_jpeg
@@ -1191,6 +1333,7 @@ static tmsize_t JPEGRawBytesPerClumpLine(TIFF *tif, uint32_t width,
     bytes_per_clumpline = TIFFhowmany8_64(bits_per_clumpline);
     return _TIFFCastUInt64ToSSize(tif, bytes_per_clumpline, module);
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /*
  * Read/write the packed 12-bit byte layout used by the existing JPEG
@@ -1322,6 +1465,7 @@ static int TIFFjpeg_destroy(JPEGState *sp)
     return CALLVJPEG(sp, jpeg_destroy(&sp->cinfo.comm));
 }
 
+#if defined(JPEG_HAVE_RAW_DATA)
 /**
  * @brief Allocate sample-row storage in a dependency memory pool.
  * @ingroup libtiff_private_jpeg
@@ -1352,6 +1496,7 @@ static JSAMPARRAY TIFFjpeg_alloc_sarray(JPEGState *sp, int pool_id,
                     (*sp->cinfo.comm.mem->alloc_sarray)(
                         &sp->cinfo.comm, pool_id, samplesperrow, numrows));
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /*
  * JPEG library destination data manager.
@@ -1470,6 +1615,7 @@ static void TIFFjpeg_data_dest(JPEGState *sp, TIFF *tif)
  * Alternate destination manager for outputting to JPEGTables field.
  */
 
+#if !defined(FROM_TIF_JPEG_16)
 /**
  * @brief Begin writing JPEG tables into the codec-owned table allocation.
  * @ingroup libtiff_private_jpeg
@@ -1589,6 +1735,7 @@ static int TIFFjpeg_tables_dest(JPEGState *sp, TIFF *tif)
     sp->dest.term_destination = tables_term_destination;
     return (1);
 }
+#endif /* !defined(FROM_TIF_JPEG_16) */
 
 /*
  * JPEG library source data manager.
@@ -1784,6 +1931,7 @@ static void TIFFjpeg_tables_src(JPEGState *sp)
  * when done with strip/tile.
  * This is also a handy place to compute samplesperclump, bytesperline.
  */
+#if defined(JPEG_HAVE_RAW_DATA)
 /**
  * @brief Allocate dependency-owned component rows for raw sampled JPEG
  * transfer.
@@ -1829,6 +1977,7 @@ static int alloc_downsampled_buffers(TIFF *tif, jpeg_component_info *comp_info,
     sp->samplesperclump = samples_per_clump;
     return (1);
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /*
  * JPEG Decoding.
@@ -2496,6 +2645,19 @@ static int JPEGSetupDecode(TIFF *tif)
         return ret;
     }
 #endif
+#if defined(JPEG_LOSSLESS_16) && !defined(FROM_TIF_JPEG_12) &&                 \
+    !defined(FROM_TIF_JPEG_16)
+    if (tif->tif_dir.td_bitspersample == 16)
+    {
+        /* As for 12 bits above */
+        JPEGOtherSettings savedOtherSettings = sp->otherSettings;
+        const uint32_t bitrev = tif->tif_flags & TIFF_NOBITREV;
+        const int ret =
+            TIFFReInitJPEG_16(tif, &savedOtherSettings, COMPRESSION_JPEG, 0);
+        tif->tif_flags = (tif->tif_flags & ~TIFF_NOBITREV) | bitrev;
+        return ret;
+    }
+#endif
 
     if (!JPEGInitializeLibJPEG(tif, TRUE))
     {
@@ -2555,6 +2717,13 @@ int TIFFJPEGIsFullStripRequired(TIFF *tif)
     if (tif->tif_dir.td_bitspersample == 12)
     {
         return TIFFJPEGIsFullStripRequired_12(tif);
+    }
+#endif
+#if defined(JPEG_LOSSLESS_16) && !defined(FROM_TIF_JPEG_12) &&                 \
+    !defined(FROM_TIF_JPEG_16)
+    if (tif->tif_dir.td_bitspersample == 16)
+    {
+        return TIFFJPEGIsFullStripRequired_16(tif);
     }
 #endif
 
@@ -2677,10 +2846,23 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
     JPEGState *sp = JState(tif);
     TIFFDirectory *td = &tif->tif_dir;
     static const char module[] = "JPEGPreDecode";
+#if defined(JPEG_HAVE_RAW_DATA)
     int downsampled_output;
+#endif
     int ci;
 
     assert(sp != NULL);
+
+#if !defined(JPEG_LOSSLESS_16) && !defined(JPEG_LIB_MK1)
+    /* Diagnose before libjpeg rejects the stream's lossless (SOF3) frame */
+    if (td->td_bitspersample == 16)
+    {
+        TIFFErrorExtR(tif, module,
+                      "16-bit JPEG is not supported: libtiff was built "
+                      "without libjpeg-turbo 3.0 or later");
+        return (0);
+    }
+#endif
 
     if (sp->cinfo.comm.is_decompressor == 0)
     {
@@ -2768,6 +2950,18 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
     }
     sp->cinfo.d.data_precision = td->td_bitspersample;
     sp->cinfo.d.bits_in_jsample = td->td_bitspersample;
+#elif defined(FROM_TIF_JPEG_16)
+    /* DNG writers may store fewer significant bits than BitsPerSample.
+     * The J16 interface decodes 13- to 16-bit lossless data in
+     * libjpeg-turbo 3.1 and later; 3.0 accepts only 16 bits, and
+     * rejects other precisions itself when reading the header. */
+    if (td->td_bitspersample != BITS_IN_JSAMPLE ||
+        sp->cinfo.d.data_precision < 13 ||
+        sp->cinfo.d.data_precision > BITS_IN_JSAMPLE)
+    {
+        TIFFErrorExtR(tif, module, "Improper JPEG data precision");
+        return (0);
+    }
 #else
     if (td->td_bitspersample != BITS_IN_JSAMPLE ||
         sp->cinfo.d.data_precision != td->td_bitspersample)
@@ -2881,6 +3075,30 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
             return (0);
         }
     }
+#if defined(FROM_TIF_JPEG_16)
+    /* Lossless JPEG has no colour conversion or subsampling, and */
+    /* libjpeg-turbo has no 16-bit raw (downsampled) data interface. */
+    if (td->td_planarconfig == PLANARCONFIG_CONTIG)
+    {
+        if (sp->photometric == PHOTOMETRIC_YCBCR &&
+            sp->otherSettings.jpegcolormode == JPEGCOLORMODE_RGB)
+        {
+            TIFFErrorExtR(tif, module,
+                          "YCbCr to RGB conversion is not supported for "
+                          "16-bit JPEG");
+            return (0);
+        }
+        if (sp->h_sampling != 1 || sp->v_sampling != 1)
+        {
+            TIFFErrorExtR(tif, module,
+                          "Subsampled 16-bit JPEG is not supported");
+            return (0);
+        }
+    }
+    /* Suppress colorspace handling */
+    sp->cinfo.d.jpeg_color_space = JCS_UNKNOWN;
+    sp->cinfo.d.out_color_space = JCS_UNKNOWN;
+#else
     downsampled_output = FALSE;
     if (td->td_planarconfig == PLANARCONFIG_CONTIG &&
         sp->photometric == PHOTOMETRIC_YCBCR &&
@@ -2902,6 +3120,8 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
         }
         /* XXX what about up-sampling? */
     }
+#endif /* defined(FROM_TIF_JPEG_16) */
+#if defined(JPEG_HAVE_RAW_DATA)
     if (downsampled_output)
     {
         /* Need to use raw-data interface to libjpeg */
@@ -2914,6 +3134,7 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
         tif->tif_decodetile = JPEGDecodeRaw;
     }
     else
+#endif
     {
         /* Use normal interface to libjpeg */
         sp->cinfo.d.raw_data_out = FALSE;
@@ -2926,6 +3147,7 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
     {
         return (0);
     }
+#if defined(JPEG_HAVE_RAW_DATA)
     /* Allocate downsampled-data buffers if needed */
     if (downsampled_output)
     {
@@ -2936,6 +3158,7 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
         }
         sp->scancount = DCTSIZE; /* mark buffer empty */
     }
+#endif
     return (1);
 }
 
@@ -3015,25 +3238,58 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
      * sp->strile_width by the sampling factor, so the guard above can pass
      * while libjpeg only produces a downsampled component row.  Every byte
      * of the caller's scanline must be defined: zero the tail. */
-    jpeg_row_bytes =
-        (tmsize_t)sp->cinfo.d.output_width * sp->cinfo.d.output_components;
+    jpeg_row_bytes = (tmsize_t)sp->cinfo.d.output_width *
+                     sp->cinfo.d.output_components *
+                     (tmsize_t)sizeof(TIFF_JSAMPLE);
 
     /* data is expected to be read in multiples of a scanline */
     if (nrows)
     {
+#if defined(FROM_TIF_JPEG_16)
+        /* 16-bit samples are read in place when the caller's buffer is
+         * suitably aligned; bytesperline is even, so every row then is.
+         * Otherwise each row is staged in an aligned buffer. */
+        TIFF_JSAMPROW line_work_buf = NULL;
+        if (((uintptr_t)buf % sizeof(TIFF_JSAMPLE)) != 0)
+        {
+            line_work_buf = (TIFF_JSAMPROW)_TIFFmallocExt(tif, jpeg_row_bytes);
+            if (line_work_buf == NULL)
+            {
+                TIFFErrorExtR(tif, module,
+                              "Cannot allocate 16-bit line buffer");
+                memset(buf, 0, (size_t)cc);
+                return (0);
+            }
+        }
+#endif
         do
         {
             /*
              * In the libjpeg6b-9a 8bit case.  We read directly into
              * the TIFF buffer.
              */
+#if defined(FROM_TIF_JPEG_16)
+            TIFF_JSAMPROW bufptr = line_work_buf != NULL
+                                       ? line_work_buf
+                                       : (TIFF_JSAMPROW)(void *)buf;
+#else
             JSAMPROW bufptr = (JSAMPROW)buf;
+#endif
 
             if (TIFFjpeg_read_scanlines(sp, &bufptr, 1) != 1)
             {
                 memset(buf, 0, (size_t)cc);
+#if defined(FROM_TIF_JPEG_16)
+                _TIFFfreeExt(tif, line_work_buf);
+#endif
                 return (0);
             }
+#if defined(FROM_TIF_JPEG_16)
+            if (line_work_buf != NULL)
+            {
+                memcpy(buf, line_work_buf, (size_t)jpeg_row_bytes);
+            }
+#endif
 
             if (jpeg_row_bytes < sp->bytesperline)
             {
@@ -3045,6 +3301,9 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
             buf += sp->bytesperline;
             cc -= sp->bytesperline;
         } while (--nrows > 0);
+#if defined(FROM_TIF_JPEG_16)
+        _TIFFfreeExt(tif, line_work_buf);
+#endif
     }
 
     /* Update information on consumed data */
@@ -3245,6 +3504,7 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
 }
 #endif /* defined(JPEG_LIB_MK1_OR_12BIT) */
 
+#if defined(JPEG_HAVE_RAW_DATA)
 /*ARGSUSED*/ /**
               * @brief Reject scanline access to raw downsampled JPEG clumps.
               * @ingroup libtiff_private_jpeg
@@ -3274,11 +3534,13 @@ static int DecodeRowError(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
         "JPEGCOLORMODE_RGB.");
     return 0;
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /*
  * Decode a chunk of pixels.
  * Returned data is downsampled per sampling factors.
  */
+#if defined(JPEG_HAVE_RAW_DATA)
 /*ARGSUSED*/ /**
               * @brief Decode a whole JPEG strile into packed sampled clump
               * rows.
@@ -3524,11 +3786,13 @@ error:
 #endif
     return 0;
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /*
  * JPEG Encoding.
  */
 
+#if !defined(FROM_TIF_JPEG_16)
 /**
  * @brief Enable emission of an existing JPEG quant table.
  * @ingroup libtiff_private_jpeg
@@ -3685,6 +3949,7 @@ static int prepare_JPEGTables(TIFF *tif)
 
     return (1);
 }
+#endif /* !defined(FROM_TIF_JPEG_16) */
 
 #if defined(JPEG_LIB_VERSION_MAJOR) &&                                         \
     (JPEG_LIB_VERSION_MAJOR > 9 ||                                             \
@@ -3763,6 +4028,14 @@ static int JPEGSetupEncode(TIFF *tif)
         return TIFFReInitJPEG_12(tif, &savedOtherSettings, COMPRESSION_JPEG, 1);
     }
 #endif
+#if defined(JPEG_LOSSLESS_16) && !defined(FROM_TIF_JPEG_12) &&                 \
+    !defined(FROM_TIF_JPEG_16)
+    if (tif->tif_dir.td_bitspersample == 16)
+    {
+        JPEGOtherSettings savedOtherSettings = sp->otherSettings;
+        return TIFFReInitJPEG_16(tif, &savedOtherSettings, COMPRESSION_JPEG, 1);
+    }
+#endif
 
     if (!JPEGInitializeLibJPEG(tif, FALSE))
     {
@@ -3823,6 +4096,32 @@ static int JPEGSetupEncode(TIFF *tif)
         sp->cinfo.c.input_components = 1;
         sp->cinfo.c.in_color_space = JCS_UNKNOWN;
     }
+#if defined(FROM_TIF_JPEG_16)
+    /* In lossless mode, libjpeg-turbo codes the data in the colour space
+     * jpeg_default_colorspace() gives for the input colour space, whatever
+     * was set before.  For YCbCr, that codes the chroma components with
+     * a second Huffman table, which libjpeg-turbo 3.0 to 3.2.1 does not
+     * select in the SOS marker, so the stream is corrupt (fixed in 3.2.2;
+     * see https://github.com/libjpeg-turbo/libjpeg-turbo/issues/952).
+     * Code YCbCr data with no colour space, which uses one Huffman table.
+     * This also keeps the output the same with every libjpeg-turbo
+     * version.  And since lossless mode does not convert colour spaces, a
+     * decoder that would convert YCbCr-labelled data to RGB (and so fail,
+     * as djpeg does) returns the samples unchanged instead.
+     * Greyscale is coded the same way, only so that no JFIF marker is
+     * written in each strip or tile.  RGB keeps its own colour space (and
+     * Adobe marker) so that other decoders recognise it.
+     *
+     * jpeg_start_compress() applies jpeg_default_colorspace() after
+     * JPEGPreEncode(), so in lossless mode it also chooses the JFIF and
+     * Adobe markers, and resets the component ids and table numbers, that
+     * JPEGPreEncode() sets. */
+    if (sp->cinfo.c.in_color_space == JCS_YCbCr ||
+        sp->cinfo.c.in_color_space == JCS_GRAYSCALE)
+    {
+        sp->cinfo.c.in_color_space = JCS_UNKNOWN;
+    }
+#endif
     if (!TIFFjpeg_set_defaults(sp))
     {
         return (0);
@@ -3939,6 +4238,16 @@ static int JPEGSetupEncode(TIFF *tif)
     if (td->td_bitspersample != BITS_IN_JSAMPLE)
 #endif
     {
+#if !defined(JPEG_LOSSLESS_16) && !defined(JPEG_LIB_MK1)
+        if (td->td_bitspersample == 16)
+        {
+            TIFFErrorExtR(tif, module,
+                          "BitsPerSample 16 not allowed for JPEG: 16-bit "
+                          "JPEG requires libtiff built with libjpeg-turbo 3.0 "
+                          "or later");
+            return (0);
+        }
+#endif
         TIFFErrorExtR(tif, module,
                       "BitsPerSample %" PRIu16 " not allowed for JPEG",
                       td->td_bitspersample);
@@ -3948,6 +4257,16 @@ static int JPEGSetupEncode(TIFF *tif)
 #ifdef JPEG_LIB_MK1
     sp->cinfo.c.bits_in_jsample = td->td_bitspersample;
 #endif
+#if defined(FROM_TIF_JPEG_16)
+    /* Samples are passed to libjpeg in native byte order: do not let
+     * TIFFWriteEncodedStrip()/Tile() swap them for the file first. */
+    tif->tif_postdecode = _TIFFNoPostDecode;
+    /* A lossless MCU is a single sample, so strips and tiles need not be
+     * multiples of the DCT block size.  The streams carry their own
+     * (optimised) Huffman tables and have no quantisation tables, so no
+     * JPEGTables field is written. */
+    TIFFClrFieldBit(tif, FIELD_JPEGTABLES);
+#else
     if (isTiled(tif))
     {
         if ((td->td_tilelength % ((uint32_t)sp->v_sampling * DCTSIZE)) != 0)
@@ -4016,6 +4335,7 @@ static int JPEGSetupEncode(TIFF *tif)
         /* so mark the field not present */
         TIFFClrFieldBit(tif, FIELD_JPEGTABLES);
     }
+#endif /* defined(FROM_TIF_JPEG_16) */
 
     /* Direct libjpeg output to libtiff's output buffer */
     TIFFjpeg_data_dest(sp, tif);
@@ -4051,7 +4371,9 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
     JPEGState *sp = JState(tif);
     TIFFDirectory *td = &tif->tif_dir;
     static const char module[] = "JPEGPreEncode";
-    int downsampled_input;
+#if defined(JPEG_HAVE_RAW_DATA)
+    int downsampled_input = FALSE;
+#endif
 
     assert(sp != NULL);
 
@@ -4077,12 +4399,32 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
     }
     sp->cinfo.c.image_width = sp->strile_width;
     sp->cinfo.c.image_height = sp->strile_height;
-    downsampled_input = FALSE;
     if (td->td_planarconfig == PLANARCONFIG_CONTIG)
     {
         sp->cinfo.c.input_components = td->td_samplesperpixel;
         if (sp->photometric == PHOTOMETRIC_YCBCR)
         {
+#if defined(FROM_TIF_JPEG_16)
+            /* Lossless JPEG has no colour conversion or subsampling */
+            if (sp->otherSettings.jpegcolormode == JPEGCOLORMODE_RGB)
+            {
+                TIFFErrorExtR(tif, module,
+                              "RGB to YCbCr conversion is not supported for "
+                              "16-bit JPEG");
+                return (0);
+            }
+            if (sp->h_sampling != 1 || sp->v_sampling != 1)
+            {
+                TIFFErrorExtR(tif, module,
+                              "Subsampled 16-bit JPEG is not supported");
+                return (0);
+            }
+            /* No colour space: see JPEGSetupEncode() */
+            if (!TIFFjpeg_set_colorspace(sp, sp->cinfo.c.in_color_space))
+            {
+                return (0);
+            }
+#else
             if (sp->otherSettings.jpegcolormode != JPEGCOLORMODE_RGB)
             {
                 if (sp->h_sampling != 1 || sp->v_sampling != 1)
@@ -4094,6 +4436,7 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
             {
                 return (0);
             }
+#endif
             /*
              * Set Y sampling factors;
              * we assume jpeg_set_colorspace() set the rest to 1
@@ -4114,6 +4457,14 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
              */
             if (sp->photometric == PHOTOMETRIC_ITULAB)
             {
+#if defined(FROM_TIF_JPEG_16)
+                if (sp->h_sampling != 1 || sp->v_sampling != 1)
+                {
+                    TIFFErrorExtR(tif, module,
+                                  "Subsampled 16-bit JPEG is not supported");
+                    return (0);
+                }
+#endif
                 sp->cinfo.c.comp_info[0].h_samp_factor = sp->h_sampling;
                 sp->cinfo.c.comp_info[0].v_samp_factor = sp->v_sampling;
             }
@@ -4127,14 +4478,22 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
         }
         sp->cinfo.c.comp_info[0].component_id = s;
         /* jpeg_set_colorspace() set sampling factors to 1 */
+        /* Chroma planes use the second tables, except in lossless JPEG */
+        /* (16-bit), which codes each plane with its own optimised Huffman */
+        /* table and has no quantisation tables; libjpeg-turbo would also */
+        /* not select table 1 in the SOS marker (see JPEGSetupEncode()). */
+#if !defined(FROM_TIF_JPEG_16)
         if (sp->photometric == PHOTOMETRIC_YCBCR && s > 0)
         {
             sp->cinfo.c.comp_info[0].quant_tbl_no = 1;
             sp->cinfo.c.comp_info[0].dc_tbl_no = 1;
             sp->cinfo.c.comp_info[0].ac_tbl_no = 1;
         }
+#endif
     }
     /* ensure libjpeg won't write any extraneous markers */
+    /* (in lossless mode, jpeg_start_compress() chooses them from the */
+    /* colour space instead: see JPEGSetupEncode()) */
     sp->cinfo.c.write_JFIF_header = FALSE;
     sp->cinfo.c.write_Adobe_marker = FALSE;
     /* set up table handling correctly */
@@ -4146,6 +4505,21 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
      */
     /* should really be called when dealing with files with directories with */
     /* mixed qualities. see http://trac.osgeo.org/gdal/ticket/3539 */
+#if defined(FROM_TIF_JPEG_16)
+    /* Predictor 1 (the sample to the left) with no point transform: */
+    /* exact coding, as written by DNG and other lossless JPEG writers. */
+    /* No tables are shared through JPEGTables: each stream carries */
+    /* Huffman tables optimised for its data. */
+    if (!TIFFjpeg_enable_lossless(sp, 1, 0))
+    {
+        return (0);
+    }
+    /* libjpeg-turbo 3.0 to 3.2 also force this in lossless mode, in */
+    /* code that it marks as a temporary hack.  Set it here anyway: the */
+    /* default Huffman tables do not cover 16-bit differences, and no */
+    /* JPEGTables are written to supply other tables. */
+    sp->cinfo.c.optimize_coding = TRUE;
+#else
     if (!TIFFjpeg_set_quality(sp, sp->otherSettings.jpegquality, FALSE))
     {
         return (0);
@@ -4181,6 +4555,8 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
     {
         sp->cinfo.c.optimize_coding = TRUE;
     }
+#endif /* defined(FROM_TIF_JPEG_16) */
+#if defined(JPEG_HAVE_RAW_DATA)
     if (downsampled_input)
     {
         /* Need to use raw-data interface to libjpeg */
@@ -4190,6 +4566,7 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
         tif->tif_encodetile = JPEGEncodeRaw;
     }
     else
+#endif
     {
         /* Use normal interface to libjpeg */
         sp->cinfo.c.raw_data_in = FALSE;
@@ -4202,6 +4579,7 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
     {
         return (0);
     }
+#if defined(JPEG_HAVE_RAW_DATA)
     /* Allocate downsampled-data buffers if needed */
     if (downsampled_input)
     {
@@ -4211,6 +4589,7 @@ static int JPEGPreEncode(TIFF *tif, uint16_t s)
             return (0);
         }
     }
+#endif
     sp->scancount = 0;
     sp->encode_raw_error = FALSE;
 
@@ -4313,10 +4692,34 @@ static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
         }
         else
         {
+#if defined(FROM_TIF_JPEG_16)
+            /* 16-bit samples are encoded in place when the caller's
+             * buffer is suitably aligned, else staged one row at a time */
+            if (((uintptr_t)buf % sizeof(TIFF_JSAMPLE)) != 0)
+            {
+                if (line16 == NULL)
+                {
+                    line16 = (short *)_TIFFmallocExt(tif, sp->bytesperline);
+                    if (line16 == NULL)
+                    {
+                        TIFFErrorExtR(tif, module, "Failed to allocate memory");
+                        return 0;
+                    }
+                }
+                memcpy(line16, buf, (size_t)sp->bytesperline);
+                bufptr[0] = (TIFF_JSAMPROW)(void *)line16;
+            }
+            else
+            {
+                bufptr[0] = (TIFF_JSAMPROW)(void *)buf;
+            }
+#else
             bufptr[0] = (TIFF_JSAMPROW)buf;
+#endif
         }
         if (TIFFjpeg_write_scanlines(sp, bufptr, 1) != 1)
         {
+            _TIFFfreeExt(tif, line16);
             return (0);
         }
         if (nrows > 0)
@@ -4326,10 +4729,7 @@ static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
         buf += sp->bytesperline;
     }
 
-    if (sp->cinfo.c.data_precision == 12)
-    {
-        _TIFFfreeExt(tif, line16);
-    }
+    _TIFFfreeExt(tif, line16);
 
     return (1);
 }
@@ -4338,6 +4738,7 @@ static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
  * Encode a chunk of pixels.
  * Incoming data is expected to be downsampled per sampling factors.
  */
+#if defined(JPEG_HAVE_RAW_DATA)
 /**
  * @brief Gather packed sampled clumps into dependency raw JPEG component rows.
  * @ingroup libtiff_private_jpeg
@@ -4499,6 +4900,7 @@ static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
     }
     return (1);
 }
+#endif /* defined(JPEG_HAVE_RAW_DATA) */
 
 /*
  * Finish up at the end of a strip or tile.
@@ -4524,6 +4926,7 @@ static int JPEGPostEncode(TIFF *tif)
 {
     JPEGState *sp = JState(tif);
 
+#if defined(JPEG_HAVE_RAW_DATA)
     if (sp->scancount > 0)
     {
         /*
@@ -4551,8 +4954,9 @@ static int JPEGPostEncode(TIFF *tif)
             return (0);
         }
     }
+#endif
 
-    return (TIFFjpeg_finish_compress(JState(tif)));
+    return (TIFFjpeg_finish_compress(sp));
 }
 
 /**

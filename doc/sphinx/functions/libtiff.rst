@@ -736,6 +736,16 @@ The table below summarizes the defined pseudo-tags.
 
   The default value is :c:expr:`JPEGTABLESMODE_QUANT|JPEGTABLESMODE_HUFF`.
 
+Images with 16 bits per sample are compressed with lossless JPEG (ITU-T
+T.81 process 14), as used by DNG, when libtiff is built with libjpeg-turbo
+3.0 or later.  Lossless JPEG streams with 16 bits of precision can then be
+read from them, and, with libjpeg-turbo 3.1 or later, streams with 13 to 15
+bits of precision.  Lossless JPEG has no colour conversion, subsampling or
+quantization: :c:macro:`TIFFTAG_JPEGQUALITY` and
+:c:macro:`TIFFTAG_JPEGTABLESMODE` are ignored, no ``JPEGTables`` tag is
+written, and YCbCr images must not be subsampled or use
+:c:macro:`JPEGCOLORMODE_RGB`.
+
 :c:macro:`TIFFTAG_ZIPQUALITY`:
 
   Control the compression technique used by the Deflate codec.

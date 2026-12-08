@@ -5,6 +5,10 @@ set_target_properties(system_tiff_corpus PROPERTIES
                       CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON UNITY_BUILD OFF)
 target_compile_definitions(system_tiff_corpus PRIVATE
     TIFFTEST_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../images/corpus")
+# 16-bit lossless JPEG: libjpeg-turbo >= 3.0
+if(HAVE_JPEGTURBO_LOSSLESS_16)
+  target_compile_definitions(system_tiff_corpus PRIVATE TIFFTEST_HAVE_JPEG16)
+endif()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   target_compile_options(system_tiff_corpus PRIVATE -Wall)

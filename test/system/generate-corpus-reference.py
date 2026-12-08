@@ -154,8 +154,10 @@ def pics_pixels(page, index, raw):
             else:
                 value = int(row[sample]).to_bytes(sample_bytes, "little",
                                                   signed=decoded.dtype.kind == "i")
+            # JPEG with more than 12 bits per sample can only be lossless.
+            lossy = compression == 7 and bits <= 12
             probes.extend((y * row_bytes + sample * sample_bytes + i, byte,
-                           3 if compression == 7 else 0) for i, byte in enumerate(value))
+                           3 if lossy else 0) for i, byte in enumerate(value))
     return probes
 
 

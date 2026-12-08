@@ -244,6 +244,14 @@ if HAVE_JPEG12
 unit_codec_jpeg_CPPFLAGS += -DTIFFTEST_HAVE_JPEG12
 endif
 endif
+# 16-bit lossless JPEG: libjpeg-turbo >= 3.0
+if HAVE_JPEGTURBO_LOSSLESS_16
+unit_codec_jpeg_CPPFLAGS += -DTIFFTEST_HAVE_JPEG16
+endif
+# 13- to 15-bit data precision in 16-bit lossless JPEG: libjpeg-turbo >= 3.1
+if HAVE_JPEGTURBO_LOSSLESS_16_ANY_PRECISION
+unit_codec_jpeg_CPPFLAGS += -DTIFFTEST_HAVE_JPEG16_ANY_PRECISION
+endif
 endif
 
 unit_codec_lerc_SOURCES = test_codec_lerc.cpp
@@ -318,6 +326,10 @@ unit_tools_SOURCES += test_tool_tiffgt.cpp
 endif
 unit_tools_CPPFLAGS = $(AM_CPPFLAGS) \
 	-DTIFFTEST_TOOLS_DIR='"$(abs_top_builddir)/tools"'
+# 16-bit lossless JPEG: libjpeg-turbo >= 3.0
+if HAVE_JPEGTURBO_LOSSLESS_16
+unit_tools_CPPFLAGS += -DTIFFTEST_HAVE_JPEG16
+endif
 unit_tools_LDADD = libtifftestsupport.la \
 	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
 

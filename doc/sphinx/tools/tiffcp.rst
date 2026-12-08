@@ -67,6 +67,18 @@ Options
   The CCITT Group 3 and Group 4 compression algorithms can only
   be used with bilevel data.
 
+  Images with 16 bits per sample are JPEG-compressed losslessly, keeping
+  their photometric interpretation, if libtiff was built with
+  libjpeg-turbo 3.0 or later.
+
+  YCbCr images compressed with 8- or 12-bit JPEG are converted to RGB
+  when they are read, like RGB images, so their output is RGB, unless
+  it is JPEG-compressed as YCbCr.  Other YCbCr images (uncompressed, or
+  compressed with another scheme or with 16-bit JPEG) are copied without
+  colour conversion and stay YCbCr, unless the output is SGILOG-compressed.
+  They must not be subsampled, and cannot be JPEG-compressed as RGB with
+  the ``r`` option.
+
   Group 3 compression can be specified together with several
   T.4-specific options:
 

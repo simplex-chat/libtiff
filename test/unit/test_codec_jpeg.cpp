@@ -210,15 +210,18 @@ void buildJpegFile(MemoryTiff &mem, const std::vector<uint8_t> &strip,
                    uint32_t width, uint32_t length, uint16_t samplesPerPixel,
                    uint16_t photometric, uint32_t byteCount,
                    const std::vector<uint8_t> *jpegTables = nullptr,
-                   const std::vector<uint16_t> &ycbcrSubsampling = {})
+                   const std::vector<uint16_t> &ycbcrSubsampling = {},
+                   uint16_t bitsPerSample = 8)
 {
     RawTiff raw(RawTiff::ByteOrder::little, RawTiff::Variant::classic);
     const uint64_t data = raw.addData(strip.data(), strip.size());
     std::vector<RawTiff::Entry> entries = {
         raw.entryLong(TIFFTAG_IMAGEWIDTH, {width}),
         raw.entryLong(TIFFTAG_IMAGELENGTH, {length}),
-        samplesPerPixel == 3 ? raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8, 8, 8})
-                             : raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+        samplesPerPixel == 3
+            ? raw.entryShort(TIFFTAG_BITSPERSAMPLE,
+                             {bitsPerSample, bitsPerSample, bitsPerSample})
+            : raw.entryShort(TIFFTAG_BITSPERSAMPLE, {bitsPerSample}),
         raw.entryShort(TIFFTAG_COMPRESSION, {COMPRESSION_JPEG}),
         raw.entryShort(TIFFTAG_PHOTOMETRIC, {photometric}),
         raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {samplesPerPixel}),
@@ -961,26 +964,6 @@ TEST_F(Jpeg, TablesModeZeroOmitsTablesAndStillDecodes)
     EXPECT_LE(maxAbsDiff(out, pixels), kGreyTolerance);
 }
 
-TEST_F(Jpeg, SixteenBitSamplesAreRejected)
-{
-    /* The codec supports the JPEG library's sample width (8, and 12 in
-     * dual-mode builds), never 16. */
-    MemoryTiff mem;
-    ErrorCapture capture;
-    TIFF *tif = mem.open("w", capture.options());
-    ASSERT_NE(tif, nullptr);
-    setGreyFields(tif, 16, 16, 16);
-    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 16), 1);
-    std::vector<uint16_t> pixels(16 * 16, 0x1234);
-    EXPECT_EQ(TIFFWriteEncodedStrip(tif, 0, pixels.data(),
-                                    static_cast<tmsize_t>(pixels.size() * 2)),
-              static_cast<tmsize_t>(-1));
-    ASSERT_FALSE(capture.errors().empty());
-    EXPECT_TRUE(isDiag(capture.errors()[0], "JPEGSetupEncode",
-                       {"BitsPerSample 16", "not allowed"}));
-    TIFFClose(tif);
-}
-
 TEST_F(Jpeg, RowsPerStripMustBeAMultipleOfTheMcuHeight)
 {
     /* For a multi-strip greyscale image RowsPerStrip must be a multiple
@@ -1625,6 +1608,782 @@ TEST_F(Jpeg, Jpeg12RawReadKeepsAllBits)
 }
 
 #endif /* TIFFTEST_HAVE_JPEG12 */
+
+/*
+ * 16-bit lossless JPEG (ITU-T T.81 process 14, SOF3), as used by DNG
+ * (#635).  libjpeg-turbo 3.0 and later provide it through the jpeg16_*
+ * functions; without them, 16-bit JPEG is rejected.  Unlike the lossy
+ * cases above, decoded samples must match exactly.
+ */
+
+#ifdef TIFFTEST_HAVE_JPEG16
+
+namespace
+{
+
+/* Geometry of a 16-bit test image.  tileWidth == 0 selects strips. */
+struct Layout16
+{
+    uint32_t width;
+    uint32_t length;
+    uint16_t samples;
+    uint16_t photometric;
+    uint16_t planar;
+    uint32_t rowsPerStrip;
+    uint32_t tileWidth;
+    uint32_t tileLength;
+};
+
+/* Deterministic samples covering the whole 16-bit range, with adjacent
+ * differences of every magnitude, so that every difference category of
+ * the lossless coder is used.  Defined outside the image as well, for
+ * the padding of edge tiles. */
+uint16_t sample16(uint32_t x, uint32_t y, uint32_t s)
+{
+    if ((x + 2 * y + s) % 7 == 0)
+    {
+        return 0xFFFF;
+    }
+    if ((x + y + s) % 11 == 0)
+    {
+        return 0;
+    }
+    uint32_t h = (x * 73856093U) ^ (y * 19349663U) ^ ((s + 1) * 83492791U);
+    h ^= h >> 13;
+    h *= 0x5bd1e995U;
+    h ^= h >> 15;
+    /* Mix noisy and smooth regions */
+    return (x / 8 + y / 8) % 2 == 0 ? static_cast<uint16_t>(h)
+                                    : static_cast<uint16_t>(x * 997 + y * 61);
+}
+
+void setFields16(TIFF *tif, const Layout16 &l)
+{
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, l.width), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_IMAGELENGTH, l.length), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 16), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, l.samples), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, l.photometric), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PLANARCONFIG, l.planar), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_JPEG), 1);
+    if (l.tileWidth != 0)
+    {
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_TILEWIDTH, l.tileWidth), 1);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_TILELENGTH, l.tileLength), 1);
+    }
+    else
+    {
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, l.rowsPerStrip), 1);
+    }
+}
+
+/* The samples of strile `index` as TIFFReadEncodedStrip/Tile returns
+ * them: whole tiles, and a last strip cut to the image length. */
+std::vector<uint16_t> strile16(const Layout16 &l, uint32_t index)
+{
+    const bool tiled = l.tileWidth != 0;
+    const uint32_t blockWidth = tiled ? l.tileWidth : l.width;
+    const uint32_t blockLength = tiled ? l.tileLength : l.rowsPerStrip;
+    const uint32_t across = tiled ? (l.width + blockWidth - 1) / blockWidth : 1;
+    const uint32_t down = (l.length + blockLength - 1) / blockLength;
+    const uint32_t perPlane = across * down;
+    const uint32_t plane =
+        l.planar == PLANARCONFIG_SEPARATE ? index / perPlane : 0;
+    const uint32_t block = index % perPlane;
+    const uint32_t x0 = (block % across) * blockWidth;
+    const uint32_t y0 = (block / across) * blockLength;
+    const uint32_t rows =
+        tiled ? blockLength : std::min(blockLength, l.length - y0);
+    const uint32_t channels = l.planar == PLANARCONFIG_CONTIG ? l.samples : 1;
+    std::vector<uint16_t> out;
+    for (uint32_t y = 0; y < rows; y++)
+    {
+        for (uint32_t x = 0; x < blockWidth; x++)
+        {
+            for (uint32_t c = 0; c < channels; c++)
+            {
+                out.push_back(sample16(x0 + x, y0 + y, plane + c));
+            }
+        }
+    }
+    return out;
+}
+
+uint32_t strileCount16(TIFF *tif)
+{
+    return TIFFIsTiled(tif) ? TIFFNumberOfTiles(tif) : TIFFNumberOfStrips(tif);
+}
+
+/* Write every strile of `l` with TIFFWriteEncodedStrip/Tile, each from a
+ * buffer starting `offset` bytes into its storage, and check that the
+ * caller's samples are left unchanged. */
+void writeJpeg16(MemoryTiff &mem, const char *mode, const Layout16 &l,
+                 size_t offset = 0)
+{
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open(mode, capture.options()));
+    ASSERT_NE(tif, nullptr);
+    ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+    const uint32_t count = strileCount16(tif.get());
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const std::vector<uint16_t> samples = strile16(l, i);
+        const size_t bytes = samples.size() * sizeof(uint16_t);
+        std::vector<uint8_t> storage(bytes + offset);
+        std::memcpy(storage.data() + offset, samples.data(), bytes);
+        const tmsize_t size = static_cast<tmsize_t>(bytes);
+        const tmsize_t written =
+            TIFFIsTiled(tif.get())
+                ? TIFFWriteEncodedTile(tif.get(), i, storage.data() + offset,
+                                       size)
+                : TIFFWriteEncodedStrip(tif.get(), i, storage.data() + offset,
+                                        size);
+        ASSERT_EQ(written, size) << "strile " << i;
+        EXPECT_EQ(std::memcmp(storage.data() + offset, samples.data(), bytes),
+                  0)
+            << "strile " << i << " input modified";
+    }
+    ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
+    EXPECT_TRUE(capture.errors().empty());
+    EXPECT_TRUE(capture.warnings().empty());
+}
+
+/* Read every strile back, into a buffer starting `offset` bytes into its
+ * storage, and compare the samples exactly. */
+void checkJpeg16(MemoryTiff &mem, const Layout16 &l, size_t offset = 0)
+{
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    const uint32_t count = strileCount16(tif.get());
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const std::vector<uint16_t> expected = strile16(l, i);
+        const size_t bytes = expected.size() * sizeof(uint16_t);
+        std::vector<uint8_t> storage(bytes + offset, 0xA5);
+        const tmsize_t size = static_cast<tmsize_t>(bytes);
+        const tmsize_t read =
+            TIFFIsTiled(tif.get())
+                ? TIFFReadEncodedTile(tif.get(), i, storage.data() + offset,
+                                      size)
+                : TIFFReadEncodedStrip(tif.get(), i, storage.data() + offset,
+                                       size);
+        ASSERT_EQ(read, size) << "strile " << i;
+        std::vector<uint16_t> actual(expected.size());
+        std::memcpy(actual.data(), storage.data() + offset, bytes);
+        ASSERT_EQ(actual, expected) << "strile " << i;
+    }
+    EXPECT_TRUE(capture.errors().empty());
+    EXPECT_TRUE(capture.warnings().empty());
+}
+
+/* 8x4 greyscale lossless JPEG streams written by libjpeg-turbo 3.2's
+ * cjpeg -lossless 1, with 14 and 12 bits of data precision. */
+constexpr uint8_t kLossless14[] = {
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xc3, 0x00, 0x0b,
+    0x0e, 0x00, 0x04, 0x00, 0x08, 0x01, 0x01, 0x11, 0x00, 0xff, 0xc4, 0x00,
+    0x17, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x0c, 0x0a, 0x0e, 0xff, 0xda,
+    0x00, 0x08, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0xe7, 0xff, 0x00, 0xf7,
+    0xd1, 0xbe, 0x8d, 0xf4, 0x6f, 0xa3, 0x7d, 0x1b, 0xe8, 0xdf, 0x45, 0x77,
+    0x2b, 0xda, 0xbd, 0xab, 0xda, 0xbd, 0xab, 0xda, 0xbd, 0xab, 0xdb, 0x5d,
+    0xcb, 0xf9, 0x3f, 0x93, 0xf9, 0x3f, 0x93, 0xf9, 0x70, 0xfe, 0x2f, 0xe5,
+    0x5d, 0xcd, 0x3e, 0xf4, 0xfb, 0xf1, 0x3e, 0xd4, 0xfb, 0xd3, 0xef, 0x4f,
+    0xbd, 0x3e, 0xff, 0x00, 0xff, 0xd9};
+constexpr uint16_t kLossless14Samples[] = {
+    0,    1000, 2000,  3000,  4000,  5000, 6000, 7000,  3001,  4518,  6035,
+    7552, 9069, 10586, 12103, 13620, 6002, 8036, 10070, 12104, 14138, 16172,
+    1822, 3856, 9003,  11554, 14105, 272,  2823, 5374,  7925,  10476};
+constexpr uint8_t kLossless12[] = {
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xc3, 0x00, 0x0b,
+    0x0c, 0x00, 0x04, 0x00, 0x08, 0x01, 0x01, 0x11, 0x00, 0xff, 0xc4, 0x00,
+    0x16, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x0c, 0x0a, 0xff, 0xda, 0x00,
+    0x08, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x9f, 0xff, 0x00, 0x7d, 0x1b,
+    0xe8, 0xdf, 0x46, 0xfa, 0x23, 0xe7, 0xdf, 0x46, 0xfa, 0x2b, 0xb9, 0x97,
+    0xb1, 0x7b, 0x57, 0xb6, 0x5e, 0xc5, 0xed, 0x5e, 0xd9, 0x7b, 0x0e, 0xe1,
+    0xfc, 0xa7, 0xf1, 0x7f, 0x29, 0xfc, 0x5f, 0xca, 0x7f, 0x17, 0xf2, 0x3b,
+    0x8a, 0x7d, 0xc7, 0xd8, 0x7d, 0xa9, 0xf7, 0x1f, 0x6a, 0x7d, 0xc7, 0xdb,
+    0xff, 0xd9};
+
+/* A test vector as a vector. */
+template <typename T, size_t N> std::vector<T> vec(const T (&array)[N])
+{
+    return std::vector<T>(array, array + N);
+}
+
+/* Whether a JPEG stream contains the marker FF `code`. */
+bool hasMarker(const std::vector<uint8_t> &jpeg, uint8_t code)
+{
+    for (size_t i = 0; i + 1 < jpeg.size(); i++)
+    {
+        if (jpeg[i] == 0xff && jpeg[i + 1] == code)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* What a JPEG stream's header markers say, up to the first SOS. */
+struct JpegHeader16
+{
+    bool jfif = false;                  /* APP0 */
+    bool adobe = false;                 /* APP14 */
+    std::vector<uint8_t> componentIds;  /* SOF */
+    std::vector<uint8_t> huffmanTables; /* DHT class and id bytes */
+    std::vector<uint8_t> scanDcTables;  /* SOS DC table selectors */
+};
+
+JpegHeader16 parseJpegHeader16(const std::vector<uint8_t> &jpeg)
+{
+    JpegHeader16 h;
+    size_t i = 2; /* after SOI */
+    while (i + 4 <= jpeg.size() && jpeg[i] == 0xff)
+    {
+        const uint8_t marker = jpeg[i + 1];
+        const size_t length = (static_cast<size_t>(jpeg[i + 2]) << 8) |
+                              static_cast<size_t>(jpeg[i + 3]);
+        const size_t body = i + 4;
+        if (length < 2 || i + 2 + length > jpeg.size())
+        {
+            break;
+        }
+        if (marker == 0xe0)
+        {
+            h.jfif = true;
+        }
+        else if (marker == 0xee)
+        {
+            h.adobe = true;
+        }
+        else if (marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 &&
+                 marker != 0xc8 && marker != 0xcc && length >= 8)
+        {
+            const size_t count = jpeg[body + 5];
+            for (size_t c = 0; c < count && body + 6 + 3 * c < jpeg.size(); c++)
+            {
+                h.componentIds.push_back(jpeg[body + 6 + 3 * c]);
+            }
+        }
+        else if (marker == 0xc4)
+        {
+            /* One or more tables: class/id, 16 counts, then the values */
+            size_t t = body;
+            while (t + 17 <= i + 2 + length)
+            {
+                h.huffmanTables.push_back(jpeg[t]);
+                size_t values = 0;
+                for (size_t k = 1; k <= 16; k++)
+                {
+                    values += jpeg[t + k];
+                }
+                t += 17 + values;
+            }
+        }
+        else if (marker == 0xda)
+        {
+            const size_t count = jpeg[body];
+            for (size_t c = 0; c < count && body + 2 + 2 * c < jpeg.size(); c++)
+            {
+                h.scanDcTables.push_back(
+                    static_cast<uint8_t>(jpeg[body + 2 + 2 * c] >> 4));
+            }
+            break;
+        }
+        i += 2 + length;
+    }
+    return h;
+}
+
+/* The raw (compressed) bytes of strip `strip`. */
+std::vector<uint8_t> rawStrip16(MemoryTiff &mem, uint32_t strip)
+{
+    TiffPtr tif = adopt(mem.open("r"));
+    EXPECT_NE(tif, nullptr);
+    if (tif == nullptr)
+    {
+        return {};
+    }
+    const tmsize_t rawSize = TIFFRawStripSize(tif.get(), strip);
+    EXPECT_GT(rawSize, 0);
+    if (rawSize <= 0)
+    {
+        return {};
+    }
+    std::vector<uint8_t> raw(static_cast<size_t>(rawSize));
+    EXPECT_EQ(TIFFReadRawStrip(tif.get(), strip, raw.data(), rawSize), rawSize);
+    return raw;
+}
+
+/* Write one strile of `l` (which must have a single strile). */
+void writeOneStrip16(TIFF *tif, const Layout16 &l)
+{
+    std::vector<uint16_t> samples = strile16(l, 0);
+    const tmsize_t size = static_cast<tmsize_t>(samples.size()) *
+                          static_cast<tmsize_t>(sizeof(uint16_t));
+    ASSERT_EQ(TIFFWriteEncodedStrip(tif, 0, samples.data(), size), size);
+}
+
+} // namespace
+
+TEST_F(Jpeg, Jpeg16GreyStripsRoundTripExactly)
+{
+    /* 5-row strips: a lossless MCU is one sample, so RowsPerStrip need
+     * not be a multiple of 8 as it must be for lossy JPEG. */
+    const Layout16 l = {37, 21, 1, PHOTOMETRIC_MINISBLACK, PLANARCONFIG_CONTIG,
+                        5,  0,  0};
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l));
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l));
+}
+
+TEST_F(Jpeg, Jpeg16RgbTilesRoundTripExactly)
+{
+    /* Edge tiles are partly outside the image. */
+    const Layout16 l = {40, 35, 3, PHOTOMETRIC_RGB, PLANARCONFIG_CONTIG,
+                        0,  16, 16};
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l));
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l));
+}
+
+TEST_F(Jpeg, Jpeg16SeparatePlanesRoundTripExactly)
+{
+    const Layout16 l = {24, 20, 3, PHOTOMETRIC_RGB, PLANARCONFIG_SEPARATE,
+                        8,  0,  0};
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l));
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l));
+}
+
+TEST_F(Jpeg, Jpeg16UnsubsampledYcbcrRoundTripsExactly)
+{
+    /* YCbCr without subsampling is coded as stored, with no conversion */
+    const Layout16 l = {16, 16, 3, PHOTOMETRIC_YCBCR, PLANARCONFIG_CONTIG,
+                        16, 0,  0};
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TiffPtr tif = adopt(mem.open("w", capture.options()));
+        ASSERT_NE(tif, nullptr);
+        ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+        ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, 1, 1), 1);
+        ASSERT_NO_FATAL_FAILURE(writeOneStrip16(tif.get(), l));
+        EXPECT_TRUE(capture.errors().empty());
+    }
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l));
+}
+
+TEST_F(Jpeg, Jpeg16SeparateYcbcrRoundTripsExactly)
+{
+    /* Each plane is a separate one-component stream.  The lossy codec
+     * codes the chroma planes with the second Huffman table, which
+     * libjpeg-turbo does not select in a lossless SOS marker (see
+     * libjpeg-turbo #952): every plane must use table 0. */
+    const Layout16 l = {21, 10, 3, PHOTOMETRIC_YCBCR, PLANARCONFIG_SEPARATE,
+                        10, 0,  0};
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TiffPtr tif = adopt(mem.open("w", capture.options()));
+        ASSERT_NE(tif, nullptr);
+        ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+        ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, 1, 1), 1);
+        for (uint32_t i = 0; i < 3; i++)
+        {
+            std::vector<uint16_t> samples = strile16(l, i);
+            const tmsize_t size = static_cast<tmsize_t>(samples.size()) *
+                                  static_cast<tmsize_t>(sizeof(uint16_t));
+            ASSERT_EQ(TIFFWriteEncodedStrip(tif.get(), i, samples.data(), size),
+                      size)
+                << "plane " << i;
+        }
+        EXPECT_TRUE(capture.errors().empty());
+    }
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l));
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        const JpegHeader16 h = parseJpegHeader16(rawStrip16(mem, i));
+        EXPECT_EQ(h.huffmanTables, std::vector<uint8_t>{0x00}) << "plane " << i;
+        EXPECT_EQ(h.scanDcTables, std::vector<uint8_t>{0}) << "plane " << i;
+    }
+}
+
+TEST_F(Jpeg, Jpeg16ColourSpaceMarkers)
+{
+    /* In lossless mode libjpeg-turbo writes the marker of the JPEG colour
+     * space: an Adobe marker and 'R', 'G', 'B' component ids for RGB, so
+     * that other decoders recognise it.  YCbCr and greyscale are coded
+     * with no colour space (to avoid libjpeg-turbo #952), so with neither
+     * a JFIF nor an Adobe marker. */
+    {
+        const Layout16 l = {8, 4, 3, PHOTOMETRIC_RGB, PLANARCONFIG_CONTIG,
+                            4, 0, 0};
+        MemoryTiff mem;
+        ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l));
+        const JpegHeader16 h = parseJpegHeader16(rawStrip16(mem, 0));
+        EXPECT_TRUE(h.adobe);
+        EXPECT_FALSE(h.jfif);
+        EXPECT_EQ(h.componentIds, (std::vector<uint8_t>{'R', 'G', 'B'}));
+        EXPECT_EQ(h.huffmanTables, std::vector<uint8_t>{0x00});
+    }
+    {
+        const Layout16 l = {8, 4, 3, PHOTOMETRIC_YCBCR, PLANARCONFIG_CONTIG,
+                            4, 0, 0};
+        MemoryTiff mem;
+        {
+            ErrorCapture capture;
+            TiffPtr tif = adopt(mem.open("w", capture.options()));
+            ASSERT_NE(tif, nullptr);
+            ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+            ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, 1, 1),
+                      1);
+            ASSERT_NO_FATAL_FAILURE(writeOneStrip16(tif.get(), l));
+            EXPECT_TRUE(capture.errors().empty());
+        }
+        const JpegHeader16 h = parseJpegHeader16(rawStrip16(mem, 0));
+        EXPECT_FALSE(h.adobe);
+        EXPECT_FALSE(h.jfif);
+        EXPECT_EQ(h.huffmanTables, std::vector<uint8_t>{0x00});
+        EXPECT_EQ(h.scanDcTables, (std::vector<uint8_t>{0, 0, 0}));
+    }
+    {
+        const Layout16 l = {
+            8, 4, 1, PHOTOMETRIC_MINISBLACK, PLANARCONFIG_CONTIG, 4, 0, 0};
+        MemoryTiff mem;
+        ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l));
+        const JpegHeader16 h = parseJpegHeader16(rawStrip16(mem, 0));
+        EXPECT_FALSE(h.adobe);
+        EXPECT_FALSE(h.jfif);
+    }
+}
+
+TEST_F(Jpeg, Jpeg16BigEndianFileRoundTripsExactly)
+{
+    /* Samples go to libjpeg in native byte order whatever the file's byte
+     * order, and the caller's buffer is not byte-swapped. */
+    const Layout16 l = {19, 12, 3, PHOTOMETRIC_RGB, PLANARCONFIG_CONTIG,
+                        4,  0,  0};
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "wb", l));
+    ASSERT_EQ(mem.data().at(0), 'M');
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l));
+}
+
+TEST_F(Jpeg, Jpeg16MisalignedBuffersRoundTripExactly)
+{
+    /* Caller buffers need not be aligned for 16-bit samples */
+    const Layout16 l = {13, 9, 1, PHOTOMETRIC_MINISBLACK, PLANARCONFIG_CONTIG,
+                        9,  0, 0};
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l, 1));
+    ASSERT_NO_FATAL_FAILURE(checkJpeg16(mem, l, 1));
+}
+
+TEST_F(Jpeg, Jpeg16ScanlineRoundTripExactly)
+{
+    constexpr uint32_t kWidth = 11;
+    constexpr uint32_t kLength = 7;
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TiffPtr tif = adopt(mem.open("w", capture.options()));
+        ASSERT_NE(tif, nullptr);
+        const Layout16 l = {
+            kWidth, kLength, 1, PHOTOMETRIC_MINISBLACK, PLANARCONFIG_CONTIG,
+            3,      0,       0};
+        ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+        for (uint32_t y = 0; y < kLength; y++)
+        {
+            std::vector<uint16_t> row(kWidth);
+            for (uint32_t x = 0; x < kWidth; x++)
+            {
+                row[x] = sample16(x, y, 0);
+            }
+            ASSERT_EQ(TIFFWriteScanline(tif.get(), row.data(), y, 0), 1) << y;
+        }
+        EXPECT_TRUE(capture.errors().empty());
+    }
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    for (uint32_t y = 0; y < kLength; y++)
+    {
+        std::vector<uint16_t> row(kWidth);
+        ASSERT_EQ(TIFFReadScanline(tif.get(), row.data(), y, 0), 1) << y;
+        for (uint32_t x = 0; x < kWidth; x++)
+        {
+            ASSERT_EQ(row[x], sample16(x, y, 0)) << x << "," << y;
+        }
+    }
+    EXPECT_TRUE(capture.errors().empty());
+}
+
+TEST_F(Jpeg, Jpeg16StripsAreLosslessWithoutJpegTables)
+{
+    /* Each strip is a complete lossless (SOF3) stream with its own Huffman
+     * tables and no quantisation tables, so no JPEGTables are written. */
+    const Layout16 l = {16, 8, 1, PHOTOMETRIC_MINISBLACK, PLANARCONFIG_CONTIG,
+                        8,  0, 0};
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeJpeg16(mem, "w", l));
+    {
+        TiffPtr tif = adopt(mem.open("r"));
+        ASSERT_NE(tif, nullptr);
+        uint32_t count = 0;
+        void *tables = nullptr;
+        EXPECT_EQ(TIFFGetField(tif.get(), TIFFTAG_JPEGTABLES, &count, &tables),
+                  0);
+    }
+    const std::vector<uint8_t> raw = rawStrip0(mem);
+    ASSERT_GE(raw.size(), 2u);
+    EXPECT_EQ(raw[0], 0xff);
+    EXPECT_EQ(raw[1], 0xd8);
+    EXPECT_TRUE(hasMarker(raw, 0xc3)) << "no SOF3";
+    EXPECT_TRUE(hasMarker(raw, 0xc4)) << "no DHT";
+    EXPECT_FALSE(hasMarker(raw, 0xdb)) << "unexpected DQT";
+    EXPECT_FALSE(hasMarker(raw, 0xe0)) << "unexpected JFIF APP0";
+}
+
+TEST_F(Jpeg, Jpeg16FourteenBitStream)
+{
+    /* DNG writers may code fewer significant bits than BitsPerSample.
+     * libjpeg-turbo 3.1 decodes 13- to 15-bit data with the 16-bit
+     * interface; 3.0 rejects it when reading the JPEG header. */
+    const std::vector<uint8_t> strip = vec(kLossless14);
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, 8, 4, 1, PHOTOMETRIC_MINISBLACK,
+                  static_cast<uint32_t>(strip.size()), nullptr, {}, 16);
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    const std::vector<uint16_t> expected = vec(kLossless14Samples);
+    std::vector<uint16_t> out(expected.size());
+    const tmsize_t size = static_cast<tmsize_t>(out.size()) *
+                          static_cast<tmsize_t>(sizeof(uint16_t));
+#ifdef TIFFTEST_HAVE_JPEG16_ANY_PRECISION
+    ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(), size), size);
+    EXPECT_EQ(out, expected);
+    EXPECT_TRUE(capture.errors().empty());
+#else
+    EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(), size),
+              static_cast<tmsize_t>(-1));
+    EXPECT_TRUE(capture.errorsContain("precision"));
+#endif
+}
+
+TEST_F(Jpeg, Jpeg16TwelveBitStreamIsRejected)
+{
+    /* 9- to 12-bit data would need the 12-bit interface */
+    const std::vector<uint8_t> strip = vec(kLossless12);
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, 8, 4, 1, PHOTOMETRIC_MINISBLACK,
+                  static_cast<uint32_t>(strip.size()), nullptr, {}, 16);
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint16_t> out(32, 0xA5A5);
+    EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(), 64),
+              static_cast<tmsize_t>(-1));
+    EXPECT_TRUE(capture.errorsContain("Improper JPEG data precision"));
+}
+
+TEST_F(Jpeg, Jpeg16LossyStreamIsRejected)
+{
+    /* An 8-bit baseline stream in a 16-bit image */
+    constexpr uint32_t kDim = 16;
+    MemoryTiff lossy;
+    writeGreyJpeg(lossy, "w", kDim, kDim, kDim, greyRamp(kDim, kDim), -1, 0);
+    const std::vector<uint8_t> strip = rawStrip0(lossy);
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, kDim, kDim, 1, PHOTOMETRIC_MINISBLACK,
+                  static_cast<uint32_t>(strip.size()), nullptr, {}, 16);
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint16_t> out(static_cast<size_t>(kDim) * kDim);
+    EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                   static_cast<tmsize_t>(out.size()) * 2),
+              static_cast<tmsize_t>(-1));
+    EXPECT_TRUE(capture.errorsContain("Improper JPEG data precision"));
+}
+
+TEST_F(Jpeg, Jpeg16ColourConversionIsRejected)
+{
+    /* Lossless JPEG has no colour conversion: RGB data cannot be written
+     * as YCbCr, nor YCbCr data read as RGB. */
+    const Layout16 l = {16, 8, 3, PHOTOMETRIC_YCBCR, PLANARCONFIG_CONTIG,
+                        8,  0, 0};
+    {
+        MemoryTiff mem;
+        ErrorCapture capture;
+        TiffPtr tif = adopt(mem.open("w", capture.options()));
+        ASSERT_NE(tif, nullptr);
+        ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+        ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, 1, 1), 1);
+        ASSERT_EQ(
+            TIFFSetField(tif.get(), TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB),
+            1);
+        std::vector<uint16_t> samples = strile16(l, 0);
+        const tmsize_t size = static_cast<tmsize_t>(samples.size()) *
+                              static_cast<tmsize_t>(sizeof(uint16_t));
+        EXPECT_EQ(TIFFWriteEncodedStrip(tif.get(), 0, samples.data(), size),
+                  static_cast<tmsize_t>(-1));
+        ASSERT_FALSE(capture.errors().empty());
+        EXPECT_TRUE(isDiag(capture.errors()[0], "JPEGPreEncode",
+                           {"conversion", "16-bit"}));
+    }
+    MemoryTiff mem;
+    {
+        TiffPtr tif = adopt(mem.open("w"));
+        ASSERT_NE(tif, nullptr);
+        ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+        ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, 1, 1), 1);
+        ASSERT_NO_FATAL_FAILURE(writeOneStrip16(tif.get(), l));
+    }
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB),
+              1);
+    const tmsize_t size = TIFFStripSize(tif.get());
+    ASSERT_GT(size, 0);
+    std::vector<uint8_t> out(static_cast<size_t>(size));
+    EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(), size),
+              static_cast<tmsize_t>(-1));
+    ASSERT_FALSE(capture.errors().empty());
+    EXPECT_TRUE(
+        isDiag(capture.errors()[0], "JPEGPreDecode", {"conversion", "16-bit"}));
+}
+
+TEST_F(Jpeg, Jpeg16SubsampledYcbcrIsRejected)
+{
+    const Layout16 l = {16, 16, 3, PHOTOMETRIC_YCBCR, PLANARCONFIG_CONTIG,
+                        16, 0,  0};
+    MemoryTiff mem;
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("w", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+    ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, 2, 2), 1);
+    const tmsize_t size = TIFFStripSize(tif.get());
+    ASSERT_GT(size, 0);
+    std::vector<uint8_t> buf(static_cast<size_t>(size));
+    EXPECT_EQ(TIFFWriteEncodedStrip(tif.get(), 0, buf.data(), size),
+              static_cast<tmsize_t>(-1));
+    ASSERT_FALSE(capture.errors().empty());
+    EXPECT_TRUE(
+        isDiag(capture.errors()[0], "JPEGPreEncode", {"Subsampled", "16-bit"}));
+}
+
+TEST_F(Jpeg, Jpeg16And8BitDirectoriesShareOneHandle)
+{
+    /* Moving between directories selects the matching sample precision */
+    constexpr uint32_t kDim = 16;
+    const Layout16 l = {
+        kDim, kDim, 1, PHOTOMETRIC_MINISBLACK, PLANARCONFIG_CONTIG, kDim, 0, 0};
+    std::vector<uint8_t> grey = greyRamp(kDim, kDim);
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TiffPtr tif = adopt(mem.open("w", capture.options()));
+        ASSERT_NE(tif, nullptr);
+        for (int dir = 0; dir < 3; dir++)
+        {
+            if (dir == 1)
+            {
+                ASSERT_NO_FATAL_FAILURE(
+                    setGreyFields(tif.get(), kDim, kDim, kDim));
+                ASSERT_EQ(
+                    TIFFWriteEncodedStrip(tif.get(), 0, grey.data(),
+                                          static_cast<tmsize_t>(grey.size())),
+                    static_cast<tmsize_t>(grey.size()));
+            }
+            else
+            {
+                ASSERT_NO_FATAL_FAILURE(setFields16(tif.get(), l));
+                ASSERT_NO_FATAL_FAILURE(writeOneStrip16(tif.get(), l));
+            }
+            ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
+        }
+        EXPECT_TRUE(capture.errors().empty());
+    }
+    const std::vector<uint8_t> expectedGrey = greyRamp(kDim, kDim);
+    const std::vector<uint16_t> expected16 = strile16(l, 0);
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    for (tdir_t dir : {0, 1, 2, 1, 0})
+    {
+        ASSERT_EQ(TIFFSetDirectory(tif.get(), dir), 1);
+        if (dir == 1)
+        {
+            std::vector<uint8_t> out(expectedGrey.size());
+            ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(),
+                                           static_cast<tmsize_t>(out.size())),
+                      static_cast<tmsize_t>(out.size()));
+            EXPECT_LE(maxAbsDiff(out, expectedGrey), kGreyTolerance) << dir;
+        }
+        else
+        {
+            std::vector<uint16_t> out(expected16.size());
+            const tmsize_t size = static_cast<tmsize_t>(out.size()) *
+                                  static_cast<tmsize_t>(sizeof(uint16_t));
+            ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(), size),
+                      size);
+            EXPECT_EQ(out, expected16) << dir;
+        }
+    }
+    EXPECT_TRUE(capture.errors().empty());
+}
+
+#else /* !TIFFTEST_HAVE_JPEG16 */
+
+TEST_F(Jpeg, SixteenBitSamplesAreRejected)
+{
+    /* Without libjpeg-turbo 3.0, the codec supports the JPEG library's
+     * sample width (8, and 12 in dual-mode builds), never 16. */
+    MemoryTiff mem;
+    ErrorCapture capture;
+    TIFF *tif = mem.open("w", capture.options());
+    ASSERT_NE(tif, nullptr);
+    setGreyFields(tif, 16, 16, 16);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 16), 1);
+    std::vector<uint16_t> pixels(16 * 16, 0x1234);
+    EXPECT_EQ(TIFFWriteEncodedStrip(tif, 0, pixels.data(),
+                                    static_cast<tmsize_t>(pixels.size()) * 2),
+              static_cast<tmsize_t>(-1));
+    ASSERT_FALSE(capture.errors().empty());
+    EXPECT_TRUE(
+        isDiag(capture.errors()[0], "JPEGSetupEncode",
+               {"BitsPerSample 16", "not allowed", "libjpeg-turbo 3.0"}));
+    TIFFClose(tif);
+}
+
+TEST_F(Jpeg, SixteenBitStreamsAreNotDecoded)
+{
+    /* Diagnosed by libtiff before libjpeg parses the stream, which a
+     * libjpeg without lossless support would reject as an unsupported
+     * process */
+    const std::vector<uint8_t> strip = {0xff, 0xd8, 0xff, 0xd9};
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, 8, 4, 1, PHOTOMETRIC_MINISBLACK,
+                  static_cast<uint32_t>(strip.size()), nullptr, {}, 16);
+    ErrorCapture capture;
+    TiffPtr tif = adopt(mem.open("r", capture.options()));
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint16_t> out(32);
+    EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, out.data(), 64),
+              static_cast<tmsize_t>(-1));
+    ASSERT_FALSE(capture.errors().empty());
+    EXPECT_TRUE(isDiag(capture.errors()[0], "JPEGPreDecode",
+                       {"16-bit JPEG is not supported", "libjpeg-turbo 3.0"}));
+}
+
+#endif /* TIFFTEST_HAVE_JPEG16 */
 
 /*
  * FillOrder=2 (LSB2MSB) JPEG data.

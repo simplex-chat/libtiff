@@ -146,7 +146,9 @@ JPEG
     library.  12-bit JPEG data is supported with libjpeg-turbo 3.0 or
     later, which handles 8-bit and 12-bit data in one library, or with
     an older libjpeg by building a second, 12-bit copy of the library
-    and enabling the ``jpeg12`` option.
+    and enabling the ``jpeg12`` option.  16-bit lossless JPEG data is
+    supported only with libjpeg-turbo 3.0 or later, and reading 16-bit
+    images coded with 13 to 15 bits of precision needs 3.1 or later.
 
 LERC
     LERC (Limited Error Raster Compression) needs zlib, because LERC
@@ -900,9 +902,10 @@ For example, to build with a LERC library installed in
         --with-lerc-include-dir=/opt/lerc/include \
         --with-lerc-lib-dir=/opt/lerc/lib
 
-12-bit JPEG data is supported automatically when the JPEG library is
-libjpeg-turbo 3.0 or later.  With an older JPEG library, a separate
-12-bit build of libjpeg can be used with these options:
+12-bit JPEG and 16-bit lossless JPEG data are supported automatically
+when the JPEG library is libjpeg-turbo 3.0 or later.  With an older
+JPEG library, a separate 12-bit build of libjpeg can be used for
+12-bit data with these options:
 
 .. option:: --enable-jpeg12
 
@@ -1072,6 +1075,8 @@ The following files make up the core library:
       - JPEG codec (interface to the IJG distribution)
     * - :file:`libtiff/tif_jpeg_12.c`
       - 12-bit JPEG codec (interface to the IJG distribution)
+    * - :file:`libtiff/tif_jpeg_16.c`
+      - 16-bit lossless JPEG codec (interface to libjpeg-turbo)
     * - :file:`libtiff/tif_lerc.c`
       - LERC codec
     * - :file:`libtiff/tif_luv.c`

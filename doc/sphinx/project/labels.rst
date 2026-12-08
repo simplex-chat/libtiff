@@ -142,7 +142,7 @@ Codecs
     * - ``codec:jbig``
       - JBIG (tif_jbig.c, libjbig)
     * - ``codec:jpeg``
-      - JPEG via libjpeg/libjpeg-turbo, incl. 8/12-bit (tif_jpeg.c, tif_jpeg_12.c)
+      - JPEG via libjpeg/libjpeg-turbo, incl. 8/12-bit and 16-bit lossless (tif_jpeg.c, tif_jpeg_12.c, tif_jpeg_16.c)
     * - ``codec:ojpeg``
       - Old-style JPEG, compression 6 (tif_ojpeg.c)
     * - ``codec:lerc``

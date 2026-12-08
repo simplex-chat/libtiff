@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <string>
@@ -530,6 +531,296 @@ TEST(TiffcpConvert, Jpeg32bpp)
     EXPECT_TRUE(imagesClose(*sourceImage, *outImage, 200));
 
     (void)std::remove(out.c_str());
+}
+
+#ifdef TIFFTEST_HAVE_JPEG16
+/* 16-bit JPEG is lossless (#635), with no colour conversion: an RGB image
+ * stays RGB, is not subsampled, and copies back exactly. */
+TEST(TiffcpConvert, Jpeg16bppRgbIsLossless)
+{
+    const std::string source = "tool_tiffcp_jpeg16_in.tif";
+    const std::string jpeg = "tool_tiffcp_jpeg16.tif";
+    const std::string back = "tool_tiffcp_jpeg16_back.tif";
+    constexpr uint32_t kWidth = 37;
+    constexpr uint32_t kLength = 23;
+    {
+        TIFF *tif = TIFFOpen(source.c_str(), "w");
+        ASSERT_NE(tif, nullptr);
+        TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kWidth);
+        TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kLength);
+        TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 16);
+        TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3);
+        TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB);
+        TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
+        TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 8);
+        std::vector<uint16_t> row(static_cast<size_t>(kWidth) * 3);
+        for (uint32_t y = 0; y < kLength; y++)
+        {
+            for (uint32_t i = 0; i < row.size(); i++)
+            {
+                row[i] =
+                    static_cast<uint16_t>((i * 40503U) ^ (y * 2654435761U));
+            }
+            ASSERT_EQ(TIFFWriteScanline(tif, row.data(), y, 0), 1);
+        }
+        TIFFClose(tif);
+    }
+
+    runTiffcpOk({"-c", "jpeg", source, jpeg});
+    EXPECT_EQ(readTag16(jpeg, TIFFTAG_COMPRESSION), COMPRESSION_JPEG);
+    EXPECT_EQ(readTag16(jpeg, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_RGB);
+    EXPECT_EQ(readTag16(jpeg, TIFFTAG_BITSPERSAMPLE), 16);
+    runTiffcpOk({"-c", "none", jpeg, back});
+
+    std::vector<uint8_t> expected, actual;
+    uint32_t width = 0, length = 0;
+    ASSERT_TRUE(readScanlines(source, expected, width, length));
+    ASSERT_TRUE(readScanlines(jpeg, actual, width, length));
+    EXPECT_EQ(actual, expected);
+    ASSERT_TRUE(readScanlines(back, actual, width, length));
+    EXPECT_EQ(actual, expected);
+
+    (void)std::remove(source.c_str());
+    (void)std::remove(jpeg.c_str());
+    (void)std::remove(back.c_str());
+}
+#endif
+
+/* ------------------- unconverted YCbCr (not subsampled) ----------------- */
+
+constexpr uint32_t kYccWidth = 37;
+constexpr uint32_t kYccLength = 24;
+constexpr float kYccCoefficients[3] = {0.2125F, 0.7154F, 0.0721F};
+constexpr float kYccRefBW8[6] = {16.0F, 235.0F, 128.0F, 240.0F, 128.0F, 240.0F};
+constexpr float kYccRefBW16[6] = {4096.0F,  60160.0F, 32768.0F,
+                                  61440.0F, 32768.0F, 61440.0F};
+
+/* Write an uncompressed YCbCr image with 1x1 sampling and non-default
+ * colour tags.  The samples are smooth gradients, so that lossy JPEG
+ * changes them only slightly. */
+void writeYCbCr(const std::string &path, uint16_t bps)
+{
+    TIFF *tif = TIFFOpen(path.c_str(), "w");
+    ASSERT_NE(tif, nullptr);
+    TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kYccWidth);
+    TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kYccLength);
+    TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, bps);
+    TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 3);
+    TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_YCBCR);
+    TIFFSetField(tif, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
+    TIFFSetField(tif, TIFFTAG_YCBCRSUBSAMPLING, 1, 1);
+    TIFFSetField(tif, TIFFTAG_YCBCRCOEFFICIENTS, kYccCoefficients);
+    TIFFSetField(tif, TIFFTAG_YCBCRPOSITIONING, YCBCRPOSITION_COSITED);
+    TIFFSetField(tif, TIFFTAG_REFERENCEBLACKWHITE,
+                 bps == 16 ? kYccRefBW16 : kYccRefBW8);
+    TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, 8);
+    const unsigned scale = bps == 16 ? 257U : 1U;
+    std::vector<uint8_t> row(static_cast<size_t>(kYccWidth) * 3 * (bps / 8));
+    for (uint32_t y = 0; y < kYccLength; y++)
+    {
+        for (uint32_t x = 0; x < kYccWidth; x++)
+        {
+            const unsigned v[3] = {60U + 4U * x, 100U + 2U * y, 150U - 2U * x};
+            for (unsigned c = 0; c < 3; c++)
+            {
+                const size_t i = static_cast<size_t>(x) * 3 + c;
+                if (bps == 16)
+                {
+                    const uint16_t v16 = static_cast<uint16_t>(v[c] * scale);
+                    std::memcpy(row.data() + i * 2, &v16, sizeof(v16));
+                }
+                else
+                {
+                    row[i] = static_cast<uint8_t>(v[c]);
+                }
+            }
+        }
+        ASSERT_EQ(TIFFWriteScanline(tif, row.data(), y, 0), 1);
+    }
+    TIFFClose(tif);
+}
+
+/* The output describes unconverted YCbCr samples: Photometric YCbCr,
+ * 1x1 sampling, and the source's colour tags. */
+void expectYCbCrTags(const std::string &path, uint16_t bps)
+{
+    TIFF *tif = TIFFOpen(path.c_str(), "r");
+    ASSERT_NE(tif, nullptr);
+    uint16_t photometric = 0;
+    uint16_t h = 0, v = 0;
+    uint16_t positioning = 0;
+    float *coefficients = nullptr;
+    float *refBW = nullptr;
+    EXPECT_TRUE(TIFFGetField(tif, TIFFTAG_PHOTOMETRIC, &photometric));
+    EXPECT_EQ(photometric, PHOTOMETRIC_YCBCR);
+    EXPECT_TRUE(TIFFGetField(tif, TIFFTAG_YCBCRSUBSAMPLING, &h, &v));
+    EXPECT_EQ(h, 1);
+    EXPECT_EQ(v, 1);
+    EXPECT_TRUE(TIFFGetField(tif, TIFFTAG_YCBCRPOSITIONING, &positioning));
+    EXPECT_EQ(positioning, YCBCRPOSITION_COSITED);
+    ASSERT_TRUE(TIFFGetField(tif, TIFFTAG_YCBCRCOEFFICIENTS, &coefficients));
+    ASSERT_TRUE(TIFFGetField(tif, TIFFTAG_REFERENCEBLACKWHITE, &refBW));
+    const float *expectedRefBW = bps == 16 ? kYccRefBW16 : kYccRefBW8;
+    for (int i = 0; i < 3; i++)
+    {
+        EXPECT_FLOAT_EQ(coefficients[i], kYccCoefficients[i]) << i;
+    }
+    for (int i = 0; i < 6; i++)
+    {
+        EXPECT_FLOAT_EQ(refBW[i], expectedRefBW[i]) << i;
+    }
+    TIFFClose(tif);
+}
+
+/* Uncompressed (not JPEG) YCbCr input is copied without conversion, so it
+ * must stay YCbCr rather than be labelled RGB. */
+TEST(TiffcpConvert, YCbCrCopiedUnconverted)
+{
+    for (const uint16_t bps : {uint16_t{8}, uint16_t{16}})
+    {
+        for (const char *codec : {"none", "lzw"})
+        {
+            SCOPED_TRACE(std::to_string(bps) + "-bit -c " + codec);
+            const std::string source = "tool_tiffcp_ycc_in.tif";
+            const std::string out = "tool_tiffcp_ycc_out.tif";
+            writeYCbCr(source, bps);
+            runTiffcpOk({"-c", codec, source, out});
+            expectYCbCrTags(out, bps);
+
+            std::vector<uint8_t> expected, actual;
+            uint32_t width = 0, length = 0;
+            ASSERT_TRUE(readScanlines(source, expected, width, length));
+            ASSERT_TRUE(readScanlines(out, actual, width, length));
+            EXPECT_EQ(actual, expected);
+
+            (void)std::remove(source.c_str());
+            (void)std::remove(out.c_str());
+        }
+    }
+}
+
+/* 8-bit uncompressed YCbCr input to JPEG: the samples are YCbCr already,
+ * so they are compressed as 1x1 YCbCr without colour conversion.  They
+ * used to be treated as RGB and converted again. */
+TEST(TiffcpConvert, Jpeg8bppYCbCrIsNotConvertedAgain)
+{
+    SKIP_WITHOUT_CODEC(COMPRESSION_JPEG, "JPEG");
+    const std::string source = "tool_tiffcp_ycc8_in.tif";
+    const std::string jpeg = "tool_tiffcp_ycc8.tif";
+    const std::string back = "tool_tiffcp_ycc8_back.tif";
+    writeYCbCr(source, 8);
+
+    runTiffcpOk({"-c", "jpeg:95", source, jpeg});
+    EXPECT_EQ(readTag16(jpeg, TIFFTAG_COMPRESSION), COMPRESSION_JPEG);
+    expectYCbCrTags(jpeg, 8);
+
+    /* Read without colour conversion, the JPEG samples are close to the
+     * source's YCbCr samples. */
+    std::vector<uint8_t> expected, actual;
+    uint32_t width = 0, length = 0;
+    ASSERT_TRUE(readScanlines(source, expected, width, length));
+    ASSERT_TRUE(readScanlines(jpeg, actual, width, length));
+    ASSERT_EQ(actual.size(), expected.size());
+    int worst = 0;
+    for (size_t i = 0; i < actual.size(); i++)
+    {
+        worst = std::max(worst, std::abs(static_cast<int>(actual[i]) -
+                                         static_cast<int>(expected[i])));
+    }
+    EXPECT_LE(worst, 2);
+
+    /* 8-bit JPEG YCbCr input is converted to RGB, and labelled RGB */
+    runTiffcpOk({"-c", "none", jpeg, back});
+    EXPECT_EQ(readTag16(back, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_RGB);
+    std::string error;
+    std::optional<DecodedImage> jpegImage = decodeRGBA(jpeg, 0, &error);
+    ASSERT_TRUE(jpegImage.has_value()) << error;
+    std::optional<DecodedImage> backImage = decodeRGBA(back, 0, &error);
+    ASSERT_TRUE(backImage.has_value()) << error;
+    EXPECT_TRUE(imagesIdentical(*jpegImage, *backImage));
+
+    (void)std::remove(source.c_str());
+    (void)std::remove(jpeg.c_str());
+    (void)std::remove(back.c_str());
+}
+
+#ifdef TIFFTEST_HAVE_JPEG16
+/* 16-bit YCbCr through lossless JPEG and back: exact, and still YCbCr
+ * with 1x1 sampling (the 2x2 default would be rejected by the encoder). */
+TEST(TiffcpConvert, Jpeg16bppYCbCrIsLossless)
+{
+    const std::string source = "tool_tiffcp_ycc16_in.tif";
+    const std::string jpeg = "tool_tiffcp_ycc16.tif";
+    const std::string back = "tool_tiffcp_ycc16_back.tif";
+    writeYCbCr(source, 16);
+
+    runTiffcpOk({"-c", "jpeg", source, jpeg});
+    EXPECT_EQ(readTag16(jpeg, TIFFTAG_COMPRESSION), COMPRESSION_JPEG);
+    expectYCbCrTags(jpeg, 16);
+    runTiffcpOk({"-c", "none", jpeg, back});
+    expectYCbCrTags(back, 16);
+
+    std::vector<uint8_t> expected, actual;
+    uint32_t width = 0, length = 0;
+    ASSERT_TRUE(readScanlines(source, expected, width, length));
+    ASSERT_TRUE(readScanlines(jpeg, actual, width, length));
+    EXPECT_EQ(actual, expected);
+    ASSERT_TRUE(readScanlines(back, actual, width, length));
+    EXPECT_EQ(actual, expected);
+
+    (void)std::remove(source.c_str());
+    (void)std::remove(jpeg.c_str());
+    (void)std::remove(back.c_str());
+}
+#endif
+
+/* The JPEG r option (RGB output) cannot be honoured for YCbCr samples
+ * that are copied unconverted: tiffcp rejects them instead of writing
+ * YCbCr data, or YCbCr data labelled RGB. */
+TEST(TiffcpConvert, JpegRgbOptionRejectsUnconvertedYCbCr)
+{
+    SKIP_WITHOUT_CODEC(COMPRESSION_JPEG, "JPEG");
+    for (const uint16_t bps : {uint16_t{8}, uint16_t{16}})
+    {
+        SCOPED_TRACE(std::to_string(bps) + "-bit");
+        const std::string source = "tool_tiffcp_yccr_in.tif";
+        const std::string out = "tool_tiffcp_yccr_out.tif";
+        writeYCbCr(source, bps);
+        const ToolResult result = runTiffcp({"-c", "jpeg:r", source, out});
+        EXPECT_NE(result.exitCode, 0);
+        EXPECT_NE(result.errors.find("Can't convert YCbCr image to RGB"),
+                  std::string::npos)
+            << result.errors;
+        (void)std::remove(source.c_str());
+        (void)std::remove(out.c_str());
+    }
+}
+
+/* 8-bit JPEG YCbCr input is converted to RGB when it is read, so the r
+ * option still gives RGB JPEG output. */
+TEST(TiffcpConvert, JpegRgbOptionConvertsJpegYCbCr)
+{
+    SKIP_WITHOUT_CODEC(COMPRESSION_JPEG, "JPEG");
+    const std::string source = "tool_tiffcp_yccr8_in.tif";
+    const std::string jpeg = "tool_tiffcp_yccr8.tif";
+    const std::string rgb = "tool_tiffcp_yccr8_rgb.tif";
+    writeYCbCr(source, 8);
+    runTiffcpOk({"-c", "jpeg:95", source, jpeg});
+    ASSERT_EQ(readTag16(jpeg, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_YCBCR);
+
+    runTiffcpOk({"-c", "jpeg:r:95", jpeg, rgb});
+    EXPECT_EQ(readTag16(rgb, TIFFTAG_COMPRESSION), COMPRESSION_JPEG);
+    EXPECT_EQ(readTag16(rgb, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_RGB);
+    std::string error;
+    std::optional<DecodedImage> jpegImage = decodeRGBA(jpeg, 0, &error);
+    ASSERT_TRUE(jpegImage.has_value()) << error;
+    std::optional<DecodedImage> rgbImage = decodeRGBA(rgb, 0, &error);
+    ASSERT_TRUE(rgbImage.has_value()) << error;
+    EXPECT_TRUE(imagesClose(*jpegImage, *rgbImage, 4));
+
+    (void)std::remove(source.c_str());
+    (void)std::remove(jpeg.c_str());
+    (void)std::remove(rgb.c_str());
 }
 
 /* ------------------------ split / join pipeline ---------------------- */
