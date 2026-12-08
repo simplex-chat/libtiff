@@ -6,12 +6,6 @@
  * resulting TIFF back with libtiff.  "-i band" input is band sequential:
  * every row of band 0, then every row of band 1, and so on.
  *
- * Pinned departures from the usual command-line contract:
- *  - an unknown option is reported by getopt but otherwise ignored;
- *    the conversion runs and exits 0;
- *  - an invalid -d, -p or -i value silently selects the default
- *    (byte samples, min-is-black, pixel interleaving).
- *
  * Files are named "tool_raw2tiff_<test>_*" in the working directory and
  * removed before and after each test.
  */
@@ -187,21 +181,17 @@ TEST(Raw2TiffCli, HelpPrintsUsageOnStdoutAndSucceeds)
         showsUsage(runTool("raw2tiff", {"-h"}), 0, Stream::Out, kUsage));
 }
 
-TEST(Raw2TiffCli, UnknownOptionIsIgnored)
+TEST(Raw2TiffCli, UnknownOptionShowsUsage)
 {
-    /* Characterisation: raw2tiff has no '?' case, so getopt's
-     * complaint is the only sign of the unknown option. */
     ScratchFiles scratch;
     const std::string raw = scratch.add("tool_raw2tiff_unknown.raw");
     const std::string out = scratch.add("tool_raw2tiff_unknown_out.tif");
     writeBytes(raw, greyRamp());
     const ToolResult result =
         runTool("raw2tiff", {"-Q", "-w", "16", "-l", "4", raw, out});
-    EXPECT_EQ(result.exitCode, 0);
-    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(showsUsage(result, 1, Stream::Err, kUsage));
     EXPECT_TRUE(tifftest::getoptMentions(result.errors, 'Q')) << result.errors;
-    EXPECT_FALSE(contains(result.errors, kUsage)) << result.errors;
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
 TEST(Raw2TiffCli, MissingOptionValueShowsUsageAndFails)
@@ -217,23 +207,39 @@ TEST(Raw2TiffCli, InvalidCompressionShowsUsageAndFails)
                    Stream::Err, kUsage));
 }
 
-TEST(Raw2TiffCli, InvalidValuesFallBackToDefaults)
+namespace
 {
-    /* Characterisation: invalid values select the defaults instead of
-     * failing. */
+
+/* raw2tiff with option @p option set to "bogus" shows its usage text and
+ * creates no output. */
+void expectInvalidValueShowsUsage(const char *option)
+{
     ScratchFiles scratch;
     const std::string raw = scratch.add("tool_raw2tiff_invalid.raw");
     const std::string out = scratch.add("tool_raw2tiff_invalid_out.tif");
     writeBytes(raw, greyRamp());
-    const ToolResult result =
-        runTool("raw2tiff", {"-w", "16", "-l", "4", "-d", "bogus", "-p",
-                             "bogus", "-i", "bogus", raw, out});
-    EXPECT_EQ(result.exitCode, 0) << result.errors;
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(result.errors.empty()) << result.errors;
-    EXPECT_EQ(readTag16(out, TIFFTAG_BITSPERSAMPLE), 8);
-    EXPECT_EQ(readTag16(out, TIFFTAG_PHOTOMETRIC), PHOTOMETRIC_MINISBLACK);
-    EXPECT_EQ(readAllScanlines(out), greyRamp());
+    EXPECT_TRUE(showsUsage(
+        runTool("raw2tiff", {"-w", "16", "-l", "4", option, "bogus", raw, out}),
+        1, Stream::Err, kUsage))
+        << option;
+    EXPECT_FALSE(tifftest::fileExists(out)) << option;
+}
+
+} // namespace
+
+TEST(Raw2TiffCli, InvalidSampleTypeShowsUsage)
+{
+    expectInvalidValueShowsUsage("-d");
+}
+
+TEST(Raw2TiffCli, InvalidPhotometricShowsUsage)
+{
+    expectInvalidValueShowsUsage("-p");
+}
+
+TEST(Raw2TiffCli, InvalidInterleavingShowsUsage)
+{
+    expectInvalidValueShowsUsage("-i");
 }
 
 TEST(Raw2TiffCli, OneOperandShowsUsageAndFails)

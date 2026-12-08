@@ -41,6 +41,7 @@
 #include <vector>
 
 #include <fstream>
+#include <iterator>
 
 #include <memory>
 
@@ -1916,17 +1917,38 @@ TEST(TiffcpCli, InvalidOptionValuesShowUsageAndFail)
     }
 }
 
-TEST(TiffcpCli, NonNumericDirectoryOffsetIsAccepted)
+TEST(TiffcpCli, NonNumericDirectoryOffsetShowsUsage)
 {
-    /* Characterisation: "-o bogus" parses as offset 0, which means
-     * "no offset", and the copy runs normally. */
     tifftest::ScratchFiles scratch;
     const std::string out = scratch.add("tool_tiffcp_cli_offset_out.tif");
-    const ToolResult result = runTool(
-        "tiffcp", {"-o", "bogus", imagePath("minisblack-1c-8b.tiff"), out});
-    EXPECT_EQ(result.exitCode, 0) << result.errors;
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffcp",
+                {"-o", "bogus", imagePath("minisblack-1c-8b.tiff"), out}),
+        1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, TrailingJunkInDirectoryOffsetShowsUsage)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_offset8x_out.tif");
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiffcp",
+                {"-o", "8x", imagePath("minisblack-1c-8b.tiff"), out}),
+        1, tifftest::Stream::Err, kCliUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, LargeDirectoryOffsetIsParsed)
+{
+    /* 2^32 does not fit in a 32-bit long: it must reach
+     * TIFFSetSubDirectory() intact, which then fails for this file. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_offset_big_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp",
+                {"-o", "0x100000000", imagePath("minisblack-1c-8b.tiff"), out}),
+        1, "4294967296"));
 }
 
 TEST(TiffcpCli, OneOperandShowsUsageAndFails)
@@ -1936,16 +1958,80 @@ TEST(TiffcpCli, OneOperandShowsUsageAndFails)
         tifftest::Stream::Err, kCliUsage));
 }
 
-TEST(TiffcpCli, MissingInputFailsAndLeavesOutput)
+TEST(TiffcpCli, MissingInputFailsWithoutOutput)
 {
-    /* Characterisation: the output is created before the input is
-     * opened and is left behind when the input cannot be opened. */
     tifftest::ScratchFiles scratch;
     const std::string out = scratch.add("tool_tiffcp_cli_missing_out.tif");
     EXPECT_TRUE(tifftest::failsWith(
         runTool("tiffcp", {"tool_tiffcp_cli_no_such.tif", out}), 1,
         "tool_tiffcp_cli_no_such.tif"));
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, MissingInputRemovesAnExistingOutputFile)
+{
+    /* Opening the output truncated it, so a failed run removes it rather
+     * than leave an empty TIFF behind. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_existing_out.tif");
+    ASSERT_TRUE(tifftest::writeTextFile(out, "old contents"));
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp", {"tool_tiffcp_cli_no_such.tif", out}), 1,
+        "tool_tiffcp_cli_no_such.tif"));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, MissingInputKeepsAFifoOutput)
+{
+    /* An output that is not a regular file, such as /dev/null, is
+     * never removed. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_fifo_out");
+    if (!tifftest::makeFifo(out))
+    {
+        GTEST_SKIP() << "cannot create a FIFO";
+    }
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp", {"tool_tiffcp_cli_no_such.tif", out}), 1,
+        "tool_tiffcp_cli_no_such.tif"));
+    EXPECT_TRUE(tifftest::isFifo(out));
+}
+
+TEST(TiffcpCli, AppendToNewOutputWithMissingInputCreatesNothing)
+{
+    /* -a with an output that did not exist: the run created it, so it
+     * is removed. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_append_new_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp", {"-a", "tool_tiffcp_cli_no_such.tif", out}), 1,
+        "tool_tiffcp_cli_no_such.tif"));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(TiffcpCli, AppendWithMissingInputKeepsOutput)
+{
+    /* With -a the output is the user's existing file: a failed run must
+     * leave it as it was, not remove it. */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiffcp_cli_append_out.tif");
+    {
+        const ToolResult copy =
+            runTool("tiffcp", {imagePath("minisblack-1c-8b.tiff"), out});
+        ASSERT_EQ(copy.exitCode, 0) << copy.errors;
+    }
+    const auto readAll = [](const std::string &path)
+    {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in),
+                           std::istreambuf_iterator<char>());
+    };
+    const std::string before = readAll(out);
+    ASSERT_FALSE(before.empty());
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiffcp", {"-a", "tool_tiffcp_cli_no_such.tif", out}), 1,
+        "tool_tiffcp_cli_no_such.tif"));
+    EXPECT_EQ(readAll(out), before);
 }
 
 TEST(TiffcpCli, NonTiffInputFails)

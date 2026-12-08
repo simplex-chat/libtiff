@@ -51,6 +51,8 @@ static uint16_t samplesperpixel = 1;
 static uint16_t sampleformat = SAMPLEFORMAT_UINT;
 static uint32_t imagewidth;
 static uint32_t imagelength;
+static int differences;   /* a difference has been reported */
+static int comparefailed; /* the files could not be compared */
 
 static void usage(int code);
 static int tiffcmp(TIFF *, TIFF *);
@@ -63,6 +65,24 @@ static void PrintIntDiff(uint32_t, int, uint32_t, uint32_t, uint32_t);
 static void PrintFloatDiff(uint32_t, int, uint32_t, double, double);
 
 static void leof(const char *, uint32_t, int);
+
+/* Record a difference in the directory tags. */
+static void NoteTagDifference(void) { differences = 1; }
+
+/* Record a difference in the image data, and stop once the number of
+ * differences to list (-z) has been reported. */
+static void NoteDataDifference(void)
+{
+    differences = 1;
+    if (stopondiff > 0)
+    {
+        stopondiff--;
+        if (stopondiff == 0)
+        {
+            exit(1);
+        }
+    }
+}
 
 /*
  * exit with status :
@@ -144,7 +164,11 @@ int main(int argc, char *argv[])
 
     TIFFClose(tif1);
     TIFFClose(tif2);
-    return (0);
+    if (comparefailed)
+    {
+        return (2);
+    }
+    return (differences ? 1 : 0);
 }
 
 static const char usage_info[] =
@@ -155,7 +179,9 @@ static const char usage_info[] =
     "files\n"
     " -z #		list specified number of bytes that differs between "
     "the files\n"
-    " -t		ignore any differences in directory tags\n";
+    " -t		list every difference in the directory tags, and "
+    "compare the "
+    "image data even when tags differ\n";
 
 static void usage(int code)
 {
@@ -170,7 +196,7 @@ static void usage(int code)
     do                                                                         \
     {                                                                          \
         leof(TIFFFileName(tif), row, sample);                                  \
-        goto bad;                                                              \
+        goto bad1;                                                             \
     } while (0)
 
 static int CheckShortTag(TIFF *, TIFF *, int, const char *);
@@ -275,7 +301,7 @@ static int tiffcmp(TIFF *tif1, TIFF *tif2)
                     }
                     if (SeparateCompare(1, s, row, buf2, buf1) < 0)
                     {
-                        goto bad1;
+                        goto bad;
                     }
                 }
             }
@@ -295,7 +321,7 @@ static int tiffcmp(TIFF *tif1, TIFF *tif2)
                     }
                     if (SeparateCompare(0, s, row, buf1, buf2) < 0)
                     {
-                        goto bad1;
+                        goto bad;
                     }
                 }
             }
@@ -315,7 +341,7 @@ static int tiffcmp(TIFF *tif1, TIFF *tif2)
                     }
                     if (ContigCompare(s, row, buf1, buf2, size1) < 0)
                     {
-                        goto bad1;
+                        goto bad;
                     }
                 }
             }
@@ -333,7 +359,7 @@ static int tiffcmp(TIFF *tif1, TIFF *tif2)
                 }
                 if (ContigCompare(-1, row, buf1, buf2, size1) < 0)
                 {
-                    goto bad1;
+                    goto bad;
                 }
             }
             break;
@@ -350,10 +376,7 @@ static int tiffcmp(TIFF *tif1, TIFF *tif2)
     }
     return (1);
 bad:
-    if (stopondiff)
-    {
-        exit(1);
-    }
+    comparefailed = 1;
 bad1:
     if (buf1)
     {
@@ -548,7 +571,10 @@ static int ContigCompare(int sample, uint32_t row, unsigned char *p1,
             }
             else if (sampleformat == SAMPLEFORMAT_IEEEFP)
             {
-                float *pix1 = (float *)p1, *pix2 = (float *)p2;
+                /* Compare the bit patterns, so that identical NaNs are
+                 * equal and +0 and -0 differ, as the stored data do. */
+                const uint32_t *pix1 = (const uint32_t *)p1;
+                const uint32_t *pix2 = (const uint32_t *)p2;
 
                 for (pix = 0; pix < imagewidth; pix++)
                 {
@@ -556,11 +582,13 @@ static int ContigCompare(int sample, uint32_t row, unsigned char *p1,
 
                     for (s = 0; s < samples_to_test; s++)
                     {
-                        if (fabs((double)*pix1 - (double)*pix2) <
-                            0.000000000001)
+                        if (*pix1 != *pix2)
                         {
-                            PrintFloatDiff(row, sample, pix, (double)*pix1,
-                                           (double)*pix2);
+                            float f1, f2;
+                            memcpy(&f1, pix1, sizeof(f1));
+                            memcpy(&f2, pix2, sizeof(f2));
+                            PrintFloatDiff(row, sample, pix, (double)f1,
+                                           (double)f2);
                         }
 
                         pix1++;
@@ -613,10 +641,7 @@ static void PrintIntDiff(uint32_t row, int sample, uint32_t pix, uint32_t w1,
                            ", sample %d: %01" PRIx32 " %01" PRIx32 "\n",
                            row, pix, sample, (w1 >> s) & (uint32_t)mask1,
                            (w2 >> s) & (uint32_t)mask1);
-                    if (--stopondiff == 0)
-                    {
-                        exit(1);
-                    }
+                    NoteDataDifference();
                 }
             }
             break;
@@ -625,28 +650,19 @@ static void PrintIntDiff(uint32_t row, int sample, uint32_t pix, uint32_t w1,
             printf("Scanline %" PRIu32 ", pixel %" PRIu32
                    ", sample %d: %02" PRIx32 " %02" PRIx32 "\n",
                    row, pix, sample, w1, w2);
-            if (--stopondiff == 0)
-            {
-                exit(1);
-            }
+            NoteDataDifference();
             break;
         case 16:
             printf("Scanline %" PRIu32 ", pixel %" PRIu32
                    ", sample %d: %04" PRIx32 " %04" PRIx32 "\n",
                    row, pix, sample, w1, w2);
-            if (--stopondiff == 0)
-            {
-                exit(1);
-            }
+            NoteDataDifference();
             break;
         case 32:
             printf("Scanline %" PRIu32 ", pixel %" PRIu32
                    ", sample %d: %08" PRIx32 " %08" PRIx32 "\n",
                    row, pix, sample, w1, w2);
-            if (--stopondiff == 0)
-            {
-                exit(1);
-            }
+            NoteDataDifference();
             break;
         default:
             break;
@@ -666,10 +682,7 @@ static void PrintFloatDiff(uint32_t row, int sample, uint32_t pix, double w1,
             printf("Scanline %" PRIu32 ", pixel %" PRIu32
                    ", sample %d: %g %g\n",
                    row, pix, sample, w1, w2);
-            if (--stopondiff == 0)
-            {
-                exit(1);
-            }
+            NoteDataDifference();
             break;
         default:
             break;
@@ -697,10 +710,7 @@ static int SeparateCompare(int reversed, int sample, uint32_t row,
             {
                 printf("%02x %02x\n", *cp1, *p2);
             }
-            if (--stopondiff == 0)
-            {
-                exit(1);
-            }
+            NoteDataDifference();
         }
     }
 
@@ -719,6 +729,7 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
         if (!r2)
         {
             printf("%s tag appears only in %s\n", name, TIFFFileName(tif1));
+            NoteTagDifference();
             return (0);
         }
         return (1);
@@ -729,6 +740,7 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
         if (r2)
         {
             printf("%s tag appears only in %s\n", name, TIFFFileName(tif2));
+            NoteTagDifference();
             return (0);
         }
     }
@@ -744,6 +756,7 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
                 case -1:                                                       \
                     return (1);                                                \
                 printf(fmt, name, v1, v2);                                     \
+                NoteTagDifference();                                           \
                 break;                                                         \
             default:                                                           \
                 break;                                                         \
@@ -760,6 +773,7 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
                 case -1:                                                       \
                     return (1);                                                \
                 printf(fmt, name, (double)v1, (double)v2);                     \
+                NoteTagDifference();                                           \
                 break;                                                         \
             default:                                                           \
                 break;                                                         \
@@ -785,6 +799,7 @@ static int CheckShort2Tag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
         if (!r2)
         {
             printf("%s tag appears only in %s\n", name, TIFFFileName(tif1));
+            NoteTagDifference();
             return (0);
         }
         if (v11 == v21 && v12 == v22)
@@ -793,6 +808,7 @@ static int CheckShort2Tag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
         }
         printf("%s: <%" PRIu16 ",%" PRIu16 "> <%" PRIu16 ",%" PRIu16 ">\n",
                name, v11, v12, v21, v22);
+        NoteTagDifference();
     }
     else
     {
@@ -800,6 +816,7 @@ static int CheckShort2Tag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
         if (r2)
         {
             printf("%s tag appears only in %s\n", name, TIFFFileName(tif2));
+            NoteTagDifference();
         }
         else
         {
@@ -822,6 +839,7 @@ static int CheckShortArrayTag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
         if (!r2)
         {
             printf("%s tag appears only in %s\n", name, TIFFFileName(tif1));
+            NoteTagDifference();
             return (0);
         }
         if (n1 == n2)
@@ -852,11 +870,13 @@ static int CheckShortArrayTag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
                 printf("%s%" PRIu16, sep, a2[i]), sep = ",";
             }
             printf(">\n");
+            NoteTagDifference();
         }
         else
         {
-            printf("%s: %" PRIu16 " items in %s, %" PRIu16 " items in %s", name,
-                   n1, TIFFFileName(tif1), n2, TIFFFileName(tif2));
+            printf("%s: %" PRIu16 " items in %s, %" PRIu16 " items in %s\n",
+                   name, n1, TIFFFileName(tif1), n2, TIFFFileName(tif2));
+            NoteTagDifference();
         }
     }
     else
@@ -865,6 +885,7 @@ static int CheckShortArrayTag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
         if (r2)
         {
             printf("%s tag appears only in %s\n", name, TIFFFileName(tif2));
+            NoteTagDifference();
         }
         else
         {
@@ -894,7 +915,8 @@ static int CheckStringTag(TIFF *tif1, TIFF *tif2, int tag, const char *name)
 
 static void leof(const char *name, uint32_t row, int s)
 {
-
+    /* A file that ends early differs from the other. */
+    differences = 1;
     printf("%s: EOF at scanline %" PRIu32, name, row);
     if (s >= 0)
     {

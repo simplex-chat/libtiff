@@ -34,6 +34,7 @@
 #include <unistd.h>
 #endif
 
+#include "tiff_tools.h"
 #include "tiffio.h"
 
 #ifndef EXIT_SUCCESS
@@ -71,6 +72,7 @@ static int processCompressOptions(char *);
 int main(int argc, char *argv[])
 {
     uint16_t bitspersample, shortv;
+    int outremovable;
     uint32_t imagewidth, imagelength;
     uint16_t config = PLANARCONFIG_CONTIG;
     uint32_t rowsperstrip = (uint32_t)-1;
@@ -159,6 +161,7 @@ int main(int argc, char *argv[])
         TIFFClose(in);
         return (EXIT_FAILURE);
     }
+    outremovable = TIFFToolsOutputRemovable(argv[optind + 1], 0);
     out = TIFFOpen(argv[optind + 1], "w");
     if (out == NULL)
     {
@@ -230,19 +233,31 @@ int main(int argc, char *argv[])
         unsigned char *ibuf, *obuf;
         unsigned char *pp;
         uint32_t x;
+        int ok = 1;
         tmsize_t tss_in = TIFFScanlineSize(in);
         tmsize_t tss_out = TIFFScanlineSize(out);
-        if (tss_out / tss_in < 3)
+        /* The number of output samples written from each input sample:
+         * three (RGB) in each contiguous scanline, one per plane when
+         * the planes are separate. */
+        const tmsize_t out_per_in = (config == PLANARCONFIG_CONTIG) ? 3 : 1;
+        if (tss_in < (tmsize_t)imagewidth ||
+            tss_out / out_per_in < (tmsize_t)imagewidth)
         {
             /*
              * BUG 2750: The following code does not know about chroma
-             * subsampling of JPEG data. It assumes that the output buffer is 3x
-             * the length of the input buffer due to exploding the palette into
-             * RGB tuples. If this assumption is incorrect, it could lead to a
-             * buffer overflow. Go ahead and fail now to prevent that.
+             * subsampling of JPEG data. It assumes that the output buffer is
+             * large enough to hold the palette exploded into RGB samples. If
+             * this assumption is incorrect, it could lead to a buffer
+             * overflow. Go ahead and fail now to prevent that.
              */
             fprintf(stderr, "Could not determine correct image size for "
                             "output. Exiting.\n");
+            TIFFClose(in);
+            TIFFClose(out);
+            if (outremovable)
+            {
+                (void)remove(argv[optind + 1]);
+            }
             return EXIT_FAILURE;
         }
         ibuf = (unsigned char *)_TIFFmalloc(tss_in);
@@ -254,16 +269,21 @@ int main(int argc, char *argv[])
             _TIFFfree(obuf);
             TIFFClose(in);
             TIFFClose(out);
+            if (outremovable)
+            {
+                (void)remove(argv[optind + 1]);
+            }
             return EXIT_FAILURE;
         }
         switch (config)
         {
             case PLANARCONFIG_CONTIG:
-                for (row = 0; row < imagelength; row++)
+                for (row = 0; ok && row < imagelength; row++)
                 {
-                    if (!TIFFReadScanline(in, ibuf, row, 0))
+                    if (TIFFReadScanline(in, ibuf, row, 0) < 0)
                     {
-                        goto done;
+                        ok = 0;
+                        break;
                     }
                     pp = obuf;
                     for (x = 0; x < imagewidth; x++)
@@ -274,51 +294,56 @@ int main(int argc, char *argv[])
                     }
                     if (TIFFWriteScanline(out, obuf, row, 0) < 0)
                     {
-                        goto done;
+                        ok = 0;
                     }
                 }
                 break;
             case PLANARCONFIG_SEPARATE:
-                for (row = 0; row < imagelength; row++)
+            {
+                /* Write each plane in turn: the scanlines of a plane go
+                 * to its own strips, which must be written in order. */
+                const uint16_t *maps[3];
+                uint16_t s;
+                maps[0] = rmap;
+                maps[1] = gmap;
+                maps[2] = bmap;
+                for (s = 0; ok && s < 3; s++)
                 {
-                    if (!TIFFReadScanline(in, ibuf, row, 0))
+                    for (row = 0; ok && row < imagelength; row++)
                     {
-                        goto done;
-                    }
-                    for (pp = obuf, x = 0; x < imagewidth; x++)
-                    {
-                        *pp++ = (unsigned char)rmap[ibuf[x]];
-                    }
-                    if (TIFFWriteScanline(out, obuf, row, 0) < 0)
-                    {
-                        goto done;
-                    }
-                    for (pp = obuf, x = 0; x < imagewidth; x++)
-                    {
-                        *pp++ = (unsigned char)gmap[ibuf[x]];
-                    }
-                    if (TIFFWriteScanline(out, obuf, row, 0) < 0)
-                    {
-                        goto done;
-                    }
-                    for (pp = obuf, x = 0; x < imagewidth; x++)
-                    {
-                        *pp++ = (unsigned char)bmap[ibuf[x]];
-                    }
-                    if (TIFFWriteScanline(out, obuf, row, 0) < 0)
-                    {
-                        goto done;
+                        if (TIFFReadScanline(in, ibuf, row, 0) < 0)
+                        {
+                            ok = 0;
+                            break;
+                        }
+                        for (pp = obuf, x = 0; x < imagewidth; x++)
+                        {
+                            *pp++ = (unsigned char)maps[s][ibuf[x]];
+                        }
+                        if (TIFFWriteScanline(out, obuf, row, s) < 0)
+                        {
+                            ok = 0;
+                        }
                     }
                 }
                 break;
+            }
             default:
                 break;
         }
         _TIFFfree(ibuf);
         _TIFFfree(obuf);
+        TIFFClose(in);
+        if (!ok)
+        {
+            TIFFClose(out);
+            if (outremovable)
+            {
+                (void)remove(argv[optind + 1]);
+            }
+            return EXIT_FAILURE;
+        }
     }
-done:
-    TIFFClose(in);
     TIFFClose(out);
     return EXIT_SUCCESS;
 }

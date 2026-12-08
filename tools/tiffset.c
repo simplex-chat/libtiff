@@ -29,6 +29,7 @@
 
 #include "tif_config.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,6 +89,11 @@ static const char usageMsg[] =
     "limit. Must be first parameter.\n"
     " -h  this help screen\n"
     " The options can be repeated and are processed sequentially.\n";
+
+static int IsHelpOption(const char *arg)
+{
+    return strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0;
+}
 
 static void usage(int code)
 {
@@ -187,6 +193,18 @@ int main(int argc, char *argv[])
     {
         usage(EXIT_FAILURE);
     }
+    /* The last argument is the file, which is opened before the options
+     * are processed; so look for a help request, or an option given
+     * without a file, first. */
+    if (IsHelpOption(argv[1]) || IsHelpOption(argv[argc - 1]))
+    {
+        usage(EXIT_SUCCESS);
+    }
+    if (argc == 2 && argv[1][0] == '-' && argv[1][1] != '\0')
+    {
+        fprintf(stderr, "Missing file name after %s.\n", argv[1]);
+        usage(EXIT_FAILURE);
+    }
 
     tiff = TIFFOpen(argv[argc - 1], "r+");
     if (tiff == NULL)
@@ -235,6 +253,7 @@ int main(int argc, char *argv[])
             if (TIFFUnsetField(tiff, TIFFFieldTag(fip)) != 1)
             {
                 fprintf(stderr, "Failed to unset %s\n", TIFFFieldName(fip));
+                return EXIT_FAILURE;
             }
             arg_index++;
         }
@@ -249,7 +268,7 @@ int main(int argc, char *argv[])
 
             if (!fip)
             {
-                return 3;
+                return EXIT_FAILURE;
             }
 
             arg_index++;
@@ -265,6 +284,7 @@ int main(int argc, char *argv[])
                     {
                         fprintf(stderr, "Failed to set %s=%s\n",
                                 TIFFFieldName(fip), argv[arg_index]);
+                        return EXIT_FAILURE;
                     }
                 }
                 else
@@ -274,6 +294,7 @@ int main(int argc, char *argv[])
                     {
                         fprintf(stderr, "Failed to set %s=%s\n",
                                 TIFFFieldName(fip), argv[arg_index]);
+                        return EXIT_FAILURE;
                     }
                 }
             }
@@ -572,6 +593,7 @@ int main(int argc, char *argv[])
                 if (ret != 1)
                 {
                     fprintf(stderr, "Failed to set %s\n", TIFFFieldName(fip));
+                    return EXIT_FAILURE;
                 }
                 /* Leave arg_index at the last value, which the loop steps
                  * past, so that a following option is not skipped. */
@@ -608,8 +630,8 @@ int main(int argc, char *argv[])
             fp = fopen(argv[arg_index], "rt");
             if (fp == NULL)
             {
-                perror(argv[arg_index]);
-                continue;
+                fprintf(stderr, "%s: %s\n", argv[arg_index], strerror(errno));
+                return EXIT_FAILURE;
             }
 
             /* Get file size and enlarge it for some space in buffer.
@@ -630,14 +652,14 @@ int main(int argc, char *argv[])
                     "Contents of %s is too large to store in an ASCII tag.\n",
                     argv[arg_index]);
                 fclose(fp);
-                continue;
+                return EXIT_FAILURE;
             }
             text = (char *)limitMalloc((tmsize_t)fsize);
             if (text == NULL)
             {
                 fprintf(stderr, "Memory allocation error\n");
                 fclose(fp);
-                continue;
+                return EXIT_FAILURE;
             }
             len = fread(text, 1, (size_t)(fsize - 1), fp);
             text[len] = '\0';
@@ -657,6 +679,8 @@ int main(int argc, char *argv[])
             {
                 fprintf(stderr, "Failed to set %s from file %s\n",
                         TIFFFieldName(fip), argv[arg_index]);
+                _TIFFfree(text);
+                return EXIT_FAILURE;
             }
 
             _TIFFfree(text);
@@ -670,8 +694,7 @@ int main(int argc, char *argv[])
                 usage(EXIT_FAILURE);
             }
         }
-        else if (strcmp(argv[arg_index], "-h") == 0 ||
-                 strcmp(argv[arg_index], "--help") == 0)
+        else if (IsHelpOption(argv[arg_index]))
         {
             usage(EXIT_SUCCESS);
         }
@@ -685,7 +708,11 @@ int main(int argc, char *argv[])
         }
     }
 
-    TIFFRewriteDirectory(tiff);
+    if (!TIFFRewriteDirectory(tiff))
+    {
+        /* TIFFRewriteDirectory() has reported the error. */
+        return EXIT_FAILURE;
+    }
     TIFFClose(tiff);
     return EXIT_SUCCESS;
 }

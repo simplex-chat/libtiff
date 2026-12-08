@@ -2,17 +2,11 @@
  * Black-box tests of the tiffcmp command-line tool (tools/tiffcmp.c), run
  * as a child process through tool_runner.h.
  *
- * tiffcmp documents its exit status as 0 when the files are the same, 1
- * when they differ and 2 on error.  The tests characterise what it does,
- * which departs from that in several places (each pinned with a comment):
- *
- *  - a difference in the basic geometry (BitsPerSample,
- *    SamplesPerPixel, ImageWidth) or in a compared tag is printed, but the
- *    exit status is 0, and a tag difference skips the data comparison;
- *  - with -l, or -z N and fewer than N differences, differing image
- *    data still exits 0;
- *  - for IEEE floating-point samples the comparison is inverted, so
- *    it prints the samples that are equal and none that differ.
+ * tiffcmp's exit status is 0 when the files are the same, 1 when any
+ * difference is found (in the basic geometry, in a compared tag or in the
+ * image data, whether or not -l, -z or -t is given) and 2 when the files
+ * cannot be compared.  A tag difference skips the data comparison unless
+ * -t is given.
  *
  * Input files are written with libtiff as "tool_tiffcmp_<test>_*" in the
  * working directory and removed before and after each test.
@@ -56,6 +50,22 @@ struct Page
     std::vector<uint8_t> data; /* kWidth * kLength samples, raw bytes */
     std::string description;   /* ImageDescription; omitted when empty */
 };
+
+/* A 64-bit unsigned page whose samples are 1, 2, ...  tiffcmp cannot
+ * compare 64-bit samples. */
+Page longPage()
+{
+    Page page;
+    page.bitsPerSample = 64;
+    page.data.resize(static_cast<size_t>(kWidth) * kLength * sizeof(uint64_t));
+    for (uint32_t i = 0; i < kWidth * kLength; i++)
+    {
+        const uint64_t value = i + 1;
+        std::memcpy(page.data.data() + i * sizeof(uint64_t), &value,
+                    sizeof(uint64_t));
+    }
+    return page;
+}
 
 /* An 8-bit page whose samples are 0x10, 0x11, ... */
 Page bytePage()
@@ -166,7 +176,12 @@ TEST(TiffcmpCli, NoArgumentsShowsUsageAndExitsTwo)
 
 TEST(TiffcmpCli, HelpPrintsUsageOnStdoutAndSucceeds)
 {
-    EXPECT_TRUE(showsUsage(runTool("tiffcmp", {"-h"}), 0, Stream::Out, kUsage));
+    const ToolResult result = runTool("tiffcmp", {"-h"});
+    EXPECT_TRUE(showsUsage(result, 0, Stream::Out, kUsage));
+    /* -t lists every tag difference; it does not ignore them. */
+    EXPECT_TRUE(contains(result.output, "-t\t\tlist every difference in the "
+                                        "directory tags"))
+        << result.output;
 }
 
 TEST(TiffcmpCli, UnknownOptionShowsUsageAndExitsTwo)
@@ -239,17 +254,15 @@ TEST(TiffcmpCompare, PixelDifferenceExitsOneAtTheFirstDifference)
     EXPECT_EQ(countLines(result.output, "Scanline"), 1u) << result.output;
 }
 
-TEST(TiffcmpCompare, ListAllDifferencesWithLExitsZero)
+TEST(TiffcmpCompare, ListAllDifferencesWithLExitsOne)
 {
-    /* Characterisation: -l lists every difference, but then the
-     * comparison completes normally and the exit status is 0. */
     ScratchFiles scratch;
     Page changed = bytePage();
     changed.data[1] = 0x99;
     changed.data[6] = 0x98;
     const FilePair files = writePair(scratch, "listall", bytePage(), changed);
     const ToolResult result = runTool("tiffcmp", {"-l", files.a, files.b});
-    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_EQ(result.exitCode, 1);
     EXPECT_FALSE(result.signalled);
     EXPECT_TRUE(contains(result.output, "Scanline 0, pixel 1, sample 0: 11 99"))
         << result.output;
@@ -272,18 +285,17 @@ TEST(TiffcmpCompare, ZLimitsReportedDifferences)
     EXPECT_FALSE(two.signalled);
     EXPECT_EQ(countLines(two.output, "Scanline"), 2u) << two.output;
 
-    /* Characterisation: a limit above the number of differences
-     * lists them all and exits 0. */
+    /* A limit above the number of differences lists them all. */
     const ToolResult five = runTool("tiffcmp", {"-z", "5", files.a, files.b});
-    EXPECT_EQ(five.exitCode, 0);
+    EXPECT_EQ(five.exitCode, 1);
     EXPECT_FALSE(five.signalled);
     EXPECT_EQ(countLines(five.output, "Scanline"), 3u) << five.output;
 }
 
-TEST(TiffcmpCompare, TagDifferenceIsReportedButExitsZero)
+TEST(TiffcmpCompare, TagDifferenceExitsOne)
 {
-    /* Characterisation: a differing tag is printed, but the exit
-     * status is 0, and the image data is not compared at all. */
+    /* Without -t the image data is not compared after a tag
+     * difference. */
     ScratchFiles scratch;
     Page first = bytePage();
     first.description = "first";
@@ -292,7 +304,7 @@ TEST(TiffcmpCompare, TagDifferenceIsReportedButExitsZero)
     second.data[1] = 0x99;
     const FilePair files = writePair(scratch, "tag", first, second);
     const ToolResult result = runTool("tiffcmp", {files.a, files.b});
-    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_EQ(result.exitCode, 1);
     EXPECT_FALSE(result.signalled);
     EXPECT_TRUE(contains(result.output, "ImageDescription")) << result.output;
     EXPECT_EQ(countLines(result.output, "Scanline"), 0u) << result.output;
@@ -315,14 +327,12 @@ TEST(TiffcmpCompare, TOptionComparesDataPastATagDifference)
         << result.output;
 }
 
-TEST(TiffcmpCompare, SamplesPerPixelMismatchIsReportedButExitsZero)
+TEST(TiffcmpCompare, SamplesPerPixelMismatchExitsOne)
 {
-    /* Characterisation: printed, but the exit status is 0 rather than
-     * the documented 1. */
     const ToolResult result =
         runTool("tiffcmp", {imagePath("rgb-3c-8b.tiff"),
                             imagePath("minisblack-1c-8b.tiff")});
-    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_EQ(result.exitCode, 1);
     EXPECT_FALSE(result.signalled);
     EXPECT_TRUE(contains(result.output, "SamplesPerPixel: 3 1"))
         << result.output;
@@ -342,12 +352,8 @@ TEST(TiffcmpCompare, ExtraDirectoryExitsOne)
         << result.output;
 }
 
-TEST(TiffcmpCompare, FloatComparisonReportsEqualSamples)
+TEST(TiffcmpCompare, FloatComparisonReportsDifferingSamples)
 {
-    /* Characterisation: for IEEE float data the per-sample test is
-     * inverted (|a - b| < 1e-12), so once a scanline differs tiffcmp
-     * prints the samples that are equal and skips the one that differs.
-     * -l lists every such sample; the exit status is not pinned here. */
     ScratchFiles scratch;
     Page changed = floatPage();
     const float different = 100.0f;
@@ -355,9 +361,43 @@ TEST(TiffcmpCompare, FloatComparisonReportsEqualSamples)
                 sizeof(float)); /* row 0, pixel 2 */
     const FilePair files = writePair(scratch, "float", floatPage(), changed);
     const ToolResult result = runTool("tiffcmp", {"-l", files.a, files.b});
+    EXPECT_EQ(result.exitCode, 1);
     EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(contains(result.output, "Scanline 0, pixel 0, sample 0"))
+    EXPECT_TRUE(contains(result.output, "Scanline 0, pixel 2, sample 0: 3 100"))
         << result.output;
-    EXPECT_FALSE(contains(result.output, "Scanline 0, pixel 2, sample 0"))
-        << result.output;
+    EXPECT_EQ(countLines(result.output, "Scanline"), 1u) << result.output;
+}
+
+TEST(TiffcmpCompare, IdenticalFloatFilesExitZero)
+{
+    ScratchFiles scratch;
+    const FilePair files =
+        writePair(scratch, "floatsame", floatPage(), floatPage());
+    const ToolResult result = runTool("tiffcmp", {files.a, files.b});
+    EXPECT_EQ(result.exitCode, 0);
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(result.output.empty()) << result.output;
+}
+
+TEST(TiffcmpCompare, UnsupportedBitDepthExitsTwo)
+{
+    ScratchFiles scratch;
+    Page changed = longPage();
+    changed.data[0] = 0x7f;
+    const FilePair files = writePair(scratch, "long", longPage(), changed);
+    for (const bool listAll : {false, true})
+    {
+        std::vector<std::string> args;
+        if (listAll)
+        {
+            args.emplace_back("-l");
+        }
+        args.push_back(files.a);
+        args.push_back(files.b);
+        const ToolResult result = runTool("tiffcmp", args);
+        EXPECT_EQ(result.exitCode, 2) << "-l: " << listAll;
+        EXPECT_FALSE(result.signalled);
+        EXPECT_TRUE(contains(result.errors, "Bit depth 64 is not supported"))
+            << result.errors;
+    }
 }

@@ -2,6 +2,10 @@
  * Black-box tests of the tiff2pdf command-line tool (tools/tiff2pdf.c),
  * run as a child process through tool_runner.h.
  *
+ * The CLI and conversion tests check the command line, and that a
+ * conversion prints no diagnostics, for single-page, multi-page and tiled
+ * input.
+ *
  * These tests replace:
  *  - tiff2pdf.sh / add_stdout_test(tiff2pdf)  -> Tiff2PdfSmoke, upgraded
  *    from exit-status-only to pinning the PDF header and trailer on the
@@ -571,33 +575,125 @@ TEST(Tiff2PdfCli, MissingOptionValueShowsUsageAndFails)
                                      tifftest::Stream::Err, kCliUsage));
 }
 
-TEST(Tiff2PdfCli, UnknownPaperSizeIsIgnored)
+TEST(Tiff2PdfCli, UnknownPaperSizeFails)
 {
-    /* Characterisation: an unknown -p paper size is a warning and
-     * the conversion runs with the default page size. */
     tifftest::ScratchFiles scratch;
     const std::string out = scratch.add("tool_tiff2pdf_cli_paper_out.pdf");
     const ToolResult result =
         runTool("tiff2pdf",
                 {"-p", "bogus", "-o", out, imagePath("minisblack-1c-8b.tiff")});
-    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_EQ(result.exitCode, 1) << result.errors;
     EXPECT_FALSE(result.signalled);
     EXPECT_TRUE(tifftest::contains(result.errors, "Unknown paper size BOGUS"))
         << result.errors;
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
-TEST(Tiff2PdfCli, SuccessfulRunWarnsAboutAnIfdLoop)
+TEST(Tiff2PdfCli, SuccessfulRunIsQuiet)
 {
-    /* Characterisation: every conversion prints a spurious libtiff
-     * warning from closing tiff2pdf's output TIFF handle. */
     tifftest::ScratchFiles scratch;
-    const std::string out = scratch.add("tool_tiff2pdf_cli_warning_out.pdf");
+    const std::string out = scratch.add("tool_tiff2pdf_cli_quiet_out.pdf");
     const ToolResult result =
         runTool("tiff2pdf", {"-o", out, imagePath("minisblack-1c-8b.tiff")});
     EXPECT_EQ(result.exitCode, 0) << result.errors;
-    EXPECT_TRUE(tifftest::contains(result.errors, "might cause an IFD loop"))
-        << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(result.errors.empty()) << result.errors;
+}
+
+namespace
+{
+
+/* Write @p pages 8-bit greyscale 32x32 pages to @p path, tiled 16x16
+ * when @p tiled, else in one strip. */
+void writeGreyPages(const std::string &path, int pages, bool tiled)
+{
+    constexpr uint32_t kSide = 32;
+    constexpr uint32_t kTile = 16;
+    TIFF *tif = TIFFOpen(path.c_str(), "w");
+    ASSERT_NE(tif, nullptr) << path;
+    for (int page = 0; page < pages; page++)
+    {
+        TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kSide);
+        TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kSide);
+        TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8);
+        TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 1);
+        TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK);
+        TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_NONE);
+        std::vector<uint8_t> data(static_cast<size_t>(kSide) * kSide);
+        for (size_t i = 0; i < data.size(); i++)
+        {
+            data[i] = static_cast<uint8_t>(i + static_cast<size_t>(page));
+        }
+        if (tiled)
+        {
+            TIFFSetField(tif, TIFFTAG_TILEWIDTH, kTile);
+            TIFFSetField(tif, TIFFTAG_TILELENGTH, kTile);
+            std::vector<uint8_t> tile(static_cast<size_t>(kTile) * kTile);
+            for (uint32_t ty = 0; ty < kSide; ty += kTile)
+            {
+                for (uint32_t tx = 0; tx < kSide; tx += kTile)
+                {
+                    for (uint32_t y = 0; y < kTile; y++)
+                    {
+                        for (uint32_t x = 0; x < kTile; x++)
+                        {
+                            tile[static_cast<size_t>(y) * kTile + x] =
+                                data[static_cast<size_t>(ty + y) * kSide + tx +
+                                     x];
+                        }
+                    }
+                    ASSERT_EQ(TIFFWriteTile(tif, tile.data(), tx, ty, 0, 0),
+                              static_cast<tmsize_t>(tile.size()));
+                }
+            }
+        }
+        else
+        {
+            TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, kSide);
+            ASSERT_EQ(TIFFWriteEncodedStrip(tif, 0, data.data(),
+                                            static_cast<tmsize_t>(data.size())),
+                      static_cast<tmsize_t>(data.size()));
+        }
+        ASSERT_EQ(TIFFWriteDirectory(tif), 1);
+    }
+    TIFFClose(tif);
+}
+
+} // namespace
+
+TEST(Tiff2PdfConvert, MultiPageInputIsQuiet)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string in = scratch.add("tool_tiff2pdf_multi_in.tif");
+    const std::string out = scratch.add("tool_tiff2pdf_multi_out.pdf");
+    writeGreyPages(in, 2, false);
+    const ToolResult result = runTool("tiff2pdf", {"-o", out, in});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(result.errors.empty()) << result.errors;
+    EXPECT_TRUE(tifftest::contains(slurpFile(out), "/Count 2")) << out;
+}
+
+TEST(Tiff2PdfConvert, TiledInputIsQuiet)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string in = scratch.add("tool_tiff2pdf_tiled_in.tif");
+    const std::string out = scratch.add("tool_tiff2pdf_tiled_out.pdf");
+    writeGreyPages(in, 2, true);
+    const ToolResult result = runTool("tiff2pdf", {"-o", out, in});
+    EXPECT_EQ(result.exitCode, 0) << result.errors;
+    EXPECT_FALSE(result.signalled);
+    EXPECT_TRUE(result.errors.empty()) << result.errors;
+    const std::string pdf = slurpFile(out);
+    EXPECT_TRUE(tifftest::contains(pdf, "/Count 2")) << out;
+    /* One image XObject per tile: 2 pages of 4 tiles. */
+    size_t images = 0;
+    for (size_t at = pdf.find("/Subtype /Image"); at != std::string::npos;
+         at = pdf.find("/Subtype /Image", at + 1))
+    {
+        images++;
+    }
+    EXPECT_EQ(images, 8u);
 }
 
 TEST(Tiff2PdfCli, TwoInputsShowUsageAndFail)

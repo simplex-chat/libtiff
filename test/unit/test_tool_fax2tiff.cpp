@@ -137,21 +137,39 @@ TEST(Fax2TiffCli, MissingOptionValueShowsUsageAndFails)
     }
 }
 
-TEST(Fax2TiffCli, MissingInputExitsZeroAndCreatesOutput)
+TEST(Fax2TiffCli, MissingInputFailsWithoutOutput)
 {
-    /* Characterisation: the unreadable input is reported and
-     * skipped, the (empty) output is still created, and the exit status
-     * is 0. */
     tifftest::ScratchFiles scratch;
     const std::string out = scratch.add("tool_fax2tiff_cli_missing_out.tif");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("fax2tiff", {"-o", out, "tool_fax2tiff_cli_no_such.g3"}), 1,
+        "tool_fax2tiff_cli_no_such.g3: Can not open"));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Fax2TiffCli, MissingInputKeepsAFifoOutput)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_fax2tiff_cli_fifo_out");
+    if (!tifftest::makeFifo(out))
+    {
+        GTEST_SKIP() << "cannot create a FIFO";
+    }
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("fax2tiff", {"-o", out, "tool_fax2tiff_cli_no_such.g3"}), 1,
+        "tool_fax2tiff_cli_no_such.g3: Can not open"));
+    EXPECT_TRUE(tifftest::isFifo(out));
+}
+
+TEST(Fax2TiffCli, UsageErrorAfterOutputOptionCreatesNothing)
+{
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_fax2tiff_cli_usage_out.tif");
     const ToolResult result =
-        runTool("fax2tiff", {"-o", out, "tool_fax2tiff_cli_no_such.g3"});
-    EXPECT_EQ(result.exitCode, 0);
+        runTool("fax2tiff", {"-o", out, "-Q", "tool_fax2tiff_cli_in.g3"});
+    EXPECT_NE(result.exitCode, 0);
     EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(tifftest::contains(
-        result.errors, "tool_fax2tiff_cli_no_such.g3: Can not open"))
-        << result.errors;
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
 TEST(Fax2TiffCli, UnwritableOutputFails)

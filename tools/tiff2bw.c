@@ -196,7 +196,7 @@ int main(int argc, char *argv[])
     RED = PCT(red_percent);
     GREEN = PCT(green_percent);
     BLUE = PCT(blue_percent);
-    if (argc - optind < 2)
+    if (argc - optind != 2)
     {
         usage(EXIT_FAILURE);
     }

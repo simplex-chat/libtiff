@@ -69,6 +69,7 @@ static void usage(int code);
 int main(int argc, char *argv[])
 {
     TIFF *in, *out;
+    int outremovable;
     int c;
 #if !HAVE_DECL_OPTARG
     extern int optind;
@@ -157,6 +158,7 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
     TIFFOpenOptionsSetMaxSingleMemAlloc(opts, maxMalloc);
+    outremovable = TIFFToolsOutputRemovable(argv[argc - 1], 0);
     out = TIFFOpenExt(argv[argc - 1], bigtiff_output ? "w8" : "w", opts);
     if (out == NULL)
     {
@@ -167,20 +169,32 @@ int main(int argc, char *argv[])
     for (; optind < argc - 1; optind++)
     {
         in = TIFFOpenExt(argv[optind], "r", opts);
-        if (in != NULL)
+        if (in == NULL)
         {
-            do
+            /* TIFFOpenExt() has reported the error. */
+            TIFFClose(out);
+            if (outremovable)
             {
-                if (!tiffcvt(in, out) || !TIFFWriteDirectory(out))
-                {
-                    TIFFClose(out);
-                    TIFFClose(in);
-                    TIFFOpenOptionsFree(opts);
-                    return (1);
-                }
-            } while (TIFFReadDirectory(in));
-            TIFFClose(in);
+                (void)remove(argv[argc - 1]);
+            }
+            TIFFOpenOptionsFree(opts);
+            return (EXIT_FAILURE);
         }
+        do
+        {
+            if (!tiffcvt(in, out) || !TIFFWriteDirectory(out))
+            {
+                TIFFClose(out);
+                TIFFClose(in);
+                if (outremovable)
+                {
+                    (void)remove(argv[argc - 1]);
+                }
+                TIFFOpenOptionsFree(opts);
+                return (EXIT_FAILURE);
+            }
+        } while (TIFFReadDirectory(in));
+        TIFFClose(in);
     }
     TIFFOpenOptionsFree(opts);
     TIFFClose(out);

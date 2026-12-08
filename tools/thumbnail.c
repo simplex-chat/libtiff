@@ -34,6 +34,7 @@
 #include <unistd.h>
 #endif
 
+#include "tiff_tools.h"
 #include "tiffio.h"
 #include "tiffiop.h"
 
@@ -81,6 +82,7 @@ int main(int argc, char *argv[])
 {
     TIFF *in;
     TIFF *out;
+    int outremovable;
     int c;
     long v;
 
@@ -90,7 +92,7 @@ int main(int argc, char *argv[])
         {
             case 'w':
                 v = strtol(optarg, NULL, 0);
-                if (v < 0)
+                if (v <= 0)
                 {
                     usage(EXIT_FAILURE);
                 }
@@ -98,21 +100,45 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 v = strtol(optarg, NULL, 0);
-                if (v < 0)
+                if (v <= 0)
                 {
                     usage(EXIT_FAILURE);
                 }
                 tnh = (uint32_t)v;
                 break;
             case 'c':
-                contrast = streq(optarg, "exp50")    ? EXP50
-                           : streq(optarg, "exp60")  ? EXP60
-                           : streq(optarg, "exp70")  ? EXP70
-                           : streq(optarg, "exp80")  ? EXP80
-                           : streq(optarg, "exp90")  ? EXP90
-                           : streq(optarg, "exp")    ? EXP
-                           : streq(optarg, "linear") ? LINEAR
-                                                     : EXP;
+                if (streq(optarg, "exp50"))
+                {
+                    contrast = EXP50;
+                }
+                else if (streq(optarg, "exp60"))
+                {
+                    contrast = EXP60;
+                }
+                else if (streq(optarg, "exp70"))
+                {
+                    contrast = EXP70;
+                }
+                else if (streq(optarg, "exp80"))
+                {
+                    contrast = EXP80;
+                }
+                else if (streq(optarg, "exp90"))
+                {
+                    contrast = EXP90;
+                }
+                else if (streq(optarg, "exp"))
+                {
+                    contrast = EXP;
+                }
+                else if (streq(optarg, "linear"))
+                {
+                    contrast = LINEAR;
+                }
+                else
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             default:
                 usage(EXIT_FAILURE);
@@ -123,25 +149,24 @@ int main(int argc, char *argv[])
         usage(EXIT_FAILURE);
     }
 
-    out = TIFFOpen(argv[optind + 1], "w");
-    if (out == NULL)
+    uint32_t thumbsize =
+        _TIFFMultiply32(NULL, tnw, tnh, "allocating thumbnail buffer");
+    if (thumbsize == 0)
     {
-        return 2;
+        /* _TIFFMultiply32() has reported the overflow. */
+        return EXIT_FAILURE;
     }
+
     in = TIFFOpen(argv[optind], "r");
     if (in == NULL)
     {
-        TIFFClose(out);
-        return 2;
+        return EXIT_FAILURE;
     }
-
-    uint32_t thumbsize =
-        _TIFFMultiply32(NULL, tnw, tnh, "allocating thumbnail buffer");
-
-    if (thumbsize == 0)
+    outremovable = TIFFToolsOutputRemovable(argv[optind + 1], 0);
+    out = TIFFOpen(argv[optind + 1], "w");
+    if (out == NULL)
     {
         TIFFClose(in);
-        TIFFClose(out);
         return EXIT_FAILURE;
     }
 
@@ -152,6 +177,10 @@ int main(int argc, char *argv[])
                   "Can't allocate space for thumbnail buffer.");
         TIFFClose(in);
         TIFFClose(out);
+        if (outremovable)
+        {
+            (void)remove(argv[optind + 1]);
+        }
         return EXIT_FAILURE;
     }
 
@@ -177,6 +206,10 @@ int main(int argc, char *argv[])
 bad:
     TIFFClose(in);
     TIFFClose(out);
+    if (outremovable)
+    {
+        (void)remove(argv[optind + 1]);
+    }
     _TIFFfree(thumbnail);
     return EXIT_FAILURE;
 }
@@ -497,13 +530,13 @@ static int cpIFD(TIFF *in, TIFF *out)
 }
 
 static uint16_t photometric;  /* current photometric of raster */
-static uint16_t filterWidth;  /* filter width in pixels */
 static uint32_t stepSrcWidth; /* src image stepping width */
 static uint32_t stepDstWidth; /* dest stepping width */
 static uint8_t *src0;         /* horizontal bit stepping (start) */
-static uint8_t *src1;         /* horizontal bit stepping (middle) */
+static uint16_t *src1;        /* horizontal bit stepping (middle) */
 static uint8_t *src2;         /* horizontal bit stepping (end) */
 static uint32_t *rowoff;      /* row offset for stepping */
+static uint32_t *winwidth;    /* filter window width in pixels */
 static uint8_t cmap[256];     /* colormap indexes */
 static uint8_t bits[256];     /* count of bits set */
 
@@ -629,18 +662,20 @@ static void initScale(void)
 {
     src0 =
         (uint8_t *)_TIFFCheckMalloc(NULL, tnw, sizeof(uint8_t), "scale table");
-    src1 =
-        (uint8_t *)_TIFFCheckMalloc(NULL, tnw, sizeof(uint8_t), "scale table");
+    src1 = (uint16_t *)_TIFFCheckMalloc(NULL, tnw, sizeof(uint16_t),
+                                        "scale table");
     src2 =
         (uint8_t *)_TIFFCheckMalloc(NULL, tnw, sizeof(uint8_t), "scale table");
     rowoff = (uint32_t *)_TIFFCheckMalloc(NULL, tnw, sizeof(uint32_t),
                                           "scale table");
-    if (src0 == NULL || src1 == NULL || src2 == NULL || rowoff == NULL)
+    winwidth = (uint32_t *)_TIFFCheckMalloc(NULL, tnw, sizeof(uint32_t),
+                                            "scale table");
+    if (src0 == NULL || src1 == NULL || src2 == NULL || rowoff == NULL ||
+        winwidth == NULL)
     {
         TIFFError("thumbnail", "Can't allocate space for scale tables");
         exit(EXIT_FAILURE);
     }
-    filterWidth = 0;
     stepDstWidth = stepSrcWidth = 0;
     setupBitsTables();
 }
@@ -671,6 +706,13 @@ static void setupStepTables(uint32_t sw)
             }
             rowoff[x] = sx0 >> 3;
             fw = (int)(sx - sx0); /* width */
+            if (fw == 0)
+            {
+                /* Enlarging: sample the source pixel the window starts
+                 * in (sx0 is always inside the row). */
+                fw = 1;
+            }
+            winwidth[x] = (uint32_t)fw;
             b = (fw < 8) ? (uint8_t)(0xff << (8 - fw)) : (uint8_t)0xff;
             src0[x] = (uint8_t)(b >> (sx0 & 7));
             fw -= (int)(8 - (sx0 & 7));
@@ -678,7 +720,7 @@ static void setupStepTables(uint32_t sw)
             {
                 fw = 0;
             }
-            src1[x] = (uint8_t)(fw >> 3);
+            src1[x] = (uint16_t)(fw >> 3);
             fw -= (fw >> 3) << 3;
             src2[x] = (uint8_t)(0xff << (8 - fw));
         }
@@ -690,12 +732,14 @@ static void setupStepTables(uint32_t sw)
 static void setrow(uint8_t *row, uint32_t nrows, const uint8_t *rows[])
 {
     uint32_t x;
-    uint32_t area = nrows * filterWidth;
     for (x = 0; x < tnw; x++)
     {
+        /* Normalise by this window's own width: the windows are not all
+         * the same width when the widths do not divide evenly. */
+        uint32_t area = nrows * winwidth[x];
         uint32_t mask0 = src0[x];
         uint32_t fw = src1[x];
-        uint32_t mask1 = src1[x];
+        uint32_t mask1 = src2[x];
         uint32_t off = rowoff[x];
         uint32_t acc = 0;
         uint32_t y, i;
@@ -734,15 +778,9 @@ static void setrow(uint8_t *row, uint32_t nrows, const uint8_t *rows[])
             /* NOLINTEND(bugprone-branch-clone) */
             acc += bits[*src & mask1];
         }
-        if (255 * acc / area < 256)
-        {
-            *row++ = cmap[(255 * acc) / area];
-        }
-        else
-        {
-            fprintf(stderr, "acc=%u, area=%u\n", acc, area);
-            *row++ = cmap[0];
-        }
+        /* acc cannot exceed area, but clamp to the darkest level. */
+        uint32_t level = 255 * acc / area;
+        *row++ = cmap[level > 255 ? 255 : level];
     }
 }
 
@@ -773,8 +811,6 @@ static void setImage1(const uint8_t *br, uint32_t rw, uint32_t rh)
                       "Integer overflow detected while calculating row offset");
             exit(EXIT_FAILURE);
         }
-        fprintf(stderr, "bpr=%d, sy=%d, bpr*sy=%" TIFF_SSIZE_FORMAT "\n", bpr,
-                sy, row_offset);
         rows[0] = br + row_offset;
         err += step;
         while (err >= limit)
@@ -816,13 +852,13 @@ static int setImage(const uint8_t *br, uint32_t rw, uint32_t rh)
         TIFFError("thumbnail", "Invalid thumbnail width");
         return 0;
     }
+    /* The widest filter window, whose byte count src1[] holds. */
     requiredWidth = ((uint64_t)rw + tnw - 1) / tnw;
     if (requiredWidth == 0 || requiredWidth > UINT16_MAX)
     {
         TIFFError("thumbnail", "Image width exceeds the scaling limit");
         return 0;
     }
-    filterWidth = (uint16_t)requiredWidth;
     setupStepTables(rw);
     setImage1(br, rw, rh);
     return 1;
@@ -845,6 +881,10 @@ static int generateThumbnail(TIFF *in, TIFF *out)
     TIFFGetFieldDefaulted(in, TIFFTAG_ROWSPERSTRIP, &rps);
     if (spp != 1 || bps != 1)
     {
+        TIFFError(TIFFFileName(in),
+                  "Not a bilevel image (%" PRIu16 " samples of %" PRIu16
+                  " bits): only 1-bit images with one sample are supported",
+                  spp, bps);
         return 0;
     }
     rowsize = TIFFScanlineSize(in);
@@ -854,7 +894,6 @@ static int generateThumbnail(TIFF *in, TIFF *out)
         TIFFError(TIFFFileName(in), "Image is too large to fit in memory");
         return 0;
     }
-    fprintf(stderr, "rastersize=%u\n", (unsigned int)rastersize);
     /* +3 : add a few guard bytes since setrow() can read a bit */
     /* outside buffer */
     raster = (unsigned char *)_TIFFmalloc(rastersize + 3);

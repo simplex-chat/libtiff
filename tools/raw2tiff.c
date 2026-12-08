@@ -133,7 +133,6 @@ int main(int argc, char *argv[])
                 nbands = (uint32_t)atoi(optarg);
                 break;
             case 'd': /* type of samples in input image */
-                /* NOLINTBEGIN(bugprone-branch-clone): default repeats a case */
                 if (strncmp(optarg, "byte", 4) == 0)
                 {
                     dtype = TIFF_BYTE;
@@ -168,9 +167,8 @@ int main(int argc, char *argv[])
                 }
                 else
                 {
-                    dtype = TIFF_BYTE;
+                    usage(EXIT_FAILURE);
                 }
-                /* NOLINTEND(bugprone-branch-clone) */
                 depth = (int16_t)TIFFDataWidth(dtype);
                 break;
             case 'L': /* input has lsb-to-msb fillorder */
@@ -180,7 +178,6 @@ int main(int argc, char *argv[])
                 fillorder = FILLORDER_MSB2LSB;
                 break;
             case 'p': /* photometric interpretation */
-                /* NOLINTBEGIN(bugprone-branch-clone): default repeats a case */
                 if (strncmp(optarg, "miniswhite", 10) == 0)
                 {
                     photometric = PHOTOMETRIC_MINISWHITE;
@@ -215,15 +212,13 @@ int main(int argc, char *argv[])
                 }
                 else
                 {
-                    photometric = PHOTOMETRIC_MINISBLACK;
+                    usage(EXIT_FAILURE);
                 }
-                /* NOLINTEND(bugprone-branch-clone) */
                 break;
             case 's': /* do we need to swap bytes? */
                 swab = 1;
                 break;
             case 'i': /* type of interleaving */
-                /* NOLINTBEGIN(bugprone-branch-clone): default repeats a case */
                 if (strncmp(optarg, "pixel", 4) == 0)
                 {
                     interleaving = PIXEL;
@@ -234,15 +229,18 @@ int main(int argc, char *argv[])
                 }
                 else
                 {
-                    interleaving = PIXEL;
+                    usage(EXIT_FAILURE);
                 }
-                /* NOLINTEND(bugprone-branch-clone) */
                 break;
             case 'o':
                 outfilename = optarg;
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
+                break;
+            case '?':
+                usage(EXIT_FAILURE);
+                break;
             default:
                 break;
         }

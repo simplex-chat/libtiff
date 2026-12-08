@@ -201,23 +201,14 @@ TEST(Tiff2RgbaOptions, BackgroundCompositesUnassociatedAlpha)
     (void)std::remove(out.c_str());
 }
 
-TEST(Tiff2RgbaOptions, MissingFileReportsButExitsZero)
+TEST(Tiff2RgbaOptions, MissingFileFails)
 {
-    /* Characterisation: tiff2rgba prints the TIFFOpen diagnostic but
-     * still exits 0 when an input file cannot be opened (tools/
-     * tiff2rgba.c main loop ignores the failed open's return).  Pinned
-     * as-is; on the findings list to report upstream. */
-    const std::string out = "tool_tiff2rgba_missing_out.tiff";
-    ToolResult result =
-        runTool("tiff2rgba", {"tiff2rgba-does-not-exist.tiff", out});
-    EXPECT_EQ(result.exitCode, 0);
-    EXPECT_FALSE(result.signalled);
-    EXPECT_NE(result.errors.find("tiff2rgba-does-not-exist.tiff"),
-              std::string::npos)
-        << result.errors;
-    /* The tool opens the output before reading the input, so the failed
-     * run leaves an empty output file behind. */
-    (void)std::remove(out.c_str());
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2rgba_missing_out.tiff");
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2rgba", {"tiff2rgba-does-not-exist.tiff", out}), 1,
+        "tiff2rgba-does-not-exist.tiff"));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
 } /* namespace */
@@ -271,19 +262,29 @@ TEST(Tiff2RgbaCli, OneOperandShowsUsageAndFails)
                                      tifftest::Stream::Err, kCliUsage));
 }
 
-TEST(Tiff2RgbaCli, NonTiffInputReportsButExitsZero)
+TEST(Tiff2RgbaCli, MissingInputKeepsAFifoOutput)
 {
-    /* Characterisation, as for a missing input
-     * (Tiff2RgbaOptions.MissingFileReportsButExitsZero). */
+    tifftest::ScratchFiles scratch;
+    const std::string out = scratch.add("tool_tiff2rgba_cli_fifo_out");
+    if (!tifftest::makeFifo(out))
+    {
+        GTEST_SKIP() << "cannot create a FIFO";
+    }
+    EXPECT_TRUE(tifftest::failsWith(
+        runTool("tiff2rgba", {"tool_tiff2rgba_cli_no_such.tif", out}), 1,
+        "tool_tiff2rgba_cli_no_such.tif"));
+    EXPECT_TRUE(tifftest::isFifo(out));
+}
+
+TEST(Tiff2RgbaCli, NonTiffInputFails)
+{
     tifftest::ScratchFiles scratch;
     const std::string junk = scratch.add("tool_tiff2rgba_cli_junk.tif");
     const std::string out = scratch.add("tool_tiff2rgba_cli_junk_out.tif");
     ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
-    const ToolResult result = runTool("tiff2rgba", {junk, out});
-    EXPECT_EQ(result.exitCode, 0);
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(tifftest::contains(result.errors, "Not a TIFF"))
-        << result.errors;
+    EXPECT_TRUE(tifftest::failsWith(runTool("tiff2rgba", {junk, out}), 1,
+                                    "Not a TIFF"));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
 TEST(Tiff2RgbaCli, UnwritableOutputFails)

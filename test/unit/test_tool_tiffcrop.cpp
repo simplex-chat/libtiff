@@ -596,9 +596,6 @@ namespace
 const char *const kCliUsage =
     "usage: tiffcrop [options] source1 ... sourceN  destination";
 
-/* tiffcrop returns -3 from main() when an input cannot be opened: 253 as a
- * POSIX exit status, -3 as a Windows one. */
-bool isMinusThree(int exitCode) { return exitCode == 253 || exitCode == -3; }
 } // namespace
 
 TEST(TiffcropCli, NoArgumentsShowsUsageAndFails)
@@ -655,15 +652,13 @@ TEST(TiffcropCli, OneOperandShowsUsageAndFails)
         tifftest::Stream::Err, kCliUsage));
 }
 
-TEST(TiffcropCli, MissingInputExitsMinusThree)
+TEST(TiffcropCli, MissingInputExitsOne)
 {
-    /* Characterisation: main() returns -3 when an input cannot be
-     * opened. */
     tifftest::ScratchFiles scratch;
     const std::string out = scratch.add("tool_tiffcrop_cli_missing_out.tif");
     const ToolResult result =
         runTool("tiffcrop", {"tool_tiffcrop_cli_no_such.tif", out});
-    EXPECT_TRUE(isMinusThree(result.exitCode)) << result.exitCode;
+    EXPECT_EQ(result.exitCode, 1);
     EXPECT_FALSE(result.signalled);
     EXPECT_TRUE(
         tifftest::contains(result.errors, "An input file cannot be opened"))
@@ -671,16 +666,14 @@ TEST(TiffcropCli, MissingInputExitsMinusThree)
     EXPECT_FALSE(tifftest::fileExists(out));
 }
 
-TEST(TiffcropCli, NonTiffInputExitsMinusThree)
+TEST(TiffcropCli, NonTiffInputExitsOne)
 {
-    /* Characterisation: main() returns -3 when an input cannot be
-     * opened. */
     tifftest::ScratchFiles scratch;
     const std::string junk = scratch.add("tool_tiffcrop_cli_junk.tif");
     const std::string out = scratch.add("tool_tiffcrop_cli_junk_out.tif");
     ASSERT_TRUE(tifftest::writeTextFile(junk, "not a TIFF file"));
     const ToolResult result = runTool("tiffcrop", {junk, out});
-    EXPECT_TRUE(isMinusThree(result.exitCode)) << result.exitCode;
+    EXPECT_EQ(result.exitCode, 1);
     EXPECT_TRUE(tifftest::contains(result.errors, "Not a TIFF"))
         << result.errors;
 }

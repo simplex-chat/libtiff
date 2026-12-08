@@ -9,6 +9,8 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 int TIFFToolsParseMemoryLimitMiB(const char *arg, tmsize_t *limit)
 {
@@ -61,4 +63,19 @@ int TIFFToolsParseMemoryLimitMiB(const char *arg, tmsize_t *limit)
 
     *limit = limit_value;
     return 1;
+}
+
+int TIFFToolsOutputRemovable(const char *path, int appending)
+{
+    struct stat st;
+
+    if (stat(path, &st) != 0)
+    {
+        return errno == ENOENT;
+    }
+    if (appending)
+    {
+        return 0;
+    }
+    return (st.st_mode & S_IFMT) == S_IFREG;
 }

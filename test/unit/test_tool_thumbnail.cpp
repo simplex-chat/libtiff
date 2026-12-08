@@ -8,14 +8,8 @@
  * main IFD chain, and a copy of the original image as its SubIFD.
  * thumbnail has no help option: -h sets the thumbnail height.
  *
- * Pinned departures from the usual command-line contract:
- *  - an unknown -c contrast keyword silently selects "exp";
- *  - the output is created before the input is opened, so a missing
- *    input exits 2 and leaves an empty output file behind;
- *  - every successful run prints debugging lines ("rastersize=...",
- *    "bpr=...") on stderr;
- *  - an input that is not bilevel, and -w 0, fail with exit 1 and no
- *    message.
+ * An input that is not bilevel is an error, and a failed run leaves no
+ * output file behind.
  *
  * Files are named "tool_thumbnail_<test>_*" in the working directory and
  * removed before and after each test.
@@ -32,7 +26,6 @@
 #include "tool_cli.h"
 #include "tool_runner.h"
 
-using tifftest::contains;
 using tifftest::directoryCount;
 using tifftest::failsWith;
 using tifftest::imagePath;
@@ -159,72 +152,157 @@ TEST(ThumbnailCli, NegativeWidthShowsUsageAndFails)
                            1, Stream::Err, kUsage));
 }
 
-TEST(ThumbnailCli, ZeroWidthFailsWithoutAMessage)
+TEST(ThumbnailCli, ZeroWidthShowsUsage)
 {
-    /* Characterisation: the zero thumbnail size is only detected
-     * after the output has been created, and nothing is printed. */
     ScratchFiles scratch;
-    const std::string out = scratch.add("tool_thumbnail_zero_out.tif");
-    const ToolResult result =
-        runTool("thumbnail", {"-w", "0", imagePath(kBilevel), out});
-    EXPECT_EQ(result.exitCode, 1);
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(result.errors.empty()) << result.errors;
+    const std::string out = scratch.add("tool_thumbnail_zerow_out.tif");
+    EXPECT_TRUE(
+        showsUsage(runTool("thumbnail", {"-w", "0", imagePath(kBilevel), out}),
+                   1, Stream::Err, kUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
-TEST(ThumbnailCli, UnknownContrastIsAccepted)
+TEST(ThumbnailCli, ZeroHeightShowsUsage)
 {
-    /* Characterisation: an unrecognised -c keyword means "exp". */
+    ScratchFiles scratch;
+    const std::string out = scratch.add("tool_thumbnail_zeroh_out.tif");
+    EXPECT_TRUE(
+        showsUsage(runTool("thumbnail", {"-h", "0", imagePath(kBilevel), out}),
+                   1, Stream::Err, kUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(ThumbnailCli, UnknownContrastShowsUsage)
+{
     ScratchFiles scratch;
     const std::string out = scratch.add("tool_thumbnail_contrast_out.tif");
-    runThumbnailOk({"-c", "bogus", imagePath(kBilevel), out});
-    EXPECT_EQ(directoryCount(out), 1u);
+    EXPECT_TRUE(showsUsage(
+        runTool("thumbnail", {"-c", "bogus", imagePath(kBilevel), out}), 1,
+        Stream::Err, kUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
-TEST(ThumbnailCli, MissingInputExitsTwoAndLeavesOutput)
+TEST(ThumbnailCli, MissingInputFailsWithoutOutput)
 {
-    /* Characterisation: the output is created before the input is
-     * opened, and is left behind. */
     ScratchFiles scratch;
     const std::string out = scratch.add("tool_thumbnail_missing_out.tif");
     EXPECT_TRUE(
-        failsWith(runTool("thumbnail", {"tool_thumbnail_no_such.tif", out}), 2,
+        failsWith(runTool("thumbnail", {"tool_thumbnail_no_such.tif", out}), 1,
                   "tool_thumbnail_no_such.tif"));
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
-TEST(ThumbnailCli, UnwritableOutputExitsTwo)
+TEST(ThumbnailCli, UnwritableOutputFails)
 {
     EXPECT_TRUE(
         failsWith(runTool("thumbnail", {imagePath(kBilevel),
                                         "tool_thumbnail_no_such_dir/out.tif"}),
-                  2, "tool_thumbnail_no_such_dir/out.tif"));
+                  1, "tool_thumbnail_no_such_dir/out.tif"));
 }
 
-TEST(ThumbnailCli, NonBilevelInputFailsWithoutAMessage)
+TEST(ThumbnailCli, NonBilevelInputIsReported)
 {
-    /* Characterisation: rejected without any diagnostic. */
     ScratchFiles scratch;
     const std::string out = scratch.add("tool_thumbnail_grey_out.tif");
-    const ToolResult result =
-        runTool("thumbnail", {imagePath("minisblack-1c-8b.tiff"), out});
-    EXPECT_EQ(result.exitCode, 1);
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(result.errors.empty()) << result.errors;
+    EXPECT_TRUE(failsWith(
+        runTool("thumbnail", {imagePath("minisblack-1c-8b.tiff"), out}), 1,
+        "bilevel"));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
-TEST(ThumbnailCli, SuccessPrintsDebuggingOutput)
+TEST(ThumbnailCli, SuccessIsQuiet)
 {
-    /* Characterisation: debugging output on every successful run. */
     ScratchFiles scratch;
-    const std::string out = scratch.add("tool_thumbnail_debug_out.tif");
-    const ToolResult result = runTool("thumbnail", {imagePath(kBilevel), out});
-    EXPECT_EQ(result.exitCode, 0);
-    EXPECT_TRUE(contains(result.errors, "rastersize=")) << result.errors;
-    EXPECT_TRUE(result.output.empty()) << result.output;
+    const std::string out = scratch.add("tool_thumbnail_quiet_out.tif");
+    for (const char *image : {kBilevel, "testfax4.tiff"})
+    {
+        const ToolResult result = runTool("thumbnail", {imagePath(image), out});
+        EXPECT_EQ(result.exitCode, 0) << image;
+        EXPECT_FALSE(result.signalled);
+        EXPECT_TRUE(result.errors.empty()) << image << ": " << result.errors;
+        EXPECT_TRUE(result.output.empty()) << result.output;
+    }
 }
 
 /* --------------------------- thumbnail convert --------------------------- */
+
+namespace
+{
+
+/* A thumbnail of an all-black bilevel page of @p width x @p length must be
+ * fully black (255 in the min-is-white output) everywhere, whatever the
+ * width of each filter window. */
+void expectSolidBlackIsUniform(uint32_t width, uint32_t length,
+                               uint32_t thumbWidth, uint32_t thumbLength)
+{
+    ScratchFiles scratch;
+    const std::string in = scratch.add("tool_thumbnail_black_in.tif");
+    const std::string out = scratch.add("tool_thumbnail_black_out.tif");
+    {
+        TIFF *tif = TIFFOpen(in.c_str(), "w");
+        ASSERT_NE(tif, nullptr);
+        TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, width);
+        TIFFSetField(tif, TIFFTAG_IMAGELENGTH, length);
+        TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 1);
+        TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 1);
+        TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISWHITE);
+        TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_NONE);
+        TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, length);
+        std::vector<uint8_t> data(static_cast<size_t>((width + 7) / 8) * length,
+                                  0xff);
+        ASSERT_EQ(TIFFWriteEncodedStrip(tif, 0, data.data(),
+                                        static_cast<tmsize_t>(data.size())),
+                  static_cast<tmsize_t>(data.size()));
+        TIFFClose(tif);
+    }
+    runThumbnailOk({"-w", std::to_string(thumbWidth), "-h",
+                    std::to_string(thumbLength), in, out});
+    TIFF *tif = TIFFOpen(out.c_str(), "r");
+    ASSERT_NE(tif, nullptr);
+    const std::vector<uint8_t> pixels = scanlines(tif);
+    TIFFClose(tif);
+    ASSERT_EQ(pixels.size(), static_cast<size_t>(thumbWidth) * thumbLength);
+    size_t notBlack = 0;
+    for (const uint8_t value : pixels)
+    {
+        if (value != 255)
+        {
+            notBlack++;
+        }
+    }
+    EXPECT_EQ(notBlack, 0u)
+        << width << "x" << length << " -> " << thumbWidth << "x" << thumbLength;
+}
+
+} // namespace
+
+TEST(ThumbnailConvert, SolidBlackIsUniform)
+{
+    /* 1080 = 5 x 216: every filter window is five pixels wide, and most
+     * straddle a byte boundary. */
+    expectSolidBlackIsUniform(1080, 300, 216, 40);
+}
+
+TEST(ThumbnailConvert, SolidBlackIsUniformForUnevenWindows)
+{
+    /* Widths that are not a multiple of the thumbnail width give windows
+     * of two different widths. */
+    expectSolidBlackIsUniform(1081, 300, 216, 40);
+    expectSolidBlackIsUniform(2000, 300, 216, 40);
+    expectSolidBlackIsUniform(2480, 100, 216, 40);
+}
+
+TEST(ThumbnailConvert, SolidBlackIsUniformWhenEnlarged)
+{
+    /* A page narrower than the thumbnail: windows of less than a pixel. */
+    expectSolidBlackIsUniform(100, 300, 216, 40);
+}
+
+TEST(ThumbnailConvert, SolidBlackIsUniformForWideWindows)
+{
+    /* One window covering more than 255 whole bytes. */
+    expectSolidBlackIsUniform(3000, 50, 1, 10);
+}
 
 TEST(ThumbnailConvert, DefaultThumbnailIs216By274Grey)
 {

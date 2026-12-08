@@ -56,12 +56,14 @@ float defxres = 204.0f; /* default x resolution (pixels/inch) */
 float defyres = 98.0f;  /* default y resolution (lines/inch) */
 const float half = 0.5f;
 const float points = 72.0f;
-float pageWidth = 0;  /* image page width (inches) */
-float pageHeight = 0; /* image page length (inches) */
-int scaleToPage = 0;  /* if true, scale raster to page dimensions */
-int totalPages = 0;   /* total # pages printed */
-int row;              /* current output row */
-int maxline = 512;    /* max output line of PostScript */
+float pageWidth = 0;              /* image page width (inches) */
+float pageHeight = 0;             /* image page length (inches) */
+int scaleToPage = 0;              /* if true, scale raster to page dimensions */
+int totalPages = 0;               /* total # pages printed */
+static int headerDone = 0;        /* the document header is written */
+static int status = EXIT_SUCCESS; /* the exit status */
+int row;                          /* current output row */
+int maxline = 512;                /* max output line of PostScript */
 
 /*
  * Turn a bit-mapped scanline into the appropriate sequence
@@ -223,13 +225,42 @@ static void emitFont(FILE *fd)
     }
 }
 
-static void printTIF(TIFF *tif, uint16_t pageNumber)
+/*
+ * Write the document header and prolog, once, before the first page.  The
+ * bounding box is that of the first page.
+ */
+static void printHeader(void)
+{
+    time_t creation_time;
+
+    printf("%%!PS-Adobe-3.0\n");
+    printf("%%%%Creator: fax2ps\n");
+#ifdef notdef
+    printf("%%%%Title: %s\n", file);
+#endif
+    creation_time = time(0);
+    printf("%%%%CreationDate: %s", ctime(&creation_time));
+    printf("%%%%Origin: 0 0\n");
+    printf("%%%%BoundingBox: 0 0 %d %d\n", (int)(pageWidth * points),
+           (int)(pageHeight * points)); /* XXX */
+    printf("%%%%Pages: (atend)\n");
+    printf("%%%%EndComments\n");
+    printf("%%%%BeginProlog\n");
+    emitFont(stdout);
+    printf("/d{bind def}def\n"); /* bind and def proc */
+    printf("/m{0 exch moveto}d\n");
+    printf("/s{show}d\n");
+    printf("/p{showpage}d \n"); /* end page */
+    printf("%%%%EndProlog\n");
+    headerDone = 1;
+}
+
+static void printTIF(TIFF *tif, const char *filename)
 {
     uint32_t w, h;
     uint16_t unit, compression;
     float xres, yres, scale = 1.0f;
     tstrip_t s, ns;
-    time_t creation_time;
 
     TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &h);
     TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &w);
@@ -237,6 +268,9 @@ static void printTIF(TIFF *tif, uint16_t pageNumber)
         compression < COMPRESSION_CCITTRLE ||
         compression > COMPRESSION_CCITT_T6)
     {
+        fprintf(stderr, "%s: directory %u is not a CCITT fax image, skipped\n",
+                filename, (unsigned)TIFFCurrentDirectory(tif));
+        status = EXIT_FAILURE;
         return;
     }
     if (!TIFFGetField(tif, TIFFTAG_XRESOLUTION, &xres) ||
@@ -268,26 +302,11 @@ static void printTIF(TIFF *tif, uint16_t pageNumber)
         pageHeight = (float)h / yres;
     }
 
-    printf("%%!PS-Adobe-3.0\n");
-    printf("%%%%Creator: fax2ps\n");
-#ifdef notdef
-    printf("%%%%Title: %s\n", file);
-#endif
-    creation_time = time(0);
-    printf("%%%%CreationDate: %s", ctime(&creation_time));
-    printf("%%%%Origin: 0 0\n");
-    printf("%%%%BoundingBox: 0 0 %d %d\n", (int)(pageWidth * points),
-           (int)(pageHeight * points)); /* XXX */
-    printf("%%%%Pages: (atend)\n");
-    printf("%%%%EndComments\n");
-    printf("%%%%BeginProlog\n");
-    emitFont(stdout);
-    printf("/d{bind def}def\n"); /* bind and def proc */
-    printf("/m{0 exch moveto}d\n");
-    printf("/s{show}d\n");
-    printf("/p{showpage}d \n"); /* end page */
-    printf("%%%%EndProlog\n");
-    printf("%%%%Page: \"%u\" %u\n", pageNumber, pageNumber);
+    if (!headerDone)
+    {
+        printHeader();
+    }
+    printf("%%%%Page: %d %d\n", totalPages + 1, totalPages + 1);
     printf("/$pageTop save def gsave\n");
     if (scaleToPage)
     {
@@ -307,7 +326,10 @@ static void printTIF(TIFF *tif, uint16_t pageNumber)
     row = 0;
     for (s = 0; s < ns; s++)
     {
-        (void)TIFFReadEncodedStrip(tif, s, NULL, -1);
+        if (TIFFReadEncodedStrip(tif, s, NULL, -1) < 0)
+        {
+            status = EXIT_FAILURE;
+        }
     }
     printf("p\n");
     printf("grestore $pageTop restore\n");
@@ -350,20 +372,20 @@ static void fax2ps(TIFF *tif, uint16_t npages, uint16_t *pages,
         {
             if (findPage(tif, pages[i]))
             {
-                printTIF(tif, pages[i]);
+                printTIF(tif, filename);
             }
             else
             {
                 fprintf(stderr, "%s: No page number %d\n", filename, pages[i]);
+                status = EXIT_FAILURE;
             }
         }
     }
     else
     {
-        uint16_t pageNumber = 0;
         do
         {
-            printTIF(tif, pageNumber++);
+            printTIF(tif, filename);
         } while (TIFFReadDirectory(tif));
     }
 }
@@ -463,6 +485,7 @@ int main(int argc, char **argv)
             {
                 fprintf(stderr, "%s: Can not open, or not a TIFF file.\n",
                         argv[optind]);
+                status = EXIT_FAILURE;
             }
         } while (++optind < argc);
     }
@@ -510,15 +533,19 @@ int main(int argc, char **argv)
         else
         {
             fprintf(stderr, "Can not open, or not a TIFF file.\n");
+            status = EXIT_FAILURE;
         }
         fclose(fd);
     }
-    printf("%%%%Trailer\n");
-    printf("%%%%Pages: %d\n", totalPages);
-    printf("%%%%EOF\n");
+    if (headerDone)
+    {
+        printf("%%%%Trailer\n");
+        printf("%%%%Pages: %d\n", totalPages);
+        printf("%%%%EOF\n");
+    }
 
     free(pages);
-    return (EXIT_SUCCESS);
+    return (status);
 }
 
 static const char usage_info[] =

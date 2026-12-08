@@ -73,10 +73,10 @@ TIFF_TOOLS_COMMON = tiff_tools.c tiff_tools.h
 fax2ps_SOURCES = fax2ps.c
 fax2ps_LDADD = $(LIBTIFF) $(LIBPORT)
 
-fax2tiff_SOURCES = fax2tiff.c
+fax2tiff_SOURCES = fax2tiff.c $(TIFF_TOOLS_COMMON)
 fax2tiff_LDADD = $(LIBTIFF) $(LIBPORT)
 
-pal2rgb_SOURCES = pal2rgb.c
+pal2rgb_SOURCES = pal2rgb.c $(TIFF_TOOLS_COMMON)
 pal2rgb_LDADD = $(LIBTIFF) $(LIBPORT)
 
 ppm2tiff_SOURCES = ppm2tiff.c
@@ -85,10 +85,10 @@ ppm2tiff_LDADD = $(LIBTIFF) $(LIBPORT)
 raw2tiff_SOURCES = raw2tiff.c
 raw2tiff_LDADD = $(LIBTIFF) $(LIBPORT)
 
-rgb2ycbcr_SOURCES = rgb2ycbcr.c
+rgb2ycbcr_SOURCES = rgb2ycbcr.c $(TIFF_TOOLS_COMMON)
 rgb2ycbcr_LDADD = $(LIBTIFF) $(LIBPORT)
 
-thumbnail_SOURCES = thumbnail.c
+thumbnail_SOURCES = thumbnail.c $(TIFF_TOOLS_COMMON)
 thumbnail_LDADD = $(LIBTIFF) $(LIBPORT)
 
 tiff2bw_SOURCES = tiff2bw.c

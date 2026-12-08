@@ -3133,7 +3133,7 @@ int main(int argc, char *argv[])
         TIFFOpenOptions *opts = TIFFOpenOptionsAlloc();
         if (opts == NULL)
         {
-            return -3;
+            return EXIT_FAILURE;
         }
         TIFFOpenOptionsSetMaxSingleMemAlloc(opts, maxMalloc);
         in = TIFFOpenExt(argv[optind], "r", opts);
@@ -3141,7 +3141,7 @@ int main(int argc, char *argv[])
         if (in == NULL)
         {
             TIFFError("An input file cannot be opened: ", "%s", argv[optind]);
-            retval = -3;
+            retval = EXIT_FAILURE;
             goto failure;
         }
 

@@ -43,6 +43,7 @@
 #include <io.h>
 #endif
 
+#include "tiff_tools.h"
 #include "tiffiop.h"
 
 #ifndef EXIT_SUCCESS
@@ -83,6 +84,8 @@ int main(int argc, char *argv[])
 {
     FILE *in;
     TIFF *out = NULL;
+    const char *outname = "fax.tif";
+    int outremovable;
     FAX_Client_Data client_data;
     TIFFErrorHandler whandler = NULL;
     compression_in = COMPRESSION_CCITTFAX3;
@@ -192,13 +195,7 @@ int main(int argc, char *argv[])
                 fillorder_out = FILLORDER_LSB2MSB;
                 break;
             case 'o':
-                out = TIFFOpen(optarg, "w");
-                if (out == NULL)
-                {
-                    fprintf(stderr, "%s: Can not create or open %s\n", argv[0],
-                            optarg);
-                    return EXIT_FAILURE;
-                }
+                outname = optarg;
                 break;
             case 'a': /* generate EOL-aligned output (g3 only) */
                 group3options_out |= GROUP3OPT_FILLBITS;
@@ -245,10 +242,6 @@ int main(int argc, char *argv[])
     refbuf = (char *)_TIFFmalloc(TIFFhowmany8(xsize));
     if (rowbuf == NULL || refbuf == NULL)
     {
-        if (out != NULL)
-        {
-            TIFFClose(out);
-        }
         if (rowbuf)
         {
             _TIFFfree(rowbuf);
@@ -261,22 +254,14 @@ int main(int argc, char *argv[])
         return (EXIT_FAILURE);
     }
 
+    outremovable = TIFFToolsOutputRemovable(outname, 0);
+    out = TIFFOpen(outname, "w");
     if (out == NULL)
     {
-        out = TIFFOpen("fax.tif", "w");
-        if (out == NULL)
-        {
-            fprintf(stderr, "%s: Can not create fax.tif\n", argv[0]);
-            if (rowbuf)
-            {
-                _TIFFfree(rowbuf);
-            }
-            if (refbuf)
-            {
-                _TIFFfree(refbuf);
-            }
-            return (EXIT_FAILURE);
-        }
+        fprintf(stderr, "%s: Can not create or open %s\n", argv[0], outname);
+        _TIFFfree(rowbuf);
+        _TIFFfree(refbuf);
+        return (EXIT_FAILURE);
     }
 
     faxTIFF = TIFFClientOpen(
@@ -289,14 +274,12 @@ int main(int argc, char *argv[])
     {
         fprintf(stderr, "%s: Can not create fake input file\n", argv[0]);
         TIFFClose(out);
-        if (rowbuf)
+        if (outremovable)
         {
-            _TIFFfree(rowbuf);
+            (void)remove(outname);
         }
-        if (refbuf)
-        {
-            _TIFFfree(refbuf);
-        }
+        _TIFFfree(rowbuf);
+        _TIFFfree(refbuf);
         return (EXIT_FAILURE);
     }
     TIFFSetMode(faxTIFF, O_RDONLY);
@@ -325,7 +308,7 @@ int main(int argc, char *argv[])
         if (in == NULL)
         {
             fprintf(stderr, "%s: %s: Can not open\n", argv[0], argv[optind]);
-            continue;
+            goto fail;
         }
 #if defined(_WIN32) && defined(USE_WIN32_FILEIO)
         client_data.fh = (thandle_t)_get_osfhandle(fileno(in));
@@ -408,7 +391,10 @@ int main(int argc, char *argv[])
                                      : CLEANFAXDATA_CLEAN);
             TIFFSetField(out, TIFFTAG_CONSECUTIVEBADFAXLINES, badfaxrun);
         }
-        TIFFWriteDirectory(out);
+        if (!TIFFWriteDirectory(out))
+        {
+            goto fail;
+        }
     }
     /*
      * faxTIFF shares out's I/O procedures and its client data refers to the
@@ -424,6 +410,18 @@ int main(int argc, char *argv[])
     _TIFFfree(rowbuf);
     _TIFFfree(refbuf);
     return (EXIT_SUCCESS);
+
+fail:
+    /* As above; then remove the incomplete output. */
+    TIFFCleanup(faxTIFF);
+    TIFFClose(out);
+    if (outremovable)
+    {
+        (void)remove(outname);
+    }
+    _TIFFfree(rowbuf);
+    _TIFFfree(refbuf);
+    return (EXIT_FAILURE);
 }
 
 int copyFaxFile(TIFF *tifin, TIFF *tifout)

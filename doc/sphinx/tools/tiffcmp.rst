@@ -35,7 +35,25 @@ Options
 
 .. option:: -t
 
-  Ignore any differences in directory tags.
+  List every difference in the directory tags, not only the first, and
+  compare the image data even when tags differ.  Without this option,
+  :program:`tiffcmp` stops comparing a directory at its first differing
+  tag.
+
+Exit status
+-----------
+
+0
+  No differences were found.
+
+1
+  Differences were found, in the directory tags or in the image data.
+  This holds with :option:`-l`, :option:`-z` and :option:`-t` too.
+
+2
+  An error occurred: a file could not be opened, or the files could not be
+  compared, for example because their bit depth or sample format is not
+  supported.
 
 Bugs
 ----

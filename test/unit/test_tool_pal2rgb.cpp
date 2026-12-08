@@ -276,21 +276,121 @@ TEST(Pal2RgbConvert, PaletteBecomesRgb)
     expectSamePixelsAsSource(out);
 }
 
-TEST(Pal2RgbConvert, SeparatePlanesOptionAlwaysFails)
+TEST(Pal2RgbConvert, SeparatePlanesMatchContig)
 {
-    /* Characterisation: "-p separate" never works.  The guard added for
-     * BUG 2750 requires the output scanline to be at least three times the
-     * input scanline, but with separate planes TIFFScanlineSize(out) is
-     * the size of one plane's scanline, the same as the input's, so every
-     * run stops before writing any pixels.  Pinned as-is. */
     ScratchFiles scratch;
-    const std::string out = scratch.add("tool_pal2rgb_separate_out.tif");
-    EXPECT_TRUE(
-        failsWith(runTool("pal2rgb", {"-p", "separate",
-                                      imagePath("palette-1c-8b.tiff"), out}),
-                  1,
-                  "Could not determine correct image size for "
-                  "output."));
+    const std::string contig = scratch.add("tool_pal2rgb_sep_contig.tif");
+    const std::string separate = scratch.add("tool_pal2rgb_sep_separate.tif");
+    const ToolResult c =
+        runTool("pal2rgb", {imagePath("palette-1c-8b.tiff"), contig});
+    ASSERT_EQ(c.exitCode, 0) << c.errors;
+    EXPECT_TRUE(c.errors.empty()) << c.errors;
+    const ToolResult s =
+        runTool("pal2rgb",
+                {"-p", "separate", imagePath("palette-1c-8b.tiff"), separate});
+    ASSERT_EQ(s.exitCode, 0) << s.errors;
+    EXPECT_FALSE(s.signalled);
+    EXPECT_TRUE(s.errors.empty()) << s.errors;
+    EXPECT_EQ(readTag16(contig, TIFFTAG_PLANARCONFIG), PLANARCONFIG_CONTIG);
+    EXPECT_EQ(readTag16(separate, TIFFTAG_PLANARCONFIG), PLANARCONFIG_SEPARATE);
+
+    TIFF *ct = TIFFOpen(contig.c_str(), "r");
+    ASSERT_NE(ct, nullptr);
+    TIFF *st = TIFFOpen(separate.c_str(), "r");
+    ASSERT_NE(st, nullptr);
+    uint32_t width = 0;
+    uint32_t length = 0;
+    ASSERT_EQ(TIFFGetField(ct, TIFFTAG_IMAGEWIDTH, &width), 1);
+    ASSERT_EQ(TIFFGetField(ct, TIFFTAG_IMAGELENGTH, &length), 1);
+    std::vector<uint8_t> crow(static_cast<size_t>(TIFFScanlineSize(ct)));
+    std::vector<uint8_t> srow(static_cast<size_t>(TIFFScanlineSize(st)));
+    ASSERT_GE(srow.size(), static_cast<size_t>(width));
+    size_t mismatches = 0;
+    for (uint16_t sample = 0; sample < 3; sample++)
+    {
+        for (uint32_t row = 0; row < length; row++)
+        {
+            ASSERT_EQ(TIFFReadScanline(ct, crow.data(), row, 0), 1);
+            ASSERT_EQ(TIFFReadScanline(st, srow.data(), row, sample), 1)
+                << "row " << row << " sample " << sample;
+            for (uint32_t x = 0; x < width; x++)
+            {
+                if (srow[x] != crow[static_cast<size_t>(x) * 3 + sample])
+                {
+                    mismatches++;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(mismatches, 0u);
+    TIFFClose(st);
+    TIFFClose(ct);
+}
+
+TEST(Pal2RgbConvert, CorruptInputFailsWithoutOutput)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        GTEST_SKIP() << "LZW support is not configured";
+    }
+    ScratchFiles scratch;
+    const std::string in = scratch.add("tool_pal2rgb_corrupt_in.tif");
+    const std::string out = scratch.add("tool_pal2rgb_corrupt_out.tif");
+    constexpr uint32_t kSide = 64;
+    uint64_t stripOffset = 0;
+    uint64_t stripSize = 0;
+    {
+        TIFF *tif = TIFFOpen(in.c_str(), "w");
+        ASSERT_NE(tif, nullptr);
+        std::vector<uint16_t> map(256);
+        for (size_t i = 0; i < map.size(); i++)
+        {
+            map[i] = static_cast<uint16_t>(i * 257);
+        }
+        TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, kSide);
+        TIFFSetField(tif, TIFFTAG_IMAGELENGTH, kSide);
+        TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8);
+        TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, 1);
+        TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_PALETTE);
+        TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_LZW);
+        TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, kSide);
+        TIFFSetField(tif, TIFFTAG_COLORMAP, map.data(), map.data(), map.data());
+        std::vector<uint8_t> row(kSide);
+        for (uint32_t y = 0; y < kSide; y++)
+        {
+            for (uint32_t x = 0; x < kSide; x++)
+            {
+                row[x] = static_cast<uint8_t>(x * 3 + y);
+            }
+            ASSERT_EQ(TIFFWriteScanline(tif, row.data(), y, 0), 1);
+        }
+        ASSERT_EQ(TIFFWriteDirectory(tif), 1);
+        ASSERT_EQ(TIFFSetDirectory(tif, 0), 1);
+        stripOffset = TIFFGetStrileOffset(tif, 0);
+        stripSize = TIFFGetStrileByteCount(tif, 0);
+        TIFFClose(tif);
+    }
+    ASSERT_GT(stripSize, 8u);
+    {
+        /* Overwrite the LZW codes after the first few with all-ones
+         * codes, which the decoder rejects. */
+        std::FILE *f = std::fopen(in.c_str(), "r+b");
+        ASSERT_NE(f, nullptr);
+        ASSERT_EQ(std::fseek(f, static_cast<long>(stripOffset + 4), SEEK_SET),
+                  0);
+        const std::vector<uint8_t> junk(static_cast<size_t>(stripSize - 4),
+                                        0xff);
+        ASSERT_EQ(std::fwrite(junk.data(), 1, junk.size(), f), junk.size());
+        ASSERT_EQ(std::fclose(f), 0);
+    }
+    for (const char *config : {"contig", "separate"})
+    {
+        const ToolResult result = runTool("pal2rgb", {"-p", config, in, out});
+        EXPECT_EQ(result.exitCode, 1) << config << ": " << result.errors;
+        EXPECT_FALSE(result.signalled);
+        EXPECT_FALSE(result.errors.empty());
+        EXPECT_FALSE(tifftest::fileExists(out)) << config;
+    }
 }
 
 TEST(Pal2RgbConvert, CompressionOption)

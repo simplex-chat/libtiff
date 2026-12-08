@@ -43,6 +43,14 @@ Options
 
   Unset the tag.
 
+Exit status
+-----------
+
+:program:`tiffset` exits 0 when every option has been applied, and 1 on
+any error: an option it cannot parse, a file it cannot open or read, an
+unknown tag, or a value it cannot set.  After an error no change is
+written to the file, including the changes made by earlier options.
+
 Examples
 --------
 

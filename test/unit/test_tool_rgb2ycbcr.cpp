@@ -152,20 +152,39 @@ TEST(Rgb2YCbCrCli, OneOperandShowsUsageAndFails)
         showsUsage(runTool("rgb2ycbcr", {"in.tif"}), 1, Stream::Err, kUsage));
 }
 
-TEST(Rgb2YCbCrCli, MissingInputIsSkippedAndExitsZero)
+TEST(Rgb2YCbCrCli, MissingInputFailsWithoutOutput)
 {
-    /* Characterisation: the failed open is reported by libtiff, the
-     * input is skipped, and the output is left with no directories. */
     ScratchFiles scratch;
     const std::string out = scratch.add("tool_rgb2ycbcr_missing_out.tif");
-    const ToolResult result =
-        runTool("rgb2ycbcr", {"tool_rgb2ycbcr_no_such.tif", out});
-    EXPECT_EQ(result.exitCode, 0);
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(tifftest::contains(result.errors, "tool_rgb2ycbcr_no_such.tif"))
-        << result.errors;
-    EXPECT_TRUE(tifftest::fileExists(out));
-    EXPECT_EQ(directoryCount(out), 0u);
+    EXPECT_TRUE(
+        failsWith(runTool("rgb2ycbcr", {"tool_rgb2ycbcr_no_such.tif", out}), 1,
+                  "tool_rgb2ycbcr_no_such.tif"));
+    EXPECT_FALSE(tifftest::fileExists(out));
+}
+
+TEST(Rgb2YCbCrCli, MissingInputKeepsAFifoOutput)
+{
+    ScratchFiles scratch;
+    const std::string out = scratch.add("tool_rgb2ycbcr_fifo_out");
+    if (!tifftest::makeFifo(out))
+    {
+        GTEST_SKIP() << "cannot create a FIFO";
+    }
+    EXPECT_TRUE(
+        failsWith(runTool("rgb2ycbcr", {"tool_rgb2ycbcr_no_such.tif", out}), 1,
+                  "tool_rgb2ycbcr_no_such.tif"));
+    EXPECT_TRUE(tifftest::isFifo(out));
+}
+
+TEST(Rgb2YCbCrCli, MissingSecondInputFailsWithoutOutput)
+{
+    ScratchFiles scratch;
+    const std::string out = scratch.add("tool_rgb2ycbcr_missing2_out.tif");
+    EXPECT_TRUE(
+        failsWith(runTool("rgb2ycbcr",
+                          {imagePath(kRgb), "tool_rgb2ycbcr_no_such.tif", out}),
+                  1, "tool_rgb2ycbcr_no_such.tif"));
+    EXPECT_FALSE(tifftest::fileExists(out));
 }
 
 TEST(Rgb2YCbCrCli, UnwritableOutputFails)

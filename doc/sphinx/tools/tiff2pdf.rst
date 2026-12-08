@@ -108,7 +108,8 @@ Options
 
 .. option:: -p paper-size
 
-  Set paper size, e.g., ``letter``,  ``legal``, ``A4``.
+  Set paper size, e.g., ``letter``,  ``legal``, ``A4``.  An unknown paper
+  size is an error.
 
 .. option:: -F
 

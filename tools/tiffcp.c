@@ -39,6 +39,7 @@
 #include "libport.h"
 #include "tif_config.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,6 +97,8 @@ static int defpreset = -1;
 static int subcodec = -1;
 
 static int tiffcp(TIFF *, TIFF *);
+static void AbandonOutput(TIFF *out, const char *name, int removable);
+static int ParseOffset(const char *arg, uint64_t *value);
 static int cpWriteDirectory(TIFF *, TIFF *);
 static int cpExif(TIFF *, TIFF *, tdir_t);
 static int cpExifTagCopyable(TIFF *, uint32_t, int);
@@ -216,9 +219,51 @@ static TIFF *openSrcImage(char **imageSpec)
     return tif;
 }
 
+/*
+ * Parse a file offset for -o: a whole number in C syntax (decimal, 0x hex
+ * or 0 octal) with nothing after it.  Returns 1 and sets @p value on
+ * success, 0 for an empty, negative, malformed or out-of-range value.
+ */
+static int ParseOffset(const char *arg, uint64_t *value)
+{
+    char *end = NULL;
+    unsigned long long v;
+
+    while (isspace((unsigned char)*arg))
+    {
+        arg++;
+    }
+    if (*arg == '\0' || *arg == '-' || *arg == '+')
+    {
+        return 0;
+    }
+    errno = 0;
+    v = strtoull(arg, &end, 0);
+    if (errno != 0 || end == arg || *end != '\0')
+    {
+        return 0;
+    }
+    *value = (uint64_t)v;
+    return 1;
+}
+
+/*
+ * Close the output of a failed run, and remove it, rather than leave a
+ * partial file behind, when TIFFToolsOutputRemovable() allowed that.
+ */
+static void AbandonOutput(TIFF *out, const char *name, int removable)
+{
+    TIFFClose(out);
+    if (removable)
+    {
+        (void)remove(name);
+    }
+}
+
 int main(int argc, char *argv[])
 {
     uint16_t defconfig = (uint16_t)-1;
+    int outremovable;
     uint16_t deffillorder = 0;
     uint32_t deftilewidth = (uint32_t)-1;
     uint32_t deftilelength = (uint32_t)-1;
@@ -229,7 +274,6 @@ int main(int argc, char *argv[])
     char mode[10];
     char *mp = mode;
     int c;
-    long v;
 #if !HAVE_DECL_OPTARG
     extern int optind;
     extern char *optarg;
@@ -313,12 +357,10 @@ int main(int argc, char *argv[])
                 deftilelength = (uint32_t)atoi(optarg);
                 break;
             case 'o': /* initial directory offset */
-                v = strtol(optarg, NULL, 0);
-                if (v < 0)
+                if (!ParseOffset(optarg, &diroff))
                 {
                     usage(EXIT_FAILURE);
                 }
-                diroff = (uint64_t)v;
                 break;
             case 'p': /* planar configuration */
                 if (streq(optarg, "separate"))
@@ -407,6 +449,7 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
     TIFFOpenOptionsSetMaxSingleMemAlloc(opts, maxMalloc);
+    outremovable = TIFFToolsOutputRemovable(argv[argc - 1], mode[0] == 'a');
     out = TIFFOpenExt(argv[argc - 1], mode, opts);
     TIFFOpenOptionsFree(opts);
     if (out == NULL)
@@ -423,7 +466,7 @@ int main(int argc, char *argv[])
         in = openSrcImage(&imageCursor);
         if (in == NULL)
         {
-            TIFFClose(out);
+            AbandonOutput(out, argv[argc - 1], outremovable);
             return (EXIT_FAILURE);
         }
         if (diroff != 0 && !TIFFSetSubDirectory(in, diroff))
@@ -431,7 +474,7 @@ int main(int argc, char *argv[])
             TIFFError(TIFFFileName(in),
                       "Error, setting subdirectory at %" PRIu64, diroff);
             TIFFClose(in);
-            TIFFClose(out);
+            AbandonOutput(out, argv[argc - 1], outremovable);
             return (EXIT_FAILURE);
         }
         for (;;)
@@ -448,7 +491,7 @@ int main(int argc, char *argv[])
             if (!tiffcp(in, out) || !cpWriteDirectory(in, out))
             {
                 TIFFClose(in);
-                TIFFClose(out);
+                AbandonOutput(out, argv[argc - 1], outremovable);
                 return (EXIT_FAILURE);
             }
             if (imageCursor)

@@ -115,7 +115,11 @@ add_executable(tiffsplit ../placeholder.h)
 target_sources(tiffsplit PRIVATE tiffsplit.c ${MSVC_RESOURCE_FILE})
 target_link_libraries(tiffsplit PRIVATE tiff tiff_port)
 
-foreach(target tiff2pdf
+foreach(target fax2tiff
+               pal2rgb
+               rgb2ycbcr
+               thumbnail
+               tiff2pdf
                tiff2ps
                tiff2rgba
                tiffcp

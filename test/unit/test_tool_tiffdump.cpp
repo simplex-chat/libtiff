@@ -144,14 +144,12 @@ TEST(TiffdumpCli, NegativeOptionValuesShowUsageAndFail)
     }
 }
 
-TEST(TiffdumpCli, MissingFileDiagnosticOmitsTheFileName)
+TEST(TiffdumpCli, MissingFileDiagnosticNamesTheFile)
 {
-    /* Characterisation: the open failure is reported with
-     * perror(argv[0]), which names the program but not the file. */
     const ToolResult result =
         runTool("tiffdump", {"tool_tiffdump_cli_no_such.tif"});
     EXPECT_TRUE(tifftest::failsWith(result, 1, "No such file"));
-    EXPECT_FALSE(
+    EXPECT_TRUE(
         tifftest::contains(result.errors, "tool_tiffdump_cli_no_such.tif"))
         << result.errors;
 }

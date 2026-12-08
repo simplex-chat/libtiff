@@ -14,6 +14,7 @@ Description
 :program:`fax2ps` reads one or more TIFF
 facsimile image files and prints a compressed form of
 PostScript on the standard output that is suitable for printing.
+The pages of all of the input files form a single PostScript document.
 
 By default, each page is scaled to reflect the
 image dimensions and resolutions stored in the file.
@@ -107,6 +108,12 @@ attempts to recover from such data errors by resynchronizing
 decoding at the end of the current scanline.
 This can result in long horizontal black lines in the resultant
 PostScript image.
+
+An input file that cannot be opened, an image that is not
+CCITT-compressed, a page requested with :option:`-p` that does not
+exist, and an image whose data cannot be read are reported, and
+:program:`fax2ps` exits with status 1; the pages that could be converted
+are still written.  When no page is converted, nothing is written.
 
 Notes
 -----

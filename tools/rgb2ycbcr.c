@@ -33,6 +33,7 @@
 #include <unistd.h>
 #endif
 
+#include "tiff_tools.h"
 #include "tiffio.h"
 #include "tiffiop.h"
 
@@ -71,6 +72,7 @@ static void setupLumaTables(void);
 int main(int argc, char *argv[])
 {
     TIFF *in, *out;
+    int outremovable;
     int c;
 #if !HAVE_DECL_OPTARG
     extern int optind;
@@ -146,6 +148,7 @@ int main(int argc, char *argv[])
     {
         usage(EXIT_FAILURE);
     }
+    outremovable = TIFFToolsOutputRemovable(argv[argc - 1], 0);
     out = TIFFOpen(argv[argc - 1], "w");
     if (out == NULL)
     {
@@ -155,19 +158,30 @@ int main(int argc, char *argv[])
     for (; optind < argc - 1; optind++)
     {
         in = TIFFOpen(argv[optind], "r");
-        if (in != NULL)
+        if (in == NULL)
         {
-            do
+            /* TIFFOpen() has reported the error. */
+            TIFFClose(out);
+            if (outremovable)
             {
-                if (!tiffcvt(in, out) || !TIFFWriteDirectory(out))
-                {
-                    TIFFClose(out);
-                    TIFFClose(in);
-                    return (1);
-                }
-            } while (TIFFReadDirectory(in));
-            TIFFClose(in);
+                (void)remove(argv[argc - 1]);
+            }
+            return (EXIT_FAILURE);
         }
+        do
+        {
+            if (!tiffcvt(in, out) || !TIFFWriteDirectory(out))
+            {
+                TIFFClose(out);
+                TIFFClose(in);
+                if (outremovable)
+                {
+                    (void)remove(argv[argc - 1]);
+                }
+                return (EXIT_FAILURE);
+            }
+        } while (TIFFReadDirectory(in));
+        TIFFClose(in);
     }
     TIFFClose(out);
     return (EXIT_SUCCESS);

@@ -25,6 +25,7 @@
 #include "libport.h"
 #include "tif_config.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <math.h> /* for isfinite() */
 #include <stdint.h>
@@ -158,7 +159,8 @@ int main(int argc, char *argv[])
         fd = open(argv[optind], O_RDONLY | O_BINARY, 0);
         if (fd < 0)
         {
-            perror(argv[0]);
+            fprintf(stderr, "%s: %s: %s\n", argv[0], argv[optind],
+                    strerror(errno));
             return (EXIT_FAILURE);
         }
         if (multiplefiles)

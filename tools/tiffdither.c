@@ -329,7 +329,7 @@ int main(int argc, char *argv[])
                 break;
         }
     }
-    if (argc - optind < 2)
+    if (argc - optind != 2)
     {
         usage(EXIT_FAILURE);
     }

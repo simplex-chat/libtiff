@@ -282,17 +282,15 @@ TEST(Tiff2BwCli, OneOperandShowsUsageAndFails)
                                      tifftest::Stream::Err, kCliUsage));
 }
 
-TEST(Tiff2BwCli, ExtraOperandIsIgnored)
+TEST(Tiff2BwCli, ExtraOperandShowsUsage)
 {
-    /* Characterisation: only "fewer than two operands" is checked. */
     tifftest::ScratchFiles scratch;
     const std::string out = scratch.add("tool_tiff2bw_cli_extra_out.tif");
     const std::string extra = scratch.add("tool_tiff2bw_cli_extra_unused.tif");
-    const ToolResult result =
-        runTool("tiff2bw", {imagePath("rgb-3c-8b.tiff"), out, extra});
-    EXPECT_EQ(result.exitCode, 0) << result.errors;
-    EXPECT_FALSE(result.signalled);
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_TRUE(tifftest::showsUsage(
+        runTool("tiff2bw", {imagePath("rgb-3c-8b.tiff"), out, extra}), 1,
+        tifftest::Stream::Err, kCliUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
     EXPECT_FALSE(tifftest::fileExists(extra));
 }
 

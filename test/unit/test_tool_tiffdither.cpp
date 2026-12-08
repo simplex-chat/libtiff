@@ -9,9 +9,6 @@
  * the error diffusion, and one mid-grey input whose density must be close
  * to one half.
  *
- * Extra operands after the output file are ignored rather than rejected
- *; the test pins that.
- *
  * Files are named "tool_tiffdither_<test>_*" in the working directory and
  * removed before and after each test.
  */
@@ -170,15 +167,15 @@ TEST(TiffditherCli, OneOperandShowsUsageAndFails)
         showsUsage(runTool("tiffdither", {"in.tif"}), 1, Stream::Err, kUsage));
 }
 
-TEST(TiffditherCli, ExtraOperandIsIgnored)
+TEST(TiffditherCli, ExtraOperandShowsUsage)
 {
-    /* Characterisation: only "fewer than two operands" is checked,
-     * so a third operand is silently ignored and the conversion runs. */
     ScratchFiles scratch;
     const std::string out = scratch.add("tool_tiffdither_extra_out.tif");
     const std::string extra = scratch.add("tool_tiffdither_extra_unused.tif");
-    runDitherOk({imagePath("minisblack-1c-8b.tiff"), out, extra});
-    EXPECT_TRUE(tifftest::fileExists(out));
+    EXPECT_TRUE(showsUsage(
+        runTool("tiffdither", {imagePath("minisblack-1c-8b.tiff"), out, extra}),
+        1, Stream::Err, kUsage));
+    EXPECT_FALSE(tifftest::fileExists(out));
     EXPECT_FALSE(tifftest::fileExists(extra));
 }
 

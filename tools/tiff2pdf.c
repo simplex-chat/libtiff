@@ -281,6 +281,8 @@ typedef struct
     FILE *outputfile;
     int outputdisable;
     tsize_t outputwritten;
+    TIFF *output;           /* the current output TIFF handle */
+    const char *outputname; /* its name, for reopening it */
 } T2P;
 
 /* This is a helper function. */
@@ -891,9 +893,8 @@ int main(int argc, char **argv)
                 }
                 else
                 {
-                    TIFFWarning(TIFF2PDF_MODULE,
-                                "Unknown paper size %s, ignoring option",
-                                optarg);
+                    TIFFError(TIFF2PDF_MODULE, "Unknown paper size %s", optarg);
+                    goto fail;
                 }
                 break;
             case 'i':
@@ -1010,6 +1011,8 @@ int main(int argc, char **argv)
                             t2p_writeproc, t2p_seekproc, t2p_closeproc,
                             t2p_sizeproc, t2p_mapproc, t2p_unmapproc);
     t2p->outputdisable = 0;
+    t2p->output = output;
+    t2p->outputname = outfilename;
     if (output == NULL)
     {
         TIFFError(TIFF2PDF_MODULE, "Can't initialize output descriptor");
@@ -1026,6 +1029,7 @@ int main(int argc, char **argv)
      * Write
      */
     t2p_write_pdf(t2p, input, output);
+    output = t2p->output;
     if (t2p->t2p_error != 0)
     {
         TIFFError(TIFF2PDF_MODULE,
@@ -1043,7 +1047,12 @@ success:
     }
     if (output != NULL)
     {
-        TIFFClose(output);
+        TIFFClose(output); /* closes t2p->outputfile */
+    }
+    else if (t2p != NULL && t2p->outputfile != NULL &&
+             t2p->outputfile != stdout)
+    {
+        fclose(t2p->outputfile);
     }
     if (t2p != NULL)
     {
@@ -4944,23 +4953,36 @@ int t2p_tile_collapse_left(tdata_t buffer, tsize_t scanwidth,
 }
 
 /*
- * This function calls TIFFWriteDirectory on the output after blanking its
- * output by replacing the read, write, and seek procedures with empty
- * implementations, then it replaces the original implementations.
+ * This function replaces the output TIFF handle, which is used to encode
+ * the image data of each page or tile into the PDF stream, with a fresh
+ * one, so that the next page or tile starts from an empty directory.
+ *
+ * The handle has no real TIFF file to link directories in, so it is not
+ * finished with TIFFWriteDirectory(): it is switched to read-only, so that
+ * TIFFCleanup() does not flush a directory, and released without calling
+ * its close procedure, which would close the PDF file.  Output is
+ * disabled meanwhile, so the header the new handle writes is discarded.
+ * The new handle is stored in t2p->output.
  */
 
 void t2p_write_advance_directory(T2P *t2p, TIFF *output)
 {
+    TIFF *fresh;
     t2p_disable(output);
-    if (!TIFFWriteDirectory(output))
+    TIFFSetMode(output, O_RDONLY);
+    TIFFCleanup(output);
+    t2p->output = NULL;
+    fresh = TIFFClientOpen(t2p->outputname, "w", (thandle_t)t2p, t2p_readproc,
+                           t2p_writeproc, t2p_seekproc, t2p_closeproc,
+                           t2p_sizeproc, t2p_mapproc, t2p_unmapproc);
+    if (fresh == NULL)
     {
-        TIFFError(TIFF2PDF_MODULE,
-                  "Error writing virtual directory to output PDF %s",
-                  TIFFFileName(output));
+        TIFFError(TIFF2PDF_MODULE, "Can't reinitialize output descriptor");
         t2p->t2p_error = T2P_ERR_ERROR;
         return;
     }
-    t2p_enable(output);
+    t2p->output = fresh;
+    t2p_enable(fresh);
 }
 
 tsize_t t2p_sample_planar_separate_to_contig(T2P *t2p, unsigned char *buffer,
@@ -7343,6 +7365,7 @@ tsize_t t2p_write_pdf(T2P *t2p, TIFF *input, TIFF *output)
                 }
                 written += t2p_readwrite_pdf_image_tile(t2p, input, output, i2);
                 t2p_write_advance_directory(t2p, output);
+                output = t2p->output;
                 if (t2p->t2p_error != T2P_ERR_OK)
                 {
                     return (0);
@@ -7382,6 +7405,7 @@ tsize_t t2p_write_pdf(T2P *t2p, TIFF *input, TIFF *output)
             }
             written += t2p_readwrite_pdf_image(t2p, input, output);
             t2p_write_advance_directory(t2p, output);
+            output = t2p->output;
             if (t2p->t2p_error != T2P_ERR_OK)
             {
                 return (0);

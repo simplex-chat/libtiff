@@ -18,6 +18,8 @@ copies a TIFF Class F facsimile file to the output file
 and for each image an 8-bit greyscale "thumbnail sketch" is created.
 The output file contains the thumbnail image with the associated
 full-resolution page linked below with the SubIFD tag.
+Each input image must be bilevel (one 1-bit sample per pixel); any other
+image is an error.  If an error occurs, no output file is left behind.
 
 By default, thumbnail images are 216 pixels wide by 274 pixels high.
 Pixels are calculated by sampling and filtering the input image
@@ -28,11 +30,11 @@ Options
 
 .. option:: -w width
 
-  Specify the width of thumbnail images in pixels.
+  Specify the width of thumbnail images in pixels, which must be positive.
 
 .. option:: -h height
 
-  Specify the height of thumbnail images in pixels.
+  Specify the height of thumbnail images in pixels, which must be positive.
 
 .. option:: -c contrast
 
@@ -51,6 +53,8 @@ Options
   exp     pure exponential curve
   linear  linear curve
   ======  ======================
+
+  Any other name is an error.
 
 Bugs
 ----

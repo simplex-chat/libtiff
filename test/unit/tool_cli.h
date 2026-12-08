@@ -28,6 +28,11 @@
 
 #include <gtest/gtest.h>
 
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
+
 #include "tool_runner.h"
 
 namespace tifftest
@@ -72,6 +77,26 @@ inline bool failedToLoad(const ToolResult &r)
     (void)r;
     return false;
 #endif
+}
+
+/* Create a FIFO (named pipe) at @p path, standing in for an output that is
+ * not a regular file, such as /dev/null.  False where FIFOs are not
+ * available (Windows) or on failure. */
+inline bool makeFifo(const std::string &path)
+{
+#if defined(_WIN32)
+    (void)path;
+    return false;
+#else
+    return ::mkfifo(path.c_str(), 0600) == 0;
+#endif
+}
+
+/* @p path exists and is a FIFO. */
+inline bool isFifo(const std::string &path)
+{
+    std::error_code ec;
+    return std::filesystem::is_fifo(path, ec);
 }
 
 /* Write @p text to @p path (binary mode); false on failure. */
