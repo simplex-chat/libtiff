@@ -206,9 +206,9 @@ Tools
 Libraries
 ---------
 
-All codec libraries are optional; see :doc:`../build` for how to enable
-them.  The oldest tested versions are mostly those of the oldest supported
-Ubuntu LTS release.
+All codec libraries are optional; see :ref:`build-codecs` for how to
+enable them.  The oldest tested versions are mostly those of the oldest
+supported Ubuntu LTS release.
 
 .. list-table::
     :header-rows: 1
