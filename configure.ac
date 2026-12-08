@@ -125,10 +125,14 @@ AC_ARG_ENABLE([ld-version-script],
   AS_HELP_STRING([--disable-ld-version-script],
     [disable linker version script (default is enabled if supported)]),
     [have_ld_version_script=$enableval], [have_ld_version_script=yes])
+#
+# The test version script names a symbol which is not defined, as
+# libtiff.map does on platforms without TIFFOpenW.  LLD 17 and later
+# reject this unless --undefined-version is also given, so try with it
+# if the version script does not work alone.  LD_VERSION_SCRIPT_FLAGS
+# holds any extra flags needed.
+LD_VERSION_SCRIPT_FLAGS=
 if test "$have_ld_version_script" != no; then
-  AC_MSG_CHECKING([if LD -Wl,--version-script works])
-  save_LDFLAGS="$LDFLAGS"
-  LDFLAGS="$LDFLAGS -Wl,--version-script=conftest.map"
   cat > conftest.map <<EOF
 VERS_1 {
         global: sym;
@@ -138,12 +142,25 @@ VERS_2 {
         global: sym;
 } VERS_1;
 EOF
+  save_LDFLAGS="$LDFLAGS"
+  AC_MSG_CHECKING([if LD -Wl,--version-script works])
+  LDFLAGS="$save_LDFLAGS -Wl,--version-script=conftest.map"
   AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
                  [have_ld_version_script=yes], [have_ld_version_script=no])
+  AC_MSG_RESULT($have_ld_version_script)
+  if test "$have_ld_version_script" = no; then
+    AC_MSG_CHECKING([if LD -Wl,--version-script works with -Wl,--undefined-version])
+    LDFLAGS="$save_LDFLAGS -Wl,--undefined-version -Wl,--version-script=conftest.map"
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
+                   [have_ld_version_script=yes
+                    LD_VERSION_SCRIPT_FLAGS=-Wl,--undefined-version],
+                   [have_ld_version_script=no])
+    AC_MSG_RESULT($have_ld_version_script)
+  fi
   rm -f conftest.map
   LDFLAGS="$save_LDFLAGS"
-  AC_MSG_RESULT($have_ld_version_script)
 fi
+AC_SUBST([LD_VERSION_SCRIPT_FLAGS])
 AM_CONDITIONAL(HAVE_LD_VERSION_SCRIPT, test "$have_ld_version_script" = "yes")
 
 

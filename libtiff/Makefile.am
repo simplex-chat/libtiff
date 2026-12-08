@@ -135,7 +135,7 @@ if HAVE_RPATH
 libtiff_la_LDFLAGS += $(LIBDIR)
 endif
 if HAVE_LD_VERSION_SCRIPT
-libtiff_la_LDFLAGS += -Wl,--version-script=$(srcdir)/libtiff.map
+libtiff_la_LDFLAGS += $(LD_VERSION_SCRIPT_FLAGS) -Wl,--version-script=$(srcdir)/libtiff.map
 endif
 
 libtiffxx_la_LDFLAGS = \
@@ -145,7 +145,7 @@ if HAVE_RPATH
 libtiffxx_la_LDFLAGS += $(LIBDIR)
 endif
 if HAVE_LD_VERSION_SCRIPT
-libtiffxx_la_LDFLAGS += -Wl,--version-script=$(srcdir)/libtiffxx.map
+libtiffxx_la_LDFLAGS += $(LD_VERSION_SCRIPT_FLAGS) -Wl,--version-script=$(srcdir)/libtiffxx.map
 endif
 libtiffxx_la_LIBADD = $(LIBTIFF)
 libtiffxx_la_DEPENDENCIES = libtiff.la
