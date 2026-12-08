@@ -1,5 +1,5 @@
 # Public-API GoogleTest system tests using the distributed TIFF corpus.
-add_executable(system_tiff_corpus test_tiff_corpus.cpp)
+add_executable(system_tiff_corpus test_tiff_corpus.cpp test_corpus_reference.cpp)
 target_link_libraries(system_tiff_corpus PRIVATE tiff GTest::gtest_main)
 set_target_properties(system_tiff_corpus PROPERTIES
                       CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON UNITY_BUILD OFF)

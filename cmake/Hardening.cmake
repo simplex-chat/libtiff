@@ -103,6 +103,18 @@ if(hardening
   # Only [] arrays are flexible array members, so that bounds checks
   # (including _FORTIFY_SOURCE) also apply to trailing [0] and [1] arrays.
   tiff_hardening_compile_flag(-fstrict-flex-arrays=3)
+  # Warn where the stricter flexible array members disable a bounds check.
+  # This needs -fstrict-flex-arrays, so it is set here rather than with
+  # the other extra warnings.
+  if(extra-warnings AND C_HARDENING_fstrict_flex_arrays_3)
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_FLAGS "-Werror -fstrict-flex-arrays=3")
+    check_c_compiler_flag(-Wstrict-flex-arrays C_FLAG_Wstrict_flex_arrays)
+    cmake_pop_check_state()
+    if(C_FLAG_Wstrict_flex_arrays)
+      add_compile_options("$<$<COMPILE_LANGUAGE:C>:-Wstrict-flex-arrays>")
+    endif()
+  endif()
 
   # The C library's checks of memcpy() and similar calls against known
   # object sizes.  They need optimisation, so they are only used in the
