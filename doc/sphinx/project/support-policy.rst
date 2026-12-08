@@ -2,7 +2,7 @@ Support Policy
 ==============
 
 This page states which platforms, toolchains, tools and libraries the
-LibTIFF project supports, and how that list changes over time.
+LibTIFF project supports, and how these change over time.
 
 Support policy
 --------------
@@ -66,15 +66,14 @@ When versions change
 
 * A new platform version (for example, a new Ubuntu LTS or Visual Studio
   release) is added to CI as soon as practical after its release.
-* The oldest version is then dropped.  This takes effect from the next
+  The oldest version is then dropped.  This takes effect from the next
   LibTIFF feature release and is announced in its release notes.  Existing
   releases are not affected.
 * A declared minimum (of CMake, Autotools, the C standard or a dependency)
   may be raised once no supported platform needs the older version.  This
   is a deliberate decision, announced in the release notes; it does not
   happen automatically when a platform version is dropped.
-* A new platform is added when a CI runner is available for it and a
-  maintainer is willing to look after it.
+* A new platform requires dedicated hardware and a maintenance commitment.
 
 Unsupported platforms
 ^^^^^^^^^^^^^^^^^^^^^
