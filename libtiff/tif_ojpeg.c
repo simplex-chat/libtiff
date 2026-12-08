@@ -4023,7 +4023,8 @@ static void OJPEGReadSkip(OJPEGState *sp, uint16_t len)
  * @param[out] mem Set to the start of the produced chunk on success.
  * @param[out] len Set to 0 on entry, then to the nonzero chunk length on
  * success; not preserved on failure.
- * @return One after producing a chunk, zero on compressed-input failure.
+ * @return One after producing a chunk, zero on compressed-input failure
+ * or an invalid output state.
  */
 static int OJPEGWriteStream(TIFF *tif, void **mem, uint32_t *len)
 {
@@ -4095,7 +4096,10 @@ static int OJPEGWriteStream(TIFF *tif, void **mem, uint32_t *len)
                 OJPEGWriteStreamEoi(tif, mem, len);
                 break;
             default:
-                break;
+                /* Not reachable; stop rather than loop without output. */
+                TIFFErrorExtR(tif, "OJPEGWriteStream",
+                              "Invalid output state %d", (int)sp->out_state);
+                return (0);
         }
     } while (*len == 0);
     return (1);

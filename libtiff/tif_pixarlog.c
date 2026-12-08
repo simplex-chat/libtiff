@@ -875,6 +875,12 @@ typedef struct
 
 } PixarLogState;
 
+/*
+ * GCC's static analyser warns that the size of the first table is
+ * computed with floating-point arithmetic.  It is computed only from
+ * constants, so its value does not depend on the input.
+ */
+TIFF_ANALYZER_IGNORE("-Wanalyzer-imprecise-fp-arithmetic")
 /**
  * @brief Build linear/log companding tables for PixarLog sample formats.
  * @ingroup libtiff_private_pixarlog
@@ -1042,6 +1048,7 @@ static int PixarLogMakeTables(TIFF *tif, PixarLogState *sp)
 
     return 1;
 }
+TIFF_ANALYZER_IGNORE_END
 
 #define PixarLogDecoderState(tif) ((PixarLogState *)(tif)->tif_data)
 #define PixarLogEncoderState(tif) ((PixarLogState *)(tif)->tif_data)

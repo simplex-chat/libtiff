@@ -94,8 +94,8 @@ cmake_test_projects()
 #     "Ninja Multi-Config".  The build types are built, installed into
 #     cmake-install and tested one after another, each install replacing
 #     the last, and the downstream test projects are built against each.
-# $3: optional variant: static, conly, cxxcompat, doxygen, tidy, sanitize
-#     or coverage.
+# $3: optional variant: static, conly, cxxcompat, doxygen, tidy, sanitize,
+#     analyzer or coverage.
 cmake_build()
 {
     PATH="$(pwd)/tools/bin:$PATH"
@@ -125,6 +125,7 @@ cmake_build()
     # cannot find GoogleTest must fail loudly rather than silently
     # running a reduced test suite.
     unit_tests=ON
+    unity=ON
     para3=`echo "$3" | tr '[:upper:]' '[:lower:]'`
     if [ "$para3" = "static" ]; then
         opts2="-DBUILD_SHARED_LIBS:BOOL=OFF"
@@ -162,6 +163,18 @@ cmake_build()
         ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1"
         UBSAN_OPTIONS="print_stacktrace=1"
         export CFLAGS CXXFLAGS LDFLAGS ASAN_OPTIONS UBSAN_OPTIONS
+    elif [ "$para3" = "analyzer" ]; then
+        # Build only the library with GCC's static analyser; any finding
+        # fails the build.  The analyser only supports C.  Unity builds are
+        # off, because combining the sources hides some findings.  Leak
+        # checking is off: the analyser loses track of buffers once they
+        # are stored in the TIFF or codec state, so every leak it reports
+        # in the library is a false positive.
+        opts2=""
+        unit_tests=OFF
+        unity=OFF
+        CFLAGS="-fanalyzer -Wno-analyzer-malloc-leak ${CFLAGS:-}"
+        export CFLAGS
     elif [ "$para3" = "coverage" ]; then
         # Build with coverage instrumentation, run the unit tests and the
         # regular test suite, then report coverage with gcovr.
@@ -172,9 +185,13 @@ cmake_build()
     # Initialise automatic variables with a pattern rather than zero, so
     # that a missed initialisation is more likely to fail a test.
     opts="-Dfatal-warnings=ON -Dextra-warnings=ON -Dcxx-compat-warnings=ON -Dhardening-auto-var-init=pattern -Dunit-tests:BOOL=${unit_tests}"
-    echo "Running cmake -G "$generator" -DCMAKE_UNITY_BUILD=ON ${config_opts} -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} .."
-    cmake -G "$generator" -DCMAKE_UNITY_BUILD=ON "${config_opts}" -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} ..
+    echo "Running cmake -G "$generator" -DCMAKE_UNITY_BUILD=${unity} ${config_opts} -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} .."
+    cmake -G "$generator" -DCMAKE_UNITY_BUILD=${unity} "${config_opts}" -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} ..
     for config in $configs; do
+        if [ "$para3" = "analyzer" ]; then
+            cmake --build . --config "$config" --target tiff
+            continue
+        fi
         $COVERITY_BUILD cmake --build . --config "$config"
         cmake --install . --config "$config"
         ctest --output-on-failure -j "$(ncpus)" -C "$config"

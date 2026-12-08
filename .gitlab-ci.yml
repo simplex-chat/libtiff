@@ -185,6 +185,16 @@ linux-sanitizers:
   script:
     - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release sanitize
 
+# Build the library with GCC's static analyser (-fanalyzer), in the Debug
+# and Release builds, which find different paths.  Any finding fails the job
+# (see the "analyzer" variant in build/gitlab-ci).
+linux-gcc-analyzer:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  script:
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release analyzer
+
 gcc-cpp-compat:
   stage: compat
   rules:

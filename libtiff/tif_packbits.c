@@ -153,7 +153,13 @@ static int PackBitsEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
     op = tif->tif_rawcp;
     ep = tif->tif_rawdata + tif->tif_rawdatasize;
     state = BASE;
-    lastliteral = NULL;
+    /*
+     * lastliteral is set whenever the state becomes LITERAL, before it is
+     * used in the LITERAL and LITERAL_RUN states.  Start it at the output
+     * rather than NULL, because GCC's static analyser cannot follow that
+     * and reports a NULL dereference.
+     */
+    lastliteral = op;
     while (cc > 0)
     {
         /*

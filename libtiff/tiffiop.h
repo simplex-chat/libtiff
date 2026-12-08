@@ -1524,6 +1524,48 @@ typedef size_t TIFFIOSize_t;
 #define TIFF_FALLTHROUGH ((void)0)
 #endif
 
+/*
+ * Suppress a GCC static analyser (-fanalyzer) warning in the code between
+ * TIFF_ANALYZER_IGNORE() and TIFF_ANALYZER_IGNORE_END, for a false positive
+ * that the code cannot reasonably avoid.  Give the reason in a comment.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && !defined(__INTEL_COMPILER) &&  \
+    !defined(__NVCOMPILER) && __GNUC__ >= 10
+/**
+ * @brief Expand to a pragma whose text is the macro argument.
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_PRAGMA(x) _Pragma(#x)
+/**
+ * @brief Start suppressing a GCC static analyser warning.
+ * @ingroup libtiff_private_state
+ *
+ * @param[in] warning The warning option, as a string literal, such as
+ * "-Wanalyzer-imprecise-fp-arithmetic".
+ */
+#define TIFF_ANALYZER_IGNORE(warning)                                          \
+    _Pragma("GCC diagnostic push") TIFF_PRAGMA(GCC diagnostic ignored warning)
+/**
+ * @brief Stop suppressing the warning named by TIFF_ANALYZER_IGNORE().
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_ANALYZER_IGNORE_END _Pragma("GCC diagnostic pop")
+#else
+/**
+ * @brief Start suppressing a GCC static analyser warning.
+ * @ingroup libtiff_private_state
+ *
+ * @param[in] warning The warning option, as a string literal, such as
+ * "-Wanalyzer-imprecise-fp-arithmetic".
+ */
+#define TIFF_ANALYZER_IGNORE(warning)
+/**
+ * @brief Stop suppressing the warning named by TIFF_ANALYZER_IGNORE().
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_ANALYZER_IGNORE_END
+#endif
+
 #if defined(__cplusplus)
 extern "C"
 {
