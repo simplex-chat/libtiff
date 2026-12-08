@@ -10,6 +10,176 @@ and build the TIFF software distribution. The software is most
 easily built on a UNIX system, but with a little bit of work it can
 easily be built and used on other non-UNIX platforms.
 
+.. _build-codecs:
+
+Compression Codecs
+------------------
+
+libtiff reads and writes compressed image data with a set of codecs.
+Some are built into the library, and others need a third-party library.
+Each codec can be enabled or disabled when the software is configured;
+the options are described for :ref:`CMake <build-cmake-codecs>` and
+for :ref:`configure <build-configure-codecs>` below.  A TIFF file that
+uses a codec which was not built can still be opened, but its image
+data cannot be read or written.
+
+Built-in codecs
+^^^^^^^^^^^^^^^
+
+These codecs need no other library, and are enabled by default.
+
+.. list-table::
+    :widths: 30 20 25
+    :header-rows: 1
+
+    * - Compression scheme
+      - CMake option
+      - :program:`configure` option
+    * - CCITT Group 3 and Group 4 (fax)
+      - ``ccitt``
+      - ``--disable-ccitt``
+    * - PackBits
+      - ``packbits``
+      - ``--disable-packbits``
+    * - LZW
+      - ``lzw``
+      - ``--disable-lzw``
+    * - ThunderScan 4-bit RLE
+      - ``thunder``
+      - ``--disable-thunder``
+    * - NeXT 2-bit RLE
+      - ``next``
+      - ``--disable-next``
+    * - SGI LogLuv and LogL (high dynamic range)
+      - ``logluv``
+      - ``--disable-logluv``
+    * - Microsoft Document Imaging (MDI)
+      - ``mdi``
+      - ``--disable-mdi``
+
+External codecs
+^^^^^^^^^^^^^^^
+
+These codecs need a third-party library, which must be installed,
+with its development headers, before libtiff is configured.  Many
+systems provide these libraries as packages.
+
+.. list-table::
+    :widths: 20 25 20 20 15
+    :header-rows: 1
+
+    * - Compression scheme
+      - Library
+      - Also requires
+      - CMake option
+      - :program:`configure` option
+    * - Deflate (Adobe and PKZIP)
+      - `zlib <https://zlib.net/>`_
+      -
+      - ``zlib``
+      - ``zlib``
+    * - Deflate (faster)
+      - `libdeflate <https://github.com/ebiggers/libdeflate>`_
+      - zlib
+      - ``libdeflate``
+      - ``libdeflate``
+    * - PixarLog
+      - (zlib)
+      - zlib
+      - ``pixarlog``
+      - ``pixarlog``
+    * - JPEG
+      - `libjpeg-turbo <https://libjpeg-turbo.org/>`_ or
+        `IJG libjpeg <https://www.ijg.org/>`_
+      -
+      - ``jpeg``
+      - ``jpeg``
+    * - Old-style JPEG (read only)
+      - (libjpeg)
+      - JPEG
+      - ``old-jpeg``
+      - ``old-jpeg``
+    * - JBIG
+      - `JBIG-KIT <https://www.cl.cam.ac.uk/~mgk25/jbigkit/>`_
+      -
+      - ``jbig``
+      - ``jbig``
+    * - LERC
+      - `LERC <https://github.com/Esri/lerc>`_
+      - zlib
+      - ``lerc``
+      - ``lerc``
+    * - LZMA2
+      - liblzma from `XZ Utils <https://tukaani.org/xz/>`_
+      -
+      - ``lzma``
+      - ``lzma``
+    * - Zstandard
+      - `zstd <https://facebook.github.io/zstd/>`_ 1.0 or later
+      -
+      - ``zstd``
+      - ``zstd``
+    * - WebP
+      - `libwebp <https://developers.google.com/speed/webp>`_
+      -
+      - ``webp``
+      - ``webp``
+
+By default, each external codec is enabled if its library, and any
+library it also requires, is found, and is disabled otherwise.  A
+codec which is explicitly enabled (for example ``-Dlerc=ON`` with
+CMake, or ``--enable-lerc`` with :program:`configure`) is an error if
+it cannot be built, so that a missing library is not silently ignored.
+Both build systems print a summary of the enabled codecs at the end of
+configuration; check it to confirm that the codecs you need were found.
+
+Notes on individual codecs:
+
+Deflate
+    Deflate (``ZIP``) compression always uses zlib.  If libdeflate is
+    also enabled, it is used for faster compression and decompression
+    of whole strips and tiles, and zlib is still used for the rest.
+
+JPEG
+    libjpeg-turbo is recommended, and any library with the IJG
+    ``libjpeg`` API may be used.  Old-style JPEG uses the same
+    library.  12-bit JPEG data is supported with libjpeg-turbo 3.0 or
+    later, which handles 8-bit and 12-bit data in one library, or with
+    an older libjpeg by building a second, 12-bit copy of the library
+    and enabling the ``jpeg12`` option.
+
+LERC
+    LERC (Limited Error Raster Compression) needs zlib, because LERC
+    data may have Deflate compression applied after LERC encoding.
+    Zstandard may also be applied if zstd support is enabled.  The
+    LERC library is written in C++, and libtiff uses its C API.  If it
+    is a static library, a C++ compiler is needed to link it (CMake
+    enables C++ for this automatically).  LERC is available as a
+    package on many systems (for example ``liblerc-dev`` on Debian
+    and Ubuntu, ``lerc`` in vcpkg and conda-forge, and ``liblerc`` in
+    Homebrew), and can otherwise be built from source with CMake:
+
+    .. code-block:: shell
+
+        git clone https://github.com/Esri/lerc.git
+        cmake -S lerc -B lerc-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/lerc
+        cmake --build lerc-build
+        cmake --install lerc-build
+
+    The installation prefix can then be given to libtiff as shown for
+    :ref:`CMake <build-cmake-codecs>` or :ref:`configure
+    <build-configure-codecs>`.
+
+PixarLog
+    PixarLog uses zlib, and is enabled by default when zlib support is
+    enabled.
+
+WebP
+    If libwebp is a static library, its ``sharpyuv`` library is also
+    needed.
+
+.. _build-cmake:
 
 Building on all systems with CMake
 ----------------------------------
@@ -267,49 +437,112 @@ Hardening
     ``pattern``, used by the CI builds, makes one more likely to fail
     visibly.
 
-JPEG Support
-............
+.. _build-cmake-codecs:
 
-``jpeg[=ON|OFF]``
+Codec Support
+.............
 
-    Enable IJG JPEG library usage (required for JPEG compression, enabled by default)
+Each codec listed in :ref:`build-codecs` has a CMake option of the
+same name, which is a boolean (``ON`` or ``OFF``):
+
+``ccitt``, ``packbits``, ``lzw``, ``thunder``, ``next``, ``logluv``, ``mdi``
+
+    Enable the built-in codecs (default is ``ON``)
+
+``zlib``, ``libdeflate``, ``pixarlog``, ``jpeg``, ``old-jpeg``, ``jbig``, ``lerc``, ``lzma``, ``zstd``, ``webp``
+
+    Enable the external codecs (default is ``ON`` if the library, and
+    any library the codec also requires, is found)
+
+    If one of these options is set to ``ON`` and the codec cannot be
+    built, configuration fails with an error explaining what is
+    missing.  If it is set to ``OFF``, the library is not searched for.
 
 ``jpeg-prefer-standard[=ON|OFF]``
 
-    Prefer standard JPEG library over libjpeg-turbo (default is ``OFF``)
+    Prefer a standard JPEG library over libjpeg-turbo (default is ``OFF``)
 
-    By default, the CMake script will first attempt to find libjpeg-turbo
-    using its CONFIG file, which is more reliable and cross-platform. If
-    libjpeg-turbo is not found via CONFIG, it falls back to using the
-    Find module to locate any JPEG library. Setting this option to ``ON``
-    will skip the libjpeg-turbo CONFIG search and go directly to the
-    Find module, which may find a different JPEG implementation.
+    By default, CMake first looks for libjpeg-turbo using its CMake
+    package configuration file.  If it is not found that way, any JPEG
+    library is searched for with the ``FindJPEG`` module.  Setting this
+    option to ``ON`` skips the libjpeg-turbo search, so that a
+    different JPEG library may be found.
 
-``JPEG_INCLUDE_DIR=DIR``:
+``jpeg12[=ON|OFF]``
 
-    Location of IJG JPEG library headers
+    Enable 8-bit and 12-bit JPEG dual mode with a separate 12-bit
+    libjpeg (default is ``ON`` if ``JPEG12_INCLUDE_DIR`` and
+    ``JPEG12_LIBRARY`` are set)
 
-``JPEG_LIBRARY=DIR``
+    This option is only offered when the JPEG library does not support
+    12-bit data itself; libjpeg-turbo 3.0 and later do.
 
-    Location of IJG JPEG library binary
+``JPEG12_INCLUDE_DIR=DIR``, ``JPEG12_LIBRARY=FILE``
 
-The ``JPEG`` package enables support for the handling of
-TIFF images with JPEG-encoded data. Support for JPEG-encoded data
-requires the Independent JPEG Group (IJG) ``libjpeg``
-distribution; this software is available at `<http://www.ijg.org/>`_.
-The CMake script automatically tries to search for a working IJG JPEG
-installation. If it fails to find library, JPEG support will be
-automatically disabled. If you want specify the exact paths to
-library binary and headers, use above options for that.
+    Location of the 12-bit libjpeg headers and library, for ``jpeg12``
 
-ZIP Support
-...........
+Libraries are searched for in the standard system locations, and in
+the installation prefixes listed in ``CMAKE_PREFIX_PATH``.  A library
+installed in another location can be found by giving its installation
+prefix, either in ``CMAKE_PREFIX_PATH`` or as ``<Package>_ROOT``,
+where ``<Package>`` is the package name in the table below.  For
+example, to build with a LERC library installed in :file:`/opt/lerc`:
 
-The ``ZIP`` support enables support for the handling of TIFF
-images with deflate-encoded data (enabled by default if
-available). Support for deflate-encoded data requires the freely
-available ``zlib`` distribution written by Jean-loup Gailly and
-Mark Adler; this software is available at `<http://www.zlib.org/>`_.
+.. code-block:: shell
+
+    cmake -S libtiff -B build -Dlerc=ON -DLERC_ROOT=/opt/lerc
+
+Setting the option to ``ON`` makes CMake report an error if the
+library cannot be used, instead of quietly building libtiff without
+it.  To use a particular header directory and library file instead of
+searching, set ``<Prefix>_INCLUDE_DIR`` and ``<Prefix>_LIBRARY``:
+
+.. code-block:: shell
+
+    cmake -S libtiff -B build -Dlerc=ON \
+        -DLERC_INCLUDE_DIR=/opt/lerc/include \
+        -DLERC_LIBRARY=/opt/lerc/lib/libLerc.so
+
+.. list-table::
+    :widths: 20 20 20
+    :header-rows: 1
+
+    * - Library
+      - Package (``<Package>_ROOT``)
+      - Variable prefix
+    * - zlib
+      - ``ZLIB``
+      - ``ZLIB``
+    * - libdeflate
+      - ``Deflate``
+      - ``Deflate``
+    * - libjpeg-turbo or libjpeg
+      - ``libjpeg-turbo`` or ``JPEG``
+      - ``JPEG``
+    * - JBIG-KIT
+      - ``JBIG``
+      - ``JBIG``
+    * - LERC
+      - ``LERC``
+      - ``LERC``
+    * - liblzma
+      - ``liblzma``
+      - ``LIBLZMA``
+    * - zstd
+      - ``ZSTD``
+      - ``ZSTD``
+    * - libwebp
+      - ``WebP``
+      - ``WebP``
+
+The options and variables are cached.  If a library was not found,
+its codec option is cached as ``OFF``, so installing the library later
+does not enable the codec in an existing build directory: set the
+option to ``ON`` when running :command:`cmake` again, or use a new
+build directory.  The ``Support for external codecs`` section of the
+configuration summary shows, for each codec, whether it was
+requested, whether its library was found, and whether it will be
+built.
 
 Static Analysis
 ^^^^^^^^^^^^^^^
@@ -617,40 +850,74 @@ Hardening
 
     How to initialise automatic variables when hardening [zero]
 
-JPEG Support
-............
+.. _build-configure-codecs:
 
-.. option:: --disable-jpeg
+Codec Support
+.............
 
-    Disable IJG JPEG library usage (required for JPEG compression, enabled by default)
+Each codec listed in :ref:`build-codecs` has an option to enable or
+disable it, named after the codec:
 
-.. option:: --with-jpeg-include-dir=DIR
+.. option:: --disable-ccitt, --disable-packbits, --disable-lzw, --disable-thunder, --disable-next, --disable-logluv, --disable-mdi
 
-    Location of IJG JPEG library headers
+    Disable the built-in codecs [enabled]
 
-.. option:: --with-jpeg-lib-dir=DIR
+.. option:: --disable-zlib, --disable-libdeflate, --disable-pixarlog, --disable-jpeg, --disable-old-jpeg, --disable-jbig, --disable-lerc, --disable-lzma, --disable-zstd, --disable-webp
 
-    Location of IJG JPEG library binary)
+    Disable the external codecs [enabled if the library, and any
+    library the codec also requires, is found]
 
-The ``JPEG`` package enables support for the handling of
-TIFF images with JPEG-encoded data. Support for JPEG-encoded data
-requires the Independent JPEG Group (IJG) ``libjpeg``
-distribution; this software is available at
-`<http://www.ijg.org/>`_.  The :program:`configure`
-script automatically tries to search for a working IJG JPEG
-installation. If it fails to find library, JPEG support will be
-automatically disabled. If you want specify the exact paths to
-library binary and headers, use above switches for that.
+    The matching ``--enable-`` option (for example
+    ``--enable-lerc``) requires the codec: :program:`configure` fails
+    with an error explaining what is missing if it cannot be built.
 
-ZIP Support
-...........
+The external libraries are searched for using the compiler's default
+header and library paths, together with any directories given in
+``CPPFLAGS`` and ``LDFLAGS``.  A library installed elsewhere can be
+given with these options, where *CODEC* is one of ``zlib``,
+``libdeflate``, ``jpeg``, ``jbig``, ``lerc``, ``lzma``, ``zstd`` or
+``webp``:
 
-The ``ZIP`` support enables support for the handling of
-TIFF images with deflate-encoded data. Support for deflate-encoded
-data requires the freely available ``zlib`` distribution
-written by Jean-loup Gailly and Mark Adler; this software is
-available at `<http://www.zlib.org/>`_.  Support will be
-enabled automatically if ``zlib`` is found.
+.. option:: --with-CODEC-include-dir=DIR
+
+    Location of the library headers
+
+.. option:: --with-CODEC-lib-dir=DIR
+
+    Location of the library binary
+
+    If the library or headers are not found in a directory given with
+    one of these options, :program:`configure` fails with an error.
+    Use :option:`--enable-rpath` to add the library directory to the
+    run-time linker path of libtiff.
+
+For example, to build with a LERC library installed in
+:file:`/opt/lerc`:
+
+.. code-block:: shell
+
+    ./configure --enable-lerc \
+        --with-lerc-include-dir=/opt/lerc/include \
+        --with-lerc-lib-dir=/opt/lerc/lib
+
+12-bit JPEG data is supported automatically when the JPEG library is
+libjpeg-turbo 3.0 or later.  With an older JPEG library, a separate
+12-bit build of libjpeg can be used with these options:
+
+.. option:: --enable-jpeg12
+
+    Enable 8-bit and 12-bit JPEG dual mode [disabled]
+
+.. option:: --with-jpeg12-include-dir=DIR
+
+    Location of the 12-bit libjpeg headers
+
+.. option:: --with-jpeg12-lib=LIBRARY
+
+    The 12-bit libjpeg library file
+
+The ``Support for external codecs`` section of the summary printed at
+the end of :program:`configure` shows which codecs will be built.
 
 
 Building the Software on Other Systems
