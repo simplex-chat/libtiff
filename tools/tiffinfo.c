@@ -413,8 +413,9 @@ static void ShowStrip(tstrip_t strip, unsigned char *pp, uint32_t nrow,
     tsize_t cc;
 
     printf("Strip %" PRIu32 ":\n", strip);
-    while (nrow-- > 0)
+    while (nrow > 0)
     {
+        nrow--;
         for (cc = 0; cc < scanline; cc++)
         {
             printf(" %02x", *pp++);
@@ -548,8 +549,9 @@ static void ShowTile(uint32_t row, uint32_t col, tsample_t sample,
         printf(",%" PRIu16, sample);
     }
     printf("):\n");
-    while (nrow-- > 0)
+    while (nrow > 0)
     {
+        nrow--;
         for (cc = 0; cc < (uint32_t)rowsize; cc++)
         {
             printf(" %02x", *pp++);

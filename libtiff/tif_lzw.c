@@ -505,6 +505,12 @@ static int LZWPreDecode(TIFF *tif, uint16_t s)
 #error "Unhandled SIZEOF_WORDTYPE"
 #endif
 
+/*
+ * The decoder and encoder keep pending bits in the low bits of nextdata,
+ * and shift the bits already used out of the top.  This discards them by
+ * design, so the functions that use it are marked
+ * TIFF_NOSANITIZE_UNSIGNED_SHIFT_BASE.
+ */
 #define GetNextCodeLZW()                                                       \
     do                                                                         \
     {                                                                          \
@@ -570,6 +576,7 @@ static int LZWPreDecode(TIFF *tif, uint16_t s)
  * @return One when requested output is filled, zero on detected decoding
  * error.
  */
+TIFF_NOSANITIZE_UNSIGNED_SHIFT_BASE
 static int LZWDecode(TIFF *tif, uint8_t *op0, tmsize_t occ0, uint16_t s)
 {
     static const char module[] = "LZWDecode";
@@ -1434,6 +1441,7 @@ static int LZWPreEncode(TIFF *tif, uint16_t s)
  * stride.
  * @return One after encoding, zero for missing state or flush failure.
  */
+TIFF_NOSANITIZE_UNSIGNED_SHIFT_BASE
 static int LZWEncode(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
 {
     LZWCodecState *sp = LZWEncoderState(tif);
@@ -1636,6 +1644,7 @@ static int LZWEncode(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s)
  * cursors and matching geometry; serialise access.
  * @return One after final codes buffered, zero on flush failure.
  */
+TIFF_NOSANITIZE_UNSIGNED_SHIFT_BASE
 static int LZWPostEncode(TIFF *tif)
 {
     LZWCodecState *sp = LZWEncoderState(tif);

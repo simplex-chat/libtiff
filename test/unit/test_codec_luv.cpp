@@ -708,6 +708,57 @@ TEST_F(Luv, RawDataFmtExposesEncodedCodes)
     EXPECT_TRUE(capture.errors().empty());
 }
 
+TEST_F(Luv, NegativeChromaIsMaskedNotClipped)
+{
+    /* u and v are scaled by 410/2^15 and masked, not clipped, to 8 bits.
+     * A negative value, which no valid colour has, keeps the low bits of
+     * its scaled two's complement value: -100 * 410 >> 7 gives 0xfe and
+     * -200 * 410 >> 15 gives 0xfd.  The unsigned sanitizers check that
+     * this does not wrap. */
+    const std::vector<int16_t> pixels = {1000, -100, -200, 1000, 5000, 6000};
+    MemoryTiff mem;
+    writeLuv16(mem, "w", COMPRESSION_SGILOG, pixels, 2, 1, 1);
+
+    ErrorCapture capture;
+    tmsize_t result = -1;
+    const std::vector<uint32_t> codes = decodeRawCodes(mem, 2, capture, result);
+    EXPECT_EQ(result, static_cast<tmsize_t>(2 * 4));
+    EXPECT_EQ(codes[0], 0x03E8FEFDu);
+    EXPECT_EQ(codes[1], 0x03E83E4Bu);
+    EXPECT_TRUE(capture.errors().empty());
+}
+
+TEST_F(Luv, NegativeChromaIsMaskedWhenDithered)
+{
+    /* With dithering, -1000 and -2000 scale to -12.5 and -25.0, which
+     * round to -13 or -12 and to -25 or -24. */
+    const std::vector<int16_t> pixels = {1000, -1000, -2000};
+    MemoryTiff mem;
+    {
+        ErrorCapture capture;
+        TIFF *w = mem.open("w", capture.options());
+        ASSERT_NE(w, nullptr);
+        setLuvFields(w, 1, 1, 1, COMPRESSION_SGILOG, SGILOGDATAFMT_16BIT);
+        ASSERT_EQ(TIFFSetField(w, TIFFTAG_SGILOGENCODE, SGILOGENCODE_RANDITHER),
+                  1);
+        std::vector<int16_t> row = pixels;
+        ASSERT_EQ(TIFFWriteScanline(w, row.data(), 0, 0), 1);
+        TIFFClose(w);
+        EXPECT_TRUE(capture.errors().empty());
+    }
+
+    ErrorCapture capture;
+    tmsize_t result = -1;
+    const std::vector<uint32_t> codes = decodeRawCodes(mem, 1, capture, result);
+    EXPECT_EQ(result, static_cast<tmsize_t>(4));
+    EXPECT_EQ(codes[0] >> 16, 1000u);
+    const uint32_t ue = (codes[0] >> 8) & 0xff;
+    const uint32_t ve = codes[0] & 0xff;
+    EXPECT_TRUE(ue == 0xF3 || ue == 0xF4) << ue;
+    EXPECT_TRUE(ve == 0xE7 || ve == 0xE8) << ve;
+    EXPECT_TRUE(capture.errors().empty());
+}
+
 TEST_F(Luv, EncoderWireBytesArePinnedForUniformRow)
 {
     /* The SGILOG stream stores each byte plane of the 32-bit codes in

@@ -1289,8 +1289,16 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
             this_toskew = toskew;
         }
 
-        y += (uint32_t)((flip & FLIP_VERTICALLY) ? -(int32_t)nrow
-                                                 : (int32_t)nrow);
+        /* Step to the next band of raster rows.  Flipped, the last band
+         * ends at the top row, and stepping past it would wrap. */
+        if (!(flip & FLIP_VERTICALLY))
+        {
+            y += nrow;
+        }
+        else if (row + nrow < hcpy)
+        {
+            y -= nrow;
+        }
     }
     _TIFFfreeExt(img->tif, buf);
 
@@ -1559,8 +1567,16 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
             this_toskew = toskew;
         }
 
-        y += (uint32_t)((flip & FLIP_VERTICALLY) ? -(int32_t)nrow
-                                                 : (int32_t)nrow);
+        /* Step to the next band of raster rows.  Flipped, the last band
+         * ends at the top row, and stepping past it would wrap. */
+        if (!(flip & FLIP_VERTICALLY))
+        {
+            y += nrow;
+        }
+        else if (row + nrow < hcpy)
+        {
+            y -= nrow;
+        }
     }
 
     if (flip & FLIP_HORIZONTALLY)
@@ -1789,8 +1805,16 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t rwidth,
                toskew, buf + pos);
         /* y = row-index into image area within raster where to write
          * (i.e. for offset calculations). */
-        y += (uint32_t)((flip & FLIP_VERTICALLY) ? -(int32_t)nrow
-                                                 : (int32_t)nrow);
+        /* Step to the next band of raster rows.  Flipped, the last band
+         * ends at the top row, and stepping past it would wrap. */
+        if (!(flip & FLIP_VERTICALLY))
+        {
+            y += nrow;
+        }
+        else if (row + nrow < hcpy)
+        {
+            y -= nrow;
+        }
     }
 
     if (flip & FLIP_HORIZONTALLY)
@@ -2022,8 +2046,16 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         (*put)(img, p_raster_start + roffset, 0, y, wcpy, nrow, fromskew,
                toskew, p0 + pos, p1 + pos, p2 + pos,
                (alpha ? (pa + pos) : NULL));
-        y += (uint32_t)((flip & FLIP_VERTICALLY) ? -(int32_t)nrow
-                                                 : (int32_t)nrow);
+        /* Step to the next band of raster rows.  Flipped, the last band
+         * ends at the top row, and stepping past it would wrap. */
+        if (!(flip & FLIP_VERTICALLY))
+        {
+            y += nrow;
+        }
+        else if (row + nrow < hcpy)
+        {
+            y -= nrow;
+        }
     }
 
     if (flip & FLIP_HORIZONTALLY)
@@ -4887,8 +4919,9 @@ static int checkcmap(TIFFRGBAImage *img)
      * TIFFRGBAImageBegin(); that is how many there are to look at. */
     uint32_t n = img->tif->tif_dir.td_colormap_count;
 
-    while (n-- > 0)
+    while (n > 0)
     {
+        n--;
         if (*r++ >= 256 || *g++ >= 256 || *b++ >= 256)
         {
             return 16;

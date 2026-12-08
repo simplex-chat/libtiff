@@ -155,9 +155,13 @@ cmake_build()
         # Build with AddressSanitizer and UndefinedBehaviorSanitizer (Clang),
         # and run the test suite.  Every report is fatal, so any memory
         # error or undefined behaviour fails the test that triggered it.
+        # The C code is also checked for unsigned wrap-around, which is
+        # defined but usually a bug in sizes and offsets.  The C++ tests
+        # are not: the C++ standard library headers do not pass these
+        # checks.
         opts2=""
         sanitize="-fsanitize=address,undefined,float-divide-by-zero -fno-sanitize-recover=all -fno-omit-frame-pointer"
-        CFLAGS="$sanitize ${CFLAGS:-}"
+        CFLAGS="$sanitize -fsanitize=unsigned-integer-overflow,unsigned-shift-base ${CFLAGS:-}"
         CXXFLAGS="$sanitize ${CXXFLAGS:-}"
         LDFLAGS="-fsanitize=address,undefined ${LDFLAGS:-}"
         ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1"

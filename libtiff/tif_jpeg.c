@@ -3700,7 +3700,7 @@ static int JPEGDecodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                     if (hsamp == 1)
                     {
                         /* fast path for at least Cb and Cr */
-                        for (nclump = clumps_per_line; nclump-- > 0;)
+                        for (nclump = clumps_per_line; nclump > 0; nclump--)
                         {
                             outptr[0] = (TIFF_JSAMPLE)*inptr++;
                             outptr += samples_per_clump;
@@ -3711,7 +3711,7 @@ static int JPEGDecodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                         int xpos;
 
                         /* general case */
-                        for (nclump = clumps_per_line; nclump-- > 0;)
+                        for (nclump = clumps_per_line; nclump > 0; nclump--)
                         {
                             for (xpos = 0; xpos < hsamp; xpos++)
                             {
@@ -4829,7 +4829,7 @@ static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                     tmsize_t sample_index = clumpoffset;
                     if (hsamp == 1)
                     {
-                        for (nclump = clumps_per_line; nclump-- > 0;)
+                        for (nclump = clumps_per_line; nclump > 0; nclump--)
                         {
                             *outptr++ =
                                 JPEGReadPacked12Sample(buf, sample_index);
@@ -4838,7 +4838,7 @@ static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                     }
                     else
                     {
-                        for (nclump = clumps_per_line; nclump-- > 0;)
+                        for (nclump = clumps_per_line; nclump > 0; nclump--)
                         {
                             for (xpos = 0; xpos < hsamp; xpos++)
                             {
@@ -4855,7 +4855,7 @@ static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                     if (hsamp == 1)
                     {
                         /* fast path for at least Cb and Cr */
-                        for (nclump = clumps_per_line; nclump-- > 0;)
+                        for (nclump = clumps_per_line; nclump > 0; nclump--)
                         {
                             *outptr++ = (TIFF_JSAMPLE)inptr8[0];
                             inptr8 += samples_per_clump;
@@ -4864,7 +4864,7 @@ static int JPEGEncodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                     else
                     {
                         /* general case */
-                        for (nclump = clumps_per_line; nclump-- > 0;)
+                        for (nclump = clumps_per_line; nclump > 0; nclump--)
                         {
                             for (xpos = 0; xpos < hsamp; xpos++)
                             {

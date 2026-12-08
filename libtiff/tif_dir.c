@@ -226,8 +226,9 @@ static void setDoubleArrayOneValue(TIFF *tif, double **vpp, double value,
     *vpp = bytes ? (double *)_TIFFmallocExt(tif, bytes) : NULL;
     if (*vpp)
     {
-        while (nmemb--)
+        while (nmemb > 0)
         {
+            nmemb--;
             ((double *)*vpp)[nmemb] = value;
         }
     }

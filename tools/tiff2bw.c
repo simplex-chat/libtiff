@@ -55,8 +55,9 @@ static int processCompressOptions(char *);
 
 static void compresscontig(unsigned char *out, unsigned char *rgb, uint32_t n)
 {
-    while (n-- > 0)
+    while (n > 0)
     {
+        n--;
         int v = RED * (*rgb++);
         v += GREEN * (*rgb++);
         v += BLUE * (*rgb++);
@@ -68,8 +69,9 @@ static void compresssep(unsigned char *out, unsigned char *r, unsigned char *g,
                         unsigned char *b, uint32_t n)
 {
 
-    while (n-- > 0)
+    while (n > 0)
     {
+        n--;
         *out++ =
             (unsigned char)((RED * (*r++) + GREEN * (*g++) + BLUE * (*b++)) >>
                             8);
@@ -92,8 +94,9 @@ static int checkcmap(TIFF *tif, int n, uint16_t *r, uint16_t *g, uint16_t *b)
 static void compresspalette(unsigned char *out, unsigned char *data, uint32_t n,
                             uint16_t *rmap, uint16_t *gmap, uint16_t *bmap)
 {
-    while (n-- > 0)
+    while (n > 0)
     {
+        n--;
         unsigned int ix = *data++;
         int v = RED * rmap[ix];
         v += GREEN * gmap[ix];

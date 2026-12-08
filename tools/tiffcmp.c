@@ -696,7 +696,8 @@ static int SeparateCompare(int reversed, int sample, uint32_t row,
     int pixel;
 
     cp1 += sample;
-    for (pixel = 0; npixels-- > 0; pixel++, cp1 += samplesperpixel, p2++)
+    for (pixel = 0; npixels > 0;
+         npixels--, pixel++, cp1 += samplesperpixel, p2++)
     {
         if (*cp1 != *p2)
         {

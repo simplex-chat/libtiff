@@ -2370,6 +2370,12 @@ static void Luv32fromLuv48(LogLuvState *sp, uint8_t *op, tmsize_t n)
 {
     uint32_t *luv = (uint32_t *)sp->tbuf;
 
+    /*
+     * Scale u and v in signed arithmetic, which cannot overflow, and mask
+     * them to 8 bits after the conversion to unsigned.  A negative value,
+     * which no valid colour has, then gives the same bits without unsigned
+     * wrap-around.
+     */
     if (sp->encode_meth == SGILOGENCODE_NODITHER)
     {
         while (n-- > 0)
@@ -2378,9 +2384,10 @@ static void Luv32fromLuv48(LogLuvState *sp, uint8_t *op, tmsize_t n)
             int16_t luv1 = LogLuvLoad16NativeUnaligned(op + sizeof(int16_t));
             int16_t luv2 =
                 LogLuvLoad16NativeUnaligned(op + 2 * sizeof(int16_t));
-            *luv++ = (uint32_t)luv0 << 16 |
-                     ((uint32_t)luv1 * (uint32_t)(UVSCALE + .5) >> 7 & 0xff00) |
-                     ((uint32_t)luv2 * (uint32_t)(UVSCALE + .5) >> 15 & 0xff);
+            *luv++ =
+                (uint32_t)(uint16_t)luv0 << 16 |
+                ((uint32_t)(luv1 * (int32_t)(UVSCALE + .5)) >> 7 & 0xff00) |
+                ((uint32_t)(luv2 * (int32_t)(UVSCALE + .5)) >> 15 & 0xff);
             op += 3 * sizeof(int16_t);
         }
         return;
@@ -2390,11 +2397,11 @@ static void Luv32fromLuv48(LogLuvState *sp, uint8_t *op, tmsize_t n)
         int16_t luv0 = LogLuvLoad16NativeUnaligned(op);
         int16_t luv1 = LogLuvLoad16NativeUnaligned(op + sizeof(int16_t));
         int16_t luv2 = LogLuvLoad16NativeUnaligned(op + 2 * sizeof(int16_t));
-        *luv++ = (uint32_t)luv0 << 16 |
+        *luv++ = (uint32_t)(uint16_t)luv0 << 16 |
                  ((uint32_t)tiff_itrunc(luv1 * (UVSCALE / (1 << 15)),
-                                        sp->encode_meth)
-                      << 8 &
-                  0xff00) |
+                                        sp->encode_meth) &
+                  0xff)
+                     << 8 |
                  ((uint32_t)tiff_itrunc(luv2 * (UVSCALE / (1 << 15)),
                                         sp->encode_meth) &
                   0xff);

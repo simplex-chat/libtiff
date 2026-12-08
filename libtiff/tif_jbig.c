@@ -872,9 +872,9 @@ static int JBIGDecodeT43(TIFF *tif, uint8_t *buffer, tmsize_t size, uint16_t s)
                     }
                     value = (value << 1) | bit;
                 }
-                for (unsigned int b = layout.bits; b-- > 0; bitpos++)
+                for (unsigned int b = layout.bits; b > 0; b--, bitpos++)
                 {
-                    if ((value >> b) & 1)
+                    if ((value >> (b - 1)) & 1)
                     {
                         out[bitpos >> 3] |= (uint8_t)(0x80 >> (bitpos & 7));
                     }

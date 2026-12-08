@@ -2058,7 +2058,7 @@ typedef void biasFn(void *image, void *bias, uint32_t pixels);
     {                                                                          \
         uint##bits##_t *image = (uint##bits##_t *)i;                           \
         uint##bits##_t *biasx = (uint##bits##_t *)b;                           \
-        while (pixels--)                                                       \
+        for (; pixels > 0; pixels--)                                           \
         {                                                                      \
             *image = (uint##bits##_t)(*image > *biasx ? *image - *biasx : 0);  \
             image++, biasx++;                                                  \
@@ -2314,7 +2314,7 @@ DECLAREcpFunc(cpContig2SeparateByRow)
             }
             inp = ((uint8_t *)inbuf) + s;
             outp = (uint8_t *)outbuf;
-            for (n = imagewidth; n-- > 0;)
+            for (n = imagewidth; n > 0; n--)
             {
                 *outp++ = *inp;
                 inp += spp;
@@ -2393,7 +2393,7 @@ DECLAREcpFunc(cpSeparate2ContigByRow)
             }
             inp = (uint8_t *)inbuf;
             outp = ((uint8_t *)outbuf) + s;
-            for (n = imagewidth; n-- > 0;)
+            for (n = imagewidth; n > 0; n--)
             {
                 *outp = *inp++;
                 outp += spp;
@@ -2430,11 +2430,13 @@ bad:
 static void cpStripToTile(uint8_t *out, uint8_t *in, uint32_t rows,
                           uint32_t cols, int64_t outskew, int64_t inskew)
 {
-    while (rows-- > 0)
+    while (rows > 0)
     {
+        rows--;
         uint32_t j = cols;
-        while (j-- > 0)
+        while (j > 0)
         {
+            j--;
             *out++ = *in++;
         }
         out += outskew;
@@ -2447,11 +2449,13 @@ static void cpContigBufToSeparateBuf(uint8_t *out, uint8_t *in, uint32_t rows,
                                      int64_t inskew, tsample_t spp,
                                      int bytes_per_sample)
 {
-    while (rows-- > 0)
+    while (rows > 0)
     {
+        rows--;
         uint32_t j = cols;
-        while (j-- > 0)
+        while (j > 0)
         {
+            j--;
             int n = bytes_per_sample;
 
             while (n--)
@@ -2470,11 +2474,13 @@ static void cpSeparateBufToContigBuf(uint8_t *out, uint8_t *in, uint32_t rows,
                                      int64_t inskew, tsample_t spp,
                                      int bytes_per_sample)
 {
-    while (rows-- > 0)
+    while (rows > 0)
     {
+        rows--;
         uint32_t j = cols;
-        while (j-- > 0)
+        while (j > 0)
         {
+            j--;
             int n = bytes_per_sample;
 
             while (n--)

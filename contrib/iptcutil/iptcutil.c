@@ -646,8 +646,9 @@ int main(int argc, char *argv[])
                         fputc((int)(len & 255), ofile);
                     }
                     next2 = 0;
-                    while (len--)
+                    while (len > 0)
                     {
+                        len--;
                         fputc(token[next2++], ofile);
                     }
                 }

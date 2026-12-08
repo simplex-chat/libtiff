@@ -485,7 +485,7 @@ static void get_histogram(TIFF *local_in, Colorbox *box)
 
     {
         uint32_t *ptr = &histogram[0][0][0];
-        for (i = B_LEN * B_LEN * B_LEN; i-- > 0;)
+        for (i = B_LEN * B_LEN * B_LEN; i > 0; i--)
         {
             *ptr++ = 0;
         }
@@ -498,7 +498,7 @@ static void get_histogram(TIFF *local_in, Colorbox *box)
             exit(EXIT_FAILURE);
         }
         inptr = inputline;
-        for (j = imagewidth; j-- > 0;)
+        for (j = imagewidth; j > 0; j--)
         {
             red = *inptr++ >> COLOR_SHIFT;
             green = *inptr++ >> COLOR_SHIFT;

@@ -416,7 +416,7 @@ static int cvtRaster(TIFF *tif, uint32_t *raster, uint32_t width,
     {
         return 0;
     }
-    for (y = height; (int32_t)y > 0; y -= nrows)
+    for (y = height; y > 0; y -= (y > nrows ? nrows : y))
     {
         uint32_t nr = (y > nrows ? nrows : y);
         tmsize_t raster_offset =

@@ -885,20 +885,23 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
     switch (type)
     {
         case TIFF_BYTE:
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, bytefmt, sep, *data++), sep = " ";
             }
             break;
         case TIFF_SBYTE:
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, sbytefmt, sep, *(char *)data++), sep = " ";
             }
             break;
         case TIFF_UNDEFINED:
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, bytefmt, sep, *data++), sep = " ";
             }
             break;
@@ -908,8 +911,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_SHORT:
         {
             uint16_t *wp = (uint16_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, hex_mode ? shortfmth : shortfmtd, sep, *wp++),
                     sep = " ";
             }
@@ -918,8 +922,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_SSHORT:
         {
             int16_t *wp = (int16_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 int16_t val = *wp++;
                 if (hex_mode)
                 {
@@ -936,8 +941,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_LONG:
         {
             uint32_t *lp = (uint32_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, hex_mode ? longfmth : longfmtd, sep, *lp++);
                 sep = " ";
             }
@@ -946,8 +952,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_SLONG:
         {
             int32_t *lp = (int32_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 int32_t val = *lp++;
                 if (hex_mode)
                 {
@@ -964,8 +971,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_LONG8:
         {
             uint64_t *llp = (uint64_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 uint64_t val;
                 memcpy(&val, llp, sizeof(uint64_t));
                 llp++;
@@ -977,8 +985,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_SLONG8:
         {
             int64_t *llp = (int64_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 int64_t val;
                 memcpy(&val, llp, sizeof(int64_t));
                 llp++;
@@ -990,8 +999,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_RATIONAL:
         {
             uint32_t *lp = (uint32_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 if (lp[1] == 0)
                 {
                     if (lp[0] == 0)
@@ -1018,8 +1028,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_SRATIONAL:
         {
             int32_t *lp = (int32_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 if (lp[1] == 0)
                 {
                     fprintf(fd, "%sNan (%" PRId32 "/%" PRId32 ")", sep, lp[0],
@@ -1038,8 +1049,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_FLOAT:
         {
             float *fp = (float *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, floatfmt, sep, (double)*fp++), sep = " ";
             }
             break;
@@ -1047,8 +1059,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_DOUBLE:
         {
             double *dp = (double *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, doublefmt, sep, *dp++), sep = " ";
             }
             break;
@@ -1056,8 +1069,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_IFD:
         {
             uint32_t *lp = (uint32_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, ifdfmt, sep, *lp++);
                 sep = " ";
             }
@@ -1066,8 +1080,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         case TIFF_IFD8:
         {
             uint64_t *llp = (uint64_t *)data;
-            while (count-- > 0)
+            while (count > 0)
             {
+                count--;
                 fprintf(fd, ifd8fmt, sep, *llp++);
                 sep = " ";
             }

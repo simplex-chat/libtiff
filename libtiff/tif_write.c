@@ -1255,8 +1255,9 @@ static int TIFFAppendToStrip(TIFF *tif, uint32_t strip, uint8_t *data,
      * the directory inside the strip's byte range, so move the strip to the
      * end of the file first, as below.
      */
-    relocate = tif->tif_curoff !=
-               td->td_stripoffset_p[strip] + td->td_stripbytecount_p[strip];
+    relocate = tif->tif_curoff < td->td_stripoffset_p[strip] ||
+               tif->tif_curoff - td->td_stripoffset_p[strip] !=
+                   td->td_stripbytecount_p[strip];
 
     if (!relocate)
     {
