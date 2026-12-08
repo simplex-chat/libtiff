@@ -210,7 +210,10 @@ EXTRA_DIST = \
 
 if TIFF_DOCS
 if SPHINX
-doc-html: $(EXTRA_DIST) $(top_srcdir)/configure.ac
+# doc-html and doc-man share the doctree cache, and sphinx-build does not
+# lock it, so they must not run at the same time.  Depending on doc-man
+# serialises them under parallel make, as in CMakeLists.txt.
+doc-html: doc-man $(EXTRA_DIST) $(top_srcdir)/configure.ac
 	$(SPHINX_BUILD) \
 	-D "release=$(LIBTIFF_VERSION)" \
 	-D "version=$(LIBTIFF_MAJOR_VERSION).$(LIBTIFF_MINOR_VERSION)" \
