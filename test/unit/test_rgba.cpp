@@ -441,7 +441,7 @@ TEST(ReadRGBAImage, OrientedPlacesOriginInRequestedCorner)
                           {ORIENTATION_BOTLEFT, true, false}};
     for (const Case &c : cases)
     {
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), w, h, raster.data(),
                                             c.orientation, 0),
                   1)
@@ -460,8 +460,8 @@ TEST(ReadRGBAImage, OrientedPlacesOriginInRequestedCorner)
     }
 
     /* BOTLEFT is exactly what TIFFReadRGBAImage returns. */
-    std::vector<uint32_t> oneShot(w * h, kPoison);
-    std::vector<uint32_t> botLeft(w * h, kPoison);
+    std::vector<uint32_t> oneShot(static_cast<size_t>(w) * h, kPoison);
+    std::vector<uint32_t> botLeft(static_cast<size_t>(w) * h, kPoison);
     EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, oneShot.data(), 0), 1);
     EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), w, h, botLeft.data(),
                                         ORIENTATION_BOTLEFT, 0),
@@ -490,7 +490,7 @@ TEST(ReadRGBAImage, LargerRasterPlacesImageInLastRows)
     ErrorCapture cap;
     auto tif = adopt(mt.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
-    std::vector<uint32_t> raster(rw * rh, kPoison);
+    std::vector<uint32_t> raster(static_cast<size_t>(rw) * rh, kPoison);
     EXPECT_EQ(TIFFReadRGBAImage(tif.get(), rw, rh, raster.data(), 0), 1);
     for (uint32_t y = 0; y < rh; y++)
     {
@@ -624,7 +624,7 @@ TEST(RGBAImageGet, BeginGetEndEqualsOneShot)
     auto tif = adopt(mt.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
 
-    std::vector<uint32_t> oneShot(w * h, kPoison);
+    std::vector<uint32_t> oneShot(static_cast<size_t>(w) * h, kPoison);
     ASSERT_EQ(TIFFReadRGBAImage(tif.get(), w, h, oneShot.data(), 0), 1);
 
     char emsg[kEmsgSize] = "";
@@ -640,8 +640,8 @@ TEST(RGBAImageGet, BeginGetEndEqualsOneShot)
     EXPECT_EQ(img.orientation, ORIENTATION_TOPLEFT);
     EXPECT_EQ(img.req_orientation, ORIENTATION_BOTLEFT);
 
-    std::vector<uint32_t> first(w * h, kPoison);
-    std::vector<uint32_t> second(w * h, kPoison);
+    std::vector<uint32_t> first(static_cast<size_t>(w) * h, kPoison);
+    std::vector<uint32_t> second(static_cast<size_t>(w) * h, kPoison);
     EXPECT_EQ(TIFFRGBAImageGet(&img, first.data(), w, h), 1);
     EXPECT_EQ(TIFFRGBAImageGet(&img, second.data(), w, h), 1);
     TIFFRGBAImageEnd(&img);
@@ -683,7 +683,7 @@ TEST(RGBAImageGet, HonoursPartialRasterHeight)
         }
     }
     /* Nothing is written past the raster. */
-    for (size_t i = w * 2; i < raster.size(); i++)
+    for (size_t i = static_cast<size_t>(w) * 2; i < raster.size(); i++)
     {
         EXPECT_EQ(raster[i], kPoison) << "entry " << i;
     }
@@ -715,7 +715,7 @@ TEST(ReadRGBAStrip, WholeStripsIncludingFinalShortStrip)
     for (uint32_t row0 = 0; row0 < h; row0 += rps)
     {
         const uint32_t rows = std::min(rps, h - row0);
-        std::vector<uint32_t> raster(w * rps, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * rps, kPoison);
         EXPECT_EQ(TIFFReadRGBAStrip(tif.get(), row0, raster.data()), 1)
             << "row " << row0;
         for (uint32_t y = 0; y < rps; y++)
@@ -750,11 +750,11 @@ TEST(ReadRGBAStrip, ExtMatchesOnGoodFile)
     ErrorCapture cap;
     auto tif = adopt(mt.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
-    std::vector<uint32_t> plain(w * 3, kPoison);
+    std::vector<uint32_t> plain(static_cast<size_t>(w) * 3, kPoison);
     ASSERT_EQ(TIFFReadRGBAStrip(tif.get(), 3, plain.data()), 1);
     for (int stop : {0, 1})
     {
-        std::vector<uint32_t> ext(w * 3, kPoison);
+        std::vector<uint32_t> ext(static_cast<size_t>(w) * 3, kPoison);
         EXPECT_EQ(TIFFReadRGBAStripExt(tif.get(), 3, ext.data(), stop), 1)
             << "stop " << stop;
         EXPECT_EQ(ext, plain) << "stop " << stop;
@@ -799,7 +799,7 @@ TEST(ReadRGBAStrip, PatchedUncompressedDataIsNotDetected)
     ASSERT_NE(tif, nullptr);
     for (int stop : {0, 1})
     {
-        std::vector<uint32_t> raster(w * 2, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * 2, kPoison);
         EXPECT_EQ(TIFFReadRGBAStripExt(tif.get(), 0, raster.data(), stop), 1)
             << "stop " << stop;
         for (uint32_t y = 0; y < 2; y++)
@@ -844,7 +844,7 @@ TEST(ReadRGBAStrip, ExtStopOnErrorWithShortStrip)
 
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * 3, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * 3, kPoison);
         EXPECT_EQ(TIFFReadRGBAStripExt(tif.get(), 3, raster.data(), 0), 1);
         const auto errors = errorsSince(cap, m);
         EXPECT_EQ(errors.size(), 1u);
@@ -856,24 +856,25 @@ TEST(ReadRGBAStrip, ExtStopOnErrorWithShortStrip)
     }
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * 3, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * 3, kPoison);
         EXPECT_EQ(TIFFReadRGBAStripExt(tif.get(), 3, raster.data(), 1), 0);
         const auto errors = errorsSince(cap, m);
         EXPECT_EQ(errors.size(), 1u);
         EXPECT_TRUE(anyContains(errors, "Not enough data"));
-        EXPECT_EQ(raster, std::vector<uint32_t>(w * 3, kPoison));
+        EXPECT_EQ(raster,
+                  std::vector<uint32_t>(static_cast<size_t>(w) * 3, kPoison));
     }
     {
         /* TIFFReadRGBAStrip does not stop on error. */
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * 3, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * 3, kPoison);
         EXPECT_EQ(TIFFReadRGBAStrip(tif.get(), 3, raster.data()), 1);
         EXPECT_EQ(errorsSince(cap, m).size(), 1u);
     }
     {
         /* The good strip before it is unaffected. */
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * 3, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * 3, kPoison);
         EXPECT_EQ(TIFFReadRGBAStripExt(tif.get(), 0, raster.data(), 1), 1);
         EXPECT_TRUE(errorsSince(cap, m).empty());
         for (uint32_t y = 0; y < 3; y++)
@@ -958,7 +959,7 @@ TEST(ReadRGBAImage, UnreadableStripStopOnError)
 
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 0), 1);
         EXPECT_EQ(errorsSince(cap, m).size(), 1u);
         for (uint32_t row = 0; row < h; row++)
@@ -974,18 +975,19 @@ TEST(ReadRGBAImage, UnreadableStripStopOnError)
     }
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 0);
         EXPECT_EQ(errorsSince(cap, m).size(), 1u);
     }
     for (int stop : {0, 1})
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * 3, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * 3, kPoison);
         EXPECT_EQ(TIFFReadRGBAStripExt(tif.get(), 3, raster.data(), stop), 0)
             << "stop " << stop;
         EXPECT_FALSE(errorsSince(cap, m).empty()) << "stop " << stop;
-        EXPECT_EQ(raster, std::vector<uint32_t>(w * 3, kPoison))
+        EXPECT_EQ(raster,
+                  std::vector<uint32_t>(static_cast<size_t>(w) * 3, kPoison))
             << "stop " << stop;
     }
     EXPECT_TRUE(cap.warnings().empty());
@@ -1023,7 +1025,7 @@ TEST(ReadRGBATile, EdgeTilesAreAnchoredAtTileTop)
         {
             const uint32_t rows = std::min(th, l.length - row0);
             const uint32_t cols = std::min(tw, l.width - col0);
-            std::vector<uint32_t> raster(tw * th, kPoison);
+            std::vector<uint32_t> raster(static_cast<size_t>(tw) * th, kPoison);
             EXPECT_EQ(TIFFReadRGBATile(tif.get(), col0, row0, raster.data()), 1)
                 << "tile at " << col0 << "," << row0;
             for (uint32_t y = 0; y < th; y++)
@@ -1075,7 +1077,7 @@ TEST(ReadRGBATile, ExtStopOnErrorWithShortTile)
         for (int stop : {0, 1})
         {
             const Mark m = mark(cap);
-            std::vector<uint32_t> raster(tw * th, kPoison);
+            std::vector<uint32_t> raster(static_cast<size_t>(tw) * th, kPoison);
             EXPECT_EQ(
                 TIFFReadRGBATileExt(tif.get(), tw, 0, raster.data(), stop), 0)
                 << "stop " << stop;
@@ -1083,7 +1085,8 @@ TEST(ReadRGBATile, ExtStopOnErrorWithShortTile)
             EXPECT_EQ(errors.size(), 1u) << "stop " << stop;
             EXPECT_TRUE(anyContains(errors, "Invalid tile byte count"))
                 << "stop " << stop;
-            EXPECT_EQ(raster, std::vector<uint32_t>(tw * th, kPoison))
+            EXPECT_EQ(raster, std::vector<uint32_t>(
+                                  static_cast<size_t>(tw) * th, kPoison))
                 << "stop " << stop;
         }
         EXPECT_TRUE(cap.warnings().empty());
@@ -1092,11 +1095,11 @@ TEST(ReadRGBATile, ExtStopOnErrorWithShortTile)
     ErrorCapture cap;
     auto tif = adopt(mt.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
-    std::vector<uint32_t> plain(tw * th, kPoison);
+    std::vector<uint32_t> plain(static_cast<size_t>(tw) * th, kPoison);
     ASSERT_EQ(TIFFReadRGBATile(tif.get(), 0, 0, plain.data()), 1);
     for (int stop : {0, 1})
     {
-        std::vector<uint32_t> ext(tw * th, kPoison);
+        std::vector<uint32_t> ext(static_cast<size_t>(tw) * th, kPoison);
         EXPECT_EQ(TIFFReadRGBATileExt(tif.get(), 0, 0, ext.data(), stop), 1)
             << "stop " << stop;
         EXPECT_EQ(ext, plain) << "stop " << stop;
@@ -1107,14 +1110,15 @@ TEST(ReadRGBATile, ExtStopOnErrorWithShortTile)
     for (int stop : {0, 1})
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(tw * th, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(tw) * th, kPoison);
         EXPECT_EQ(TIFFReadRGBATileExt(tif.get(), tw, 0, raster.data(), stop), 0)
             << "stop " << stop;
         const auto errors = errorsSince(cap, m);
         EXPECT_EQ(errors.size(), 1u) << "stop " << stop;
         EXPECT_TRUE(anyContains(errors, "Invalid tile byte count"))
             << "stop " << stop;
-        EXPECT_EQ(raster, std::vector<uint32_t>(tw * th, kPoison))
+        EXPECT_EQ(raster,
+                  std::vector<uint32_t>(static_cast<size_t>(tw) * th, kPoison))
             << "stop " << stop;
     }
     EXPECT_TRUE(cap.warnings().empty());
@@ -1141,7 +1145,7 @@ TEST(ReadRGBATile, UncompressedOddSizeTileReads)
     ASSERT_NE(tif, nullptr);
     for (int stop : {0, 1})
     {
-        std::vector<uint32_t> raster(tw * th, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(tw) * th, kPoison);
         EXPECT_EQ(TIFFReadRGBATileExt(tif.get(), 0, 0, raster.data(), stop), 1)
             << "stop " << stop;
         for (uint32_t y = 0; y < th; y++)
@@ -1154,9 +1158,9 @@ TEST(ReadRGBATile, UncompressedOddSizeTileReads)
             }
         }
     }
-    std::vector<uint32_t> whole(tw * th, kPoison);
+    std::vector<uint32_t> whole(static_cast<size_t>(tw) * th, kPoison);
     EXPECT_EQ(TIFFReadRGBAImage(tif.get(), tw, th, whole.data(), 0), 1);
-    std::vector<uint8_t> buf(tw * th * 3);
+    std::vector<uint8_t> buf(static_cast<size_t>(tw) * th * 3);
     EXPECT_EQ(TIFFReadEncodedTile(tif.get(), 0, buf.data(),
                                   static_cast<tmsize_t>(buf.size())),
               static_cast<tmsize_t>(buf.size()));

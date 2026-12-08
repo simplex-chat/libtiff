@@ -814,7 +814,7 @@ TEST(GetImageDegenerate, ExtraSamplesVariants)
         ASSERT_NE(tif, nullptr);
         char emsg[kEmsgSize] = "";
         EXPECT_EQ(TIFFRGBAImageOK(tif.get(), emsg), 1);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
         for (uint32_t row = 0; row < h; row++)
         {
@@ -841,7 +841,7 @@ TEST(GetImageDegenerate, ExtraSamplesVariants)
         ASSERT_NE(tif, nullptr);
         char emsg[kEmsgSize] = "";
         EXPECT_EQ(TIFFRGBAImageOK(tif.get(), emsg), 1);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
         for (uint32_t row = 0; row < h; row++)
         {
@@ -951,7 +951,8 @@ TEST(GetImageDegenerate, PaletteMissingColormapThreeSamplesBecomesRgb)
     {
         for (uint32_t col = 0; col < 2; col++)
         {
-            const uint8_t *p = &pixels[(row * 2 + col) * 3];
+            const uint8_t *p =
+                &pixels[(static_cast<size_t>(row) * 2 + col) * 3];
             EXPECT_TRUE(
                 isPixel(raster[(1 - row) * 2 + col], {p[0], p[1], p[2], 255}))
                 << "row " << row << " col " << col;
@@ -1004,7 +1005,7 @@ TEST(GetImageDegenerate, PaletteMissingColormapTwoSamplesBecomesGreyscale)
     {
         for (uint32_t col = 0; col < 2; col++)
         {
-            const uint8_t v = pixels[(row * 2 + col) * 2];
+            const uint8_t v = pixels[(static_cast<size_t>(row) * 2 + col) * 2];
             EXPECT_TRUE(isPixel(raster[(1 - row) * 2 + col], {v, v, v, 255}))
                 << "row " << row << " col " << col;
         }
@@ -1086,7 +1087,7 @@ TEST(GetImageDegenerate, YCbCrSubsamplingTagsOnRgbAreIgnored)
             ASSERT_EQ(
                 TIFFWriteEncodedStrip(tif.get(), s,
                                       const_cast<uint8_t *>(bytes.data()) +
-                                          s * 3 * scanline,
+                                          static_cast<size_t>(s) * 3 * scanline,
                                       static_cast<tmsize_t>(3 * scanline)),
                 static_cast<tmsize_t>(3 * scanline));
         }
@@ -1101,7 +1102,7 @@ TEST(GetImageDegenerate, YCbCrSubsamplingTagsOnRgbAreIgnored)
     ASSERT_EQ(TIFFGetField(tif.get(), TIFFTAG_YCBCRSUBSAMPLING, &hor, &ver), 1);
     EXPECT_EQ(hor, 2);
     EXPECT_EQ(ver, 2);
-    std::vector<uint32_t> raster(w * h, kPoison);
+    std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
     EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
     ASSERT_NO_FATAL_FAILURE(expectBottomUp(raster, w, h, 3));
     EXPECT_TRUE(cap.errors().empty());
@@ -1189,13 +1190,14 @@ TEST(GetImageAllocLimits, MaxSingleMemAllocGovernsStripBuffer)
         auto tif = adopt(mt.open("rc", cap.options()));
         ASSERT_NE(tif, nullptr);
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 0);
         const auto errors = errorsSince(cap, m);
         EXPECT_FALSE(errors.empty());
         EXPECT_TRUE(anyContains(errors, "byte limit defined in open options"));
         EXPECT_TRUE(anyContains(errors, "No space for data buffer"));
-        EXPECT_EQ(raster, std::vector<uint32_t>(w * h, kPoison));
+        EXPECT_EQ(raster,
+                  std::vector<uint32_t>(static_cast<size_t>(w) * h, kPoison));
     }
     {
         /* 16 KiB is just enough for the 12 KiB strip buffer. */
@@ -1203,7 +1205,7 @@ TEST(GetImageAllocLimits, MaxSingleMemAllocGovernsStripBuffer)
         TIFFOpenOptionsSetMaxSingleMemAlloc(cap.options(), 16 * 1024);
         auto tif = adopt(mt.open("rc", cap.options()));
         ASSERT_NE(tif, nullptr);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
         ASSERT_NO_FATAL_FAILURE(expectBottomUp(raster, w, h, 3));
         EXPECT_TRUE(cap.errors().empty());
@@ -1228,21 +1230,22 @@ TEST(GetImageAllocLimits, MaxCumulatedMemAllocGovernsGetImagePath)
         auto tif = adopt(mt.open("rc", cap.options()));
         ASSERT_NE(tif, nullptr);
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 0);
         const auto errors = errorsSince(cap, m);
         EXPECT_FALSE(errors.empty());
         EXPECT_TRUE(anyContains(
             errors, "cumulated byte limit defined in open options"));
         EXPECT_TRUE(anyContains(errors, "No space for data buffer"));
-        EXPECT_EQ(raster, std::vector<uint32_t>(w * h, kPoison));
+        EXPECT_EQ(raster,
+                  std::vector<uint32_t>(static_cast<size_t>(w) * h, kPoison));
     }
     {
         ErrorCapture cap;
         TIFFOpenOptionsSetMaxCumulatedMemAlloc(cap.options(), 16 * 1024 * 1024);
         auto tif = adopt(mt.open("rc", cap.options()));
         ASSERT_NE(tif, nullptr);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
         ASSERT_NO_FATAL_FAILURE(expectBottomUp(raster, w, h, 3));
         EXPECT_TRUE(cap.errors().empty());
@@ -1283,7 +1286,7 @@ TEST(GetImageStopOnError, CorruptPackBitsMiddleStrip)
 
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 0), 1);
         const auto errors = errorsSince(cap, m);
         ASSERT_EQ(errors.size(), 1u);
@@ -1302,7 +1305,7 @@ TEST(GetImageStopOnError, CorruptPackBitsMiddleStrip)
     }
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 0);
         const auto errors = errorsSince(cap, m);
         ASSERT_EQ(errors.size(), 1u);
@@ -1348,7 +1351,7 @@ TEST(GetImageStopOnError, CorruptPackBitsMiddleStripOriented)
     auto tif = adopt(mt.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
     const Mark m = mark(cap);
-    std::vector<uint32_t> raster(w * h, kPoison);
+    std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
     EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), w, h, raster.data(),
                                         ORIENTATION_TOPLEFT, 0),
               1);
@@ -1394,7 +1397,7 @@ TEST(GetImageStopOnError, CorruptPackBitsTile)
 
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 0), 1);
         const auto errors = errorsSince(cap, m);
         ASSERT_EQ(errors.size(), 1u);
@@ -1413,7 +1416,7 @@ TEST(GetImageStopOnError, CorruptPackBitsTile)
     }
     {
         const Mark m = mark(cap);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         EXPECT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 0);
         EXPECT_EQ(errorsSince(cap, m).size(), 1u);
         for (uint32_t row = 0; row < h; row++)
@@ -1463,7 +1466,7 @@ TEST(GetImageFaults, ReadAndSeekFaultSweepOnWholeImageRead)
         ASSERT_NE(tif, nullptr);
         const uint64_t r0 = mt.readCalls();
         const uint64_t s0 = mt.seekCalls();
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         ASSERT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
         reads = mt.readCalls() - r0;
         seeks = mt.seekCalls() - s0;
@@ -1477,7 +1480,7 @@ TEST(GetImageFaults, ReadAndSeekFaultSweepOnWholeImageRead)
         auto tif = adopt(mt.open("r", cap.options()));
         ASSERT_NE(tif, nullptr) << "k " << k;
         mt.failReadsAfter(k);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         const int ok = TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1);
         mt.resetFaults();
         if (k == reads)
@@ -1500,7 +1503,7 @@ TEST(GetImageFaults, ReadAndSeekFaultSweepOnWholeImageRead)
         auto tif = adopt(mt.open("r", cap.options()));
         ASSERT_NE(tif, nullptr) << "k " << k;
         mt.failSeeksAfter(k);
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         const int ok = TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1);
         mt.resetFaults();
         if (k == seeks)
@@ -1538,7 +1541,7 @@ TEST(GetImageFaults, ReadFaultSweepOnBeginGetEnd)
         auto tif = adopt(mt.open("r", cap.options()));
         ASSERT_NE(tif, nullptr);
         const uint64_t r0 = mt.readCalls();
-        std::vector<uint32_t> raster(w * h, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
         ASSERT_EQ(TIFFReadRGBAImage(tif.get(), w, h, raster.data(), 1), 1);
         reads = mt.readCalls() - r0;
     }
@@ -1555,7 +1558,7 @@ TEST(GetImageFaults, ReadFaultSweepOnBeginGetEnd)
         EXPECT_EQ(begun, 1) << "k " << k; /* Begin does no file I/O here */
         if (begun)
         {
-            std::vector<uint32_t> raster(w * h, kPoison);
+            std::vector<uint32_t> raster(static_cast<size_t>(w) * h, kPoison);
             const int ok = TIFFRGBAImageGet(&img, raster.data(), w, h);
             if (k == reads)
             {

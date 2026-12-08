@@ -172,7 +172,8 @@ TEST_F(PixarLog, WriterRewritesDirectoryToEightBit)
      * differs from what was written. */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 2;
-    const std::vector<uint16_t> pixels = ramp16(kWidth * kLength);
+    const std::vector<uint16_t> pixels =
+        ramp16(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     TIFF *w = mem.open("w");
@@ -214,7 +215,8 @@ TEST_F(PixarLog, DataFmtMustBeSetBeforeSizeQueries)
      * before sizing its buffers. */
     constexpr uint32_t kWidth = 16;
     constexpr uint32_t kLength = 4;
-    const std::vector<uint16_t> pixels = ramp16(kWidth * kLength);
+    const std::vector<uint16_t> pixels =
+        ramp16(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     TIFF *w = mem.open("w");
@@ -241,7 +243,8 @@ TEST_F(PixarLog, SixteenBitRgbRoundTripSingleStrip)
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 4;
     constexpr uint16_t kSpp = 3;
-    const std::vector<uint16_t> pixels = ramp16(kWidth * kLength * kSpp);
+    const std::vector<uint16_t> pixels =
+        ramp16(static_cast<size_t>(kWidth) * kLength * kSpp);
 
     MemoryTiff mem;
     TIFF *w = mem.open("w");
@@ -278,7 +281,8 @@ TEST_F(PixarLog, SixteenBitMultiStripScanlineRoundTrip)
     constexpr uint32_t kWidth = 7;
     constexpr uint32_t kLength = 5; /* 3 strips of 2, 2 and 1 rows */
     constexpr uint32_t kRowsPerStrip = 2;
-    const std::vector<uint16_t> pixels = ramp16(kWidth * kLength);
+    const std::vector<uint16_t> pixels =
+        ramp16(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     TIFF *w = mem.open("w");
@@ -286,8 +290,9 @@ TEST_F(PixarLog, SixteenBitMultiStripScanlineRoundTrip)
     setFields(w, kWidth, kLength, 1, 16, kRowsPerStrip);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        std::vector<uint16_t> row(&pixels[y * kWidth],
-                                  &pixels[y * kWidth] + kWidth);
+        std::vector<uint16_t> row(&pixels[static_cast<size_t>(y) * kWidth],
+                                  &pixels[static_cast<size_t>(y) * kWidth] +
+                                      kWidth);
         ASSERT_EQ(TIFFWriteScanline(w, row.data(), y, 0), 1) << y;
     }
     TIFFClose(w);
@@ -301,7 +306,9 @@ TEST_F(PixarLog, SixteenBitMultiStripScanlineRoundTrip)
     std::vector<uint16_t> out(pixels.size(), 0xAAAA);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFReadScanline(r, &out[y * kWidth], y, 0), 1) << y;
+        ASSERT_EQ(
+            TIFFReadScanline(r, &out[static_cast<size_t>(y) * kWidth], y, 0), 1)
+            << y;
     }
     expectNear16(out, pixels);
     EXPECT_TRUE(capture.errors().empty());
@@ -315,7 +322,7 @@ TEST_F(PixarLog, FloatRoundTripWithinTolerance)
      * representable up to about 25. */
     constexpr uint32_t kWidth = 64;
     constexpr uint32_t kLength = 4;
-    std::vector<float> pixels(kWidth * kLength);
+    std::vector<float> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = 2.0f * static_cast<float>(i) /
@@ -360,7 +367,7 @@ TEST_F(PixarLog, SixteenBitFileReadsBackAsEightBit)
      * (k * 257) the 8-bit output is exact (observed: no deviation). */
     constexpr uint32_t kWidth = 128;
     constexpr uint32_t kLength = 2;
-    std::vector<uint16_t> pixels(kWidth * kLength);
+    std::vector<uint16_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint16_t>((i & 0xFF) * 257);
@@ -536,7 +543,7 @@ TEST_P(PixarLogFormat, EightBitRoundTrip)
      * the host's, silently corrupting the pixels. */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 8;
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (uint32_t y = 0; y < kLength; y++)
     {
         for (uint32_t x = 0; x < kWidth; x++)
@@ -573,7 +580,8 @@ TEST_P(PixarLogFormat, SixteenBitRoundTripLeavesInputUnchanged)
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 4;
     constexpr uint16_t kSpp = 3;
-    const std::vector<uint16_t> pixels = ramp16(kWidth * kLength * kSpp);
+    const std::vector<uint16_t> pixels =
+        ramp16(static_cast<size_t>(kWidth) * kLength * kSpp);
     const size_t rowSamples = static_cast<size_t>(kWidth) * kSpp;
 
     for (const bool scanlines : {false, true})
@@ -625,7 +633,7 @@ TEST_P(PixarLogFormat, FloatRoundTripLeavesInputUnchanged)
     /* #1014: as above, for host-order float samples. */
     constexpr uint32_t kWidth = 16;
     constexpr uint32_t kLength = 2;
-    std::vector<float> pixels(kWidth * kLength);
+    std::vector<float> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = 2.0f * static_cast<float>(i) /
@@ -669,7 +677,7 @@ TEST_F(PixarLog, CodeWordsAreStoredInFileByteOrder)
      * identical). */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 8;
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>(i * 13);
@@ -703,7 +711,8 @@ constexpr uint32_t kAbgrLength = 4;
 
 std::vector<uint8_t> writeRgb8(MemoryTiff &mem)
 {
-    std::vector<uint8_t> pixels(kAbgrWidth * kAbgrLength * 3);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kAbgrWidth) * kAbgrLength *
+                                3);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>((i * 7) & 0xFF);
@@ -864,7 +873,7 @@ TEST_F(PixarLog, AbgrReadOfRgbaFileReversesChannelOrder)
      * and reverses the channel order of each pixel exactly. */
     constexpr uint32_t kWidth = 4;
     constexpr uint32_t kLength = 2;
-    std::vector<uint8_t> pixels(kWidth * kLength * 4);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength * 4);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>((i * 7) & 0xFF);
@@ -997,7 +1006,7 @@ TEST_F(PixarLog, TruncatedStripFailsAndZeroFills)
      * the decode fails with a ZLib error and the buffer is zeroed. */
     constexpr uint32_t kWidth = 64;
     constexpr uint32_t kLength = 4;
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>((i * 13) & 0xFF);
@@ -1048,8 +1057,10 @@ TEST_F(PixarLog, UpdateHandleWritesAfterReading)
      * Setting the quality must not apply it to an inflate stream. */
     constexpr uint32_t kWidth = 16;
     constexpr uint32_t kLength = 4;
-    const std::vector<uint8_t> first(kWidth * kLength, 0x10);
-    const std::vector<uint8_t> second(kWidth * kLength, 0x20);
+    const std::vector<uint8_t> first(static_cast<size_t>(kWidth) * kLength,
+                                     0x10);
+    const std::vector<uint8_t> second(static_cast<size_t>(kWidth) * kLength,
+                                      0x20);
 
     MemoryTiff mem;
     writeGrey8(mem, first, kWidth, kLength);
@@ -1097,7 +1108,7 @@ TEST_F(PixarLog, WriteHandleReadsBackWrittenStrips)
     constexpr uint32_t kWidth = 16;
     constexpr uint32_t kLength = 7;
     constexpr uint32_t kRowsPerStrip = 4;
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>(i * 3);

@@ -308,7 +308,7 @@ TEST_F(DumpMode, SmallWriteBufferFlushesInChunks)
      * 4 flushes while writing, with 4 bytes left for the close. */
     constexpr uint32_t kWidth = 12;
     constexpr uint32_t kLength = 2;
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>(i + 1);
@@ -324,7 +324,10 @@ TEST_F(DumpMode, SmallWriteBufferFlushesInChunks)
     const uint64_t writesBefore = mem.writeCalls();
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFWriteScanline(w, &pixels[y * kWidth], y, 0), 1) << y;
+        ASSERT_EQ(TIFFWriteScanline(w, &pixels[static_cast<size_t>(y) * kWidth],
+                                    y, 0),
+                  1)
+            << y;
     }
     EXPECT_EQ(mem.writeCalls() - writesBefore, 4u);
     TIFFClose(w);
@@ -335,7 +338,10 @@ TEST_F(DumpMode, SmallWriteBufferFlushesInChunks)
     {
         uint8_t row[kWidth] = {0};
         ASSERT_EQ(TIFFReadScanline(r, row, y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row, &pixels[y * kWidth], kWidth), 0) << y;
+        EXPECT_EQ(
+            std::memcmp(row, &pixels[static_cast<size_t>(y) * kWidth], kWidth),
+            0)
+            << y;
     }
     TIFFClose(r);
 }

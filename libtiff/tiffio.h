@@ -1287,12 +1287,12 @@ extern "C"
  * For pass-count fields, the variadic API uses a 16-bit count. The field
  * access contract determines whether a count is passed at all.
  */
-#define TIFF_VARIABLE -1 /* marker for variable length tags */
+#define TIFF_VARIABLE (-1) /* marker for variable length tags */
 /**
  * @brief Mark a field whose count follows SamplesPerPixel.
  * @ingroup libtiff_public_data
  */
-#define TIFF_SPP -2 /* marker for SamplesPerPixel tags */
+#define TIFF_SPP (-2) /* marker for SamplesPerPixel tags */
 /**
  * @brief Mark a variable-length field with a 32-bit count convention.
  * @ingroup libtiff_public_data
@@ -1300,7 +1300,7 @@ extern "C"
  * For pass-count fields, the variadic API uses a 32-bit count. The field
  * access contract determines whether a count is passed at all.
  */
-#define TIFF_VARIABLE2 -3 /* marker for uint32_t var-length tags */
+#define TIFF_VARIABLE2 (-3) /* marker for uint32_t var-length tags */
 
 /**
  * @brief Identify a field stored through the custom-metadata mechanism.

@@ -1049,7 +1049,7 @@ static int PixarLogMakeTables(TIFF *tif, PixarLogState *sp)
 static int PixarLogEncode(TIFF *tif, uint8_t *bp, tmsize_t cc, uint16_t s);
 static int PixarLogDecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s);
 
-#define PIXARLOGDATAFMT_UNKNOWN -1
+#define PIXARLOGDATAFMT_UNKNOWN (-1)
 
 /**
  * @brief Infer the PixarLog user format from depth and sample format.
@@ -1755,11 +1755,11 @@ static void horizontalDifferenceF(const uint8_t *ip, tmsize_t n, int stride,
     float fltsize = Fltsize;
 
 #define CLAMP(v)                                                               \
-    (!(v >= (float)0.) ? 0                                                     \
-     : (v < (float)2.) ? FromLT2[(int)(v * fltsize)]                           \
-     : (v > (float)24.2)                                                       \
+    (!((v) >= (float)0.) ? 0                                                   \
+     : ((v) < (float)2.) ? FromLT2[(int)((v) * fltsize)]                       \
+     : ((v) > (float)24.2)                                                     \
          ? 2047                                                                \
-         : (double)LogK1 * log((double)v * (double)LogK2) + 0.5)
+         : (double)LogK1 * log((double)(v) * (double)LogK2) + 0.5)
 
     mask = CODE_MASK;
     if (n >= stride)

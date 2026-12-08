@@ -27,8 +27,6 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -bugprone-reserved-identifier,
   -bugprone-assignment-in-if-condition,
-  -bugprone-implicit-widening-of-multiplication-result,
-  -bugprone-macro-parentheses,
   -bugprone-signed-bitwise,
   -bugprone-unchecked-optional-access,
   -bugprone-unchecked-string-to-number-conversion,
@@ -45,6 +43,7 @@ Checks: >
   misc-misleading-identifier,
   misc-misplaced-const,
   misc-new-delete-overloads,
+  misc-no-recursion,
   misc-non-copyable-objects,
   misc-redundant-expression,
   misc-throw-by-value-catch-by-reference,
@@ -78,7 +77,6 @@ Checks: >
 #
 # bugprone-* deferred (approximate number of findings when deferred):
 #   assignment-in-if-condition (76),
-#   implicit-widening-of-multiplication-result (443), macro-parentheses (192),
 #   unchecked-string-to-number-conversion (130)
 #
 # performance-* not applicable:
@@ -99,8 +97,16 @@ Checks: >
 #   misc-use-anonymous-namespace: the C sources are also compiled as C++
 #     (by test/unit/test_dirread_internals.cpp, and in the C++ compatibility
 #     mode), where they cannot use namespaces.
+#   readability-non-const-parameter: most of its findings (59) are codec
+#     methods, I/O procedures, put routines and other callbacks, whose
+#     parameter types are set by the function pointer type, and public
+#     functions such as TIFFCIELabToRGBInit(), whose signatures cannot
+#     change; it cannot tell these apart.
 
 CheckOptions:
+  # Products of constants, such as 100 * 1024 * 1024, are fixed values
+  # rather than sizes from file data.
+  bugprone-implicit-widening-of-multiplication-result.IgnoreConstantIntExpr: true
   # An explicit cast to void documents that a result is not needed.
   bugprone-unused-return-value.AllowCastToVoid: true
   # !(a && b) often reads better than (!a || !b), so leave it alone.

@@ -2067,16 +2067,16 @@ static void usage(int code)
 }
 
 #define CopyField(tag, v)                                                      \
-    if (TIFFGetField(in, tag, &v))                                             \
+    if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, v)
 #define CopyFieldFloat(tag, v)                                                 \
-    if (TIFFGetField(in, tag, &v))                                             \
+    if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, (double)(v))
 #define CopyField2(tag, v1, v2)                                                \
-    if (TIFFGetField(in, tag, &v1, &v2))                                       \
+    if (TIFFGetField(in, tag, &(v1), &(v2)))                                   \
     TIFFSetField(out, tag, v1, v2)
 #define CopyField4(tag, v1, v2, v3, v4)                                        \
-    if (TIFFGetField(in, tag, &v1, &v2, &v3, &v4))                             \
+    if (TIFFGetField(in, tag, &(v1), &(v2), &(v3), &(v4)))                     \
     TIFFSetField(out, tag, v1, v2, v3, v4)
 
 static void cpTag(TIFF *in, TIFF *out, uint16_t tag, uint16_t count,

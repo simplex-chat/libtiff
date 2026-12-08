@@ -1769,12 +1769,14 @@ static int OJPEGDecodeRaw(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
             }
         }
         oy = sp->subsampling_convert_ybuf +
-             sp->subsampling_convert_state * sp->subsampling_ver *
+             (size_t)sp->subsampling_convert_state * sp->subsampling_ver *
                  sp->subsampling_convert_ylinelen;
         ocb = sp->subsampling_convert_cbbuf +
-              sp->subsampling_convert_state * sp->subsampling_convert_clinelen;
+              (size_t)sp->subsampling_convert_state *
+                  sp->subsampling_convert_clinelen;
         ocr = sp->subsampling_convert_crbuf +
-              sp->subsampling_convert_state * sp->subsampling_convert_clinelen;
+              (size_t)sp->subsampling_convert_state *
+                  sp->subsampling_convert_clinelen;
         p = m;
         for (q = 0; q < sp->subsampling_convert_clinelenout; q++)
         {
@@ -2577,17 +2579,17 @@ static int OJPEGWriteHeaderInfo(TIFF *tif)
             for (n = 0; n < sp->subsampling_convert_ylines; n++)
             {
                 *m++ = sp->subsampling_convert_ybuf +
-                       n * sp->subsampling_convert_ylinelen;
+                       (size_t)n * sp->subsampling_convert_ylinelen;
             }
             for (n = 0; n < sp->subsampling_convert_clines; n++)
             {
                 *m++ = sp->subsampling_convert_cbbuf +
-                       n * sp->subsampling_convert_clinelen;
+                       (size_t)n * sp->subsampling_convert_clinelen;
             }
             for (n = 0; n < sp->subsampling_convert_clines; n++)
             {
                 *m++ = sp->subsampling_convert_crbuf +
-                       n * sp->subsampling_convert_clinelen;
+                       (size_t)n * sp->subsampling_convert_clinelen;
             }
             sp->subsampling_convert_clinelenout =
                 sp->strile_width / sp->subsampling_hor +

@@ -211,6 +211,10 @@ error:
 /*      down by one block.  Returns 1 on success, 0 on failure.         */
 /************************************************************************/
 
+/* Recursion: it gets the blocks of the cached row, for which
+ * TIFFGetOvrBlock() does not write a row, so the recursion is one level
+ * deep.
+ * NOLINTNEXTLINE(misc-no-recursion) */
 static int TIFFWriteOvrRow(TIFFOvrCache *psCache)
 
 {
@@ -388,6 +392,7 @@ restore:
 /* TODO: make TIFF_Downsample handle iSample offset, so that we can
  * do with a single TIFFGetOvrBlock and no longer need
  * TIFFGetOvrBlock_Subsampled */
+/* NOLINTNEXTLINE(misc-no-recursion): see TIFFWriteOvrRow(). */
 unsigned char *TIFFGetOvrBlock(TIFFOvrCache *psCache, int iTileX, int iTileY,
                                int iSample)
 

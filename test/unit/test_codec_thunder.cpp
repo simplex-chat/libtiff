@@ -383,6 +383,7 @@ void writeThunderTiff(MemoryTiff &mem, uint32_t width, uint32_t length,
 {
     uint8_t header[kThunderStripOffset];
     uint8_t *e = header + 10;
+    constexpr ptrdiff_t kEntrySize = 12; /* bytes per IFD entry */
     memset(header, 0, sizeof(header));
     header[0] = 'I';
     header[1] = 'I';
@@ -390,15 +391,18 @@ void writeThunderTiff(MemoryTiff &mem, uint32_t width, uint32_t length,
     thunderPut32(header + 4, 8);
     thunderPut16(header + 8, kThunderEntryCount);
 
-    thunderEntry(e + 0 * 12, TIFFTAG_IMAGEWIDTH, 4 /* LONG */, 1, width);
-    thunderEntry(e + 1 * 12, TIFFTAG_IMAGELENGTH, 4, 1, length);
-    thunderEntry(e + 2 * 12, TIFFTAG_BITSPERSAMPLE, 3 /* SHORT */, 1, 4);
-    thunderEntry(e + 3 * 12, TIFFTAG_COMPRESSION, 3, 1,
+    thunderEntry(e + 0 * kEntrySize, TIFFTAG_IMAGEWIDTH, 4 /* LONG */, 1,
+                 width);
+    thunderEntry(e + 1 * kEntrySize, TIFFTAG_IMAGELENGTH, 4, 1, length);
+    thunderEntry(e + 2 * kEntrySize, TIFFTAG_BITSPERSAMPLE, 3 /* SHORT */, 1,
+                 4);
+    thunderEntry(e + 3 * kEntrySize, TIFFTAG_COMPRESSION, 3, 1,
                  COMPRESSION_THUNDERSCAN);
-    thunderEntry(e + 4 * 12, TIFFTAG_PHOTOMETRIC, 3, 1, PHOTOMETRIC_MINISBLACK);
+    thunderEntry(e + 4 * kEntrySize, TIFFTAG_PHOTOMETRIC, 3, 1,
+                 PHOTOMETRIC_MINISBLACK);
     if (nstrips == 1)
     {
-        thunderEntry(e + 5 * 12, TIFFTAG_STRIPOFFSETS, 4, 1,
+        thunderEntry(e + 5 * kEntrySize, TIFFTAG_STRIPOFFSETS, 4, 1,
                      kThunderStripOffset);
     }
     else
@@ -407,29 +411,32 @@ void writeThunderTiff(MemoryTiff &mem, uint32_t width, uint32_t length,
          * the header. */
         for (uint32_t i = 0; i < nstrips; i++)
         {
-            thunderPut32(header + kThunderStripArrayOffset + i * 4,
+            thunderPut32(header + kThunderStripArrayOffset +
+                             static_cast<size_t>(i) * 4,
                          kThunderStripOffset);
         }
-        thunderEntry(e + 5 * 12, TIFFTAG_STRIPOFFSETS, 4, nstrips,
+        thunderEntry(e + 5 * kEntrySize, TIFFTAG_STRIPOFFSETS, 4, nstrips,
                      kThunderStripArrayOffset);
     }
-    thunderEntry(e + 6 * 12, TIFFTAG_SAMPLESPERPIXEL, 3, 1, samplesperpixel);
-    thunderEntry(e + 7 * 12, TIFFTAG_ROWSPERSTRIP, 4, 1, rowsperstrip);
+    thunderEntry(e + 6 * kEntrySize, TIFFTAG_SAMPLESPERPIXEL, 3, 1,
+                 samplesperpixel);
+    thunderEntry(e + 7 * kEntrySize, TIFFTAG_ROWSPERSTRIP, 4, 1, rowsperstrip);
     if (nstrips == 1)
     {
-        thunderEntry(e + 8 * 12, TIFFTAG_STRIPBYTECOUNTS, 4, 1, paylen);
+        thunderEntry(e + 8 * kEntrySize, TIFFTAG_STRIPBYTECOUNTS, 4, 1, paylen);
     }
     else
     {
         for (uint32_t i = 0; i < nstrips; i++)
         {
-            thunderPut32(header + kThunderStripCountArrayOffset + i * 4,
+            thunderPut32(header + kThunderStripCountArrayOffset +
+                             static_cast<size_t>(i) * 4,
                          paylen);
         }
-        thunderEntry(e + 8 * 12, TIFFTAG_STRIPBYTECOUNTS, 4, nstrips,
+        thunderEntry(e + 8 * kEntrySize, TIFFTAG_STRIPBYTECOUNTS, 4, nstrips,
                      kThunderStripCountArrayOffset);
     }
-    thunderEntry(e + 9 * 12, TIFFTAG_PLANARCONFIG, 3, 1, planarconfig);
+    thunderEntry(e + 9 * kEntrySize, TIFFTAG_PLANARCONFIG, 3, 1, planarconfig);
 
     mem.data().assign(header, header + sizeof(header));
     mem.data().insert(mem.data().end(), payload, payload + paylen);

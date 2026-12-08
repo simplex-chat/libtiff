@@ -62,8 +62,8 @@
 #endif
 
 #ifndef MAX
-#define MIN(a, b) ((a < b) ? a : b)
-#define MAX(a, b) ((a > b) ? a : b)
+#define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#define MAX(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
 #define TIFF_DIR_MAX 65534
@@ -384,8 +384,8 @@ static void TIFF_GetSourceSamples(double *padfSamples, unsigned char *pabySrc,
         {
             unsigned char *pabyData;
 
-            pabyData = pabySrc + iYOff * (uint32_t)nLineOffset +
-                       iXOff * (uint32_t)nPixelOffset;
+            pabyData = pabySrc + (size_t)iYOff * (uint32_t)nLineOffset +
+                       (size_t)iXOff * (uint32_t)nPixelOffset;
 
             if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 1)
             {

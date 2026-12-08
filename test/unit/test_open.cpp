@@ -509,11 +509,12 @@ TEST(SetWriteOffset, WithoutResetRepeatedRawWritesAppendToStrip)
     ASSERT_GE(mem.data().size(), 8u + 2u * kWidth);
     /* Build the expected bytes at their final size: GCC 15 reports a false
      * -Warray-bounds in libstdc++ when appending with vector::insert. */
-    std::vector<uint8_t> expected(2 * kWidth);
+    std::vector<uint8_t> expected(2 * static_cast<size_t>(kWidth));
     std::copy(a.begin(), a.end(), expected.begin());
     std::copy(b.begin(), b.end(), expected.begin() + kWidth);
     EXPECT_EQ(std::vector<uint8_t>(mem.data().begin() + 8,
-                                   mem.data().begin() + 8 + 2 * kWidth),
+                                   mem.data().begin() + 8 +
+                                       2 * static_cast<ptrdiff_t>(kWidth)),
               expected);
 }
 
@@ -548,18 +549,20 @@ TEST(SetWriteOffset, ZeroWithLargerDataRelocatesStripToEndOfFile)
     setupRawStripImage(tif.get());
 
     std::vector<uint8_t> a(kWidth, 0x11);
-    std::vector<uint8_t> b(2 * kWidth, 0x22);
+    std::vector<uint8_t> b(2 * static_cast<size_t>(kWidth), 0x22);
     ASSERT_EQ(TIFFWriteRawStrip(tif.get(), 0, a.data(), kWidth), kWidth);
     TIFFSetWriteOffset(tif.get(), 0);
-    ASSERT_EQ(TIFFWriteRawStrip(tif.get(), 0, b.data(), 2 * kWidth),
+    ASSERT_EQ(TIFFWriteRawStrip(tif.get(), 0, b.data(),
+                                2 * static_cast<tmsize_t>(kWidth)),
               2 * kWidth);
 
     /* The larger strip does not fit in place, so it is appended at the end
      * of the file (after the first strip's bytes). */
     const uint64_t relocated = 8u + kWidth;
     EXPECT_EQ(TIFFGetStrileOffset(tif.get(), 0), relocated);
-    EXPECT_EQ(TIFFGetStrileByteCount(tif.get(), 0), uint64_t{2 * kWidth});
-    ASSERT_EQ(mem.data().size(), relocated + 2 * kWidth);
+    EXPECT_EQ(TIFFGetStrileByteCount(tif.get(), 0),
+              2 * static_cast<uint64_t>(kWidth));
+    ASSERT_EQ(mem.data().size(), relocated + 2 * static_cast<uint64_t>(kWidth));
     EXPECT_EQ(
         std::vector<uint8_t>(mem.data().begin() + relocated, mem.data().end()),
         b);

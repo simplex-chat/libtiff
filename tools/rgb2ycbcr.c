@@ -45,10 +45,10 @@
 
 #define streq(a, b) (strcmp(a, b) == 0)
 #define CopyField(tag, v)                                                      \
-    if (TIFFGetField(in, tag, &v))                                             \
+    if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, v)
 #define CopyFieldFloat(tag, v)                                                 \
-    if (TIFFGetField(in, tag, &v))                                             \
+    if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, (double)(v))
 
 #define LumaRed ycbcrCoeffs[0]
@@ -224,7 +224,7 @@ static void cvtClump(unsigned char *op, uint32_t *raster, uint32_t ch,
     {
         for (j = 0; j < cw; j++)
         {
-            uint32_t RGB = (raster - k * w)[j];
+            uint32_t RGB = (raster - (size_t)k * w)[j];
             Y = lumaRed[TIFFGetR(RGB)] + lumaGreen[TIFFGetG(RGB)] +
                 lumaBlue[TIFFGetB(RGB)];
             /* accumulate chrominance */

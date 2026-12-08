@@ -479,7 +479,7 @@ TEST_F(Predictor, MultiStripScanlineRoundTrip)
     constexpr uint32_t kLength = 5; /* 3 strips of 2, 2 and 1 rows */
     constexpr uint32_t kRowsPerStrip = 2;
 
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (uint32_t y = 0; y < kLength; y++)
     {
         for (uint32_t x = 0; x < kWidth; x++)
@@ -495,7 +495,10 @@ TEST_F(Predictor, MultiStripScanlineRoundTrip)
     setLzwFields(w, kWidth, kLength, 8, 1, PREDICTOR_HORIZONTAL, kRowsPerStrip);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFWriteScanline(w, &pixels[y * kWidth], y, 0), 1) << y;
+        ASSERT_EQ(TIFFWriteScanline(w, &pixels[static_cast<size_t>(y) * kWidth],
+                                    y, 0),
+                  1)
+            << y;
     }
     TIFFClose(w);
 
@@ -507,7 +510,10 @@ TEST_F(Predictor, MultiStripScanlineRoundTrip)
     {
         std::vector<uint8_t> row(kWidth);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth], kWidth), 0) << y;
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth], kWidth),
+                  0)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());

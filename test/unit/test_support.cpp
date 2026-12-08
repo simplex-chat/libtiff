@@ -38,7 +38,7 @@ void writeImage(TIFF *tif, const std::vector<uint8_t> &pixels)
 
 std::vector<uint8_t> makePixels()
 {
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>(i * 7 + 3);

@@ -250,7 +250,7 @@ TEST_P(PackBitsFormat, MultiStripRoundTrip)
     constexpr uint32_t kRowsPerStrip = 2;
 
     /* Position-dependent mix of short runs and literals. */
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (uint32_t y = 0; y < kLength; y++)
     {
         for (uint32_t x = 0; x < kWidth; x++)
@@ -265,7 +265,10 @@ TEST_P(PackBitsFormat, MultiStripRoundTrip)
     setFields(w, kWidth, kLength, kRowsPerStrip);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFWriteScanline(w, &pixels[y * kWidth], y, 0), 1) << y;
+        ASSERT_EQ(TIFFWriteScanline(w, &pixels[static_cast<size_t>(y) * kWidth],
+                                    y, 0),
+                  1)
+            << y;
     }
     TIFFClose(w);
 
@@ -277,7 +280,10 @@ TEST_P(PackBitsFormat, MultiStripRoundTrip)
     {
         std::vector<uint8_t> row(kWidth);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth], kWidth), 0) << y;
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth], kWidth),
+                  0)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -290,7 +296,7 @@ TEST_F(PackBits, SixteenBitBigEndianRoundTrip)
      * concern and must still round-trip through an opposite-order file. */
     constexpr uint32_t kWidth = 5;
     constexpr uint32_t kLength = 3;
-    std::vector<uint16_t> pixels(kWidth * kLength);
+    std::vector<uint16_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint16_t>(0x0102 * (i % 7) + 0x3344);
@@ -303,8 +309,9 @@ TEST_F(PackBits, SixteenBitBigEndianRoundTrip)
     ASSERT_EQ(TIFFSetField(w, TIFFTAG_BITSPERSAMPLE, 16), 1);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        std::vector<uint16_t> row(&pixels[y * kWidth],
-                                  &pixels[y * kWidth] + kWidth);
+        std::vector<uint16_t> row(&pixels[static_cast<size_t>(y) * kWidth],
+                                  &pixels[static_cast<size_t>(y) * kWidth] +
+                                      kWidth);
         ASSERT_EQ(TIFFWriteScanline(w, row.data(), y, 0), 1) << y;
     }
     TIFFClose(w);
@@ -315,7 +322,10 @@ TEST_F(PackBits, SixteenBitBigEndianRoundTrip)
     {
         std::vector<uint16_t> row(kWidth);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth], kWidth * 2), 0)
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth],
+                              static_cast<size_t>(kWidth) * 2),
+                  0)
             << y;
     }
     TIFFClose(r);
@@ -521,7 +531,7 @@ TEST_F(PackBits, ScanlineSkipAheadIsRejected)
      * row forward fails, while restarting from row 0 succeeds. */
     constexpr uint32_t kWidth = 4;
     constexpr uint32_t kLength = 4;
-    std::vector<uint8_t> pixels(kWidth * kLength);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>(i);
@@ -687,8 +697,9 @@ void swbTestSize(size_t size, bool stripMode)
         {
             for (uint32_t y = 0; y < kSwbHeight && wroteOk; y++)
             {
-                wroteOk =
-                    TIFFWriteScanline(tif, img + y * kSwbWidth, y, 0) == 1;
+                wroteOk = TIFFWriteScanline(
+                              tif, img + static_cast<size_t>(y) * kSwbWidth, y,
+                              0) == 1;
             }
         }
         TIFFClose(tif);
@@ -723,7 +734,10 @@ void swbTestSize(size_t size, bool stripMode)
     {
         for (uint32_t y = 0; y < kSwbHeight; y++)
         {
-            ASSERT_EQ(TIFFReadScanline(tif, readback + y * kSwbWidth, y, 0), 1)
+            ASSERT_EQ(
+                TIFFReadScanline(
+                    tif, readback + static_cast<size_t>(y) * kSwbWidth, y, 0),
+                1)
                 << "size " << size << " (scanline): reported success but row "
                 << y << " cannot be read";
         }

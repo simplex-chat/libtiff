@@ -163,7 +163,7 @@ bool readScanlines(const std::string &path, std::vector<uint8_t> &data,
     do                                                                         \
     {                                                                          \
         if (!TIFFIsCODECConfigured(compression))                               \
-            GTEST_SKIP() << name << " support is not configured";              \
+            GTEST_SKIP() << (name) << " support is not configured";            \
     } while (0)
 
 ToolResult runTiffcp(const std::vector<std::string> &args)

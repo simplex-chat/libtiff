@@ -225,7 +225,7 @@ struct logLuvState
 #define DecoderState(tif) ((LogLuvState *)(tif)->tif_data)
 #define EncoderState(tif) ((LogLuvState *)(tif)->tif_data)
 
-#define SGILOGDATAFMT_UNKNOWN -1
+#define SGILOGDATAFMT_UNKNOWN (-1)
 
 #define MINRUN 4 /* minimum run length */
 

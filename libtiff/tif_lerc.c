@@ -790,19 +790,23 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
         while (i > 0 && i > nomask_bands)
         {
             i--;
-            sp->uncompressed_buffer[i * dst_stride + td->td_samplesperpixel -
-                                    1] = (uint8_t)(255 * sp->mask_buffer[i]);
-            memcpy(sp->uncompressed_buffer + i * dst_stride,
-                   sp->uncompressed_buffer + i * src_stride, src_stride);
+            sp->uncompressed_buffer[(size_t)i * dst_stride +
+                                    td->td_samplesperpixel - 1] =
+                (uint8_t)(255 * sp->mask_buffer[i]);
+            memcpy(sp->uncompressed_buffer + (size_t)i * dst_stride,
+                   sp->uncompressed_buffer + (size_t)i * src_stride,
+                   src_stride);
         }
         /* First pixels must use memmove due to overlapping areas */
         while (i > 0)
         {
             i--;
-            sp->uncompressed_buffer[i * dst_stride + td->td_samplesperpixel -
-                                    1] = (uint8_t)(255 * sp->mask_buffer[i]);
-            memmove(sp->uncompressed_buffer + i * dst_stride,
-                    sp->uncompressed_buffer + i * src_stride, src_stride);
+            sp->uncompressed_buffer[(size_t)i * dst_stride +
+                                    td->td_samplesperpixel - 1] =
+                (uint8_t)(255 * sp->mask_buffer[i]);
+            memmove(sp->uncompressed_buffer + (size_t)i * dst_stride,
+                    sp->uncompressed_buffer + (size_t)i * src_stride,
+                    src_stride);
         }
     }
     else if (use_mask && td->td_sampleformat == SAMPLEFORMAT_IEEEFP)
@@ -1191,7 +1195,7 @@ static int LERCPostEncode(TIFF *tif)
         use_mask = 1;
         for (i = 0; i < nb_pixels; i++)
         {
-            int v = sp->uncompressed_buffer[i * src_stride +
+            int v = sp->uncompressed_buffer[(size_t)i * src_stride +
                                             td->td_samplesperpixel - 1];
             if (v != 0 && v != 255)
             {
@@ -1206,18 +1210,20 @@ static int LERCPostEncode(TIFF *tif)
             /* First pixels must use memmove due to overlapping areas */
             for (i = 0; i < dst_nbands && i < nb_pixels; i++)
             {
-                memmove(sp->uncompressed_buffer + i * dst_stride,
-                        sp->uncompressed_buffer + i * src_stride, dst_stride);
+                memmove(sp->uncompressed_buffer + (size_t)i * dst_stride,
+                        sp->uncompressed_buffer + (size_t)i * src_stride,
+                        dst_stride);
                 sp->mask_buffer[i] =
-                    sp->uncompressed_buffer[i * src_stride +
+                    sp->uncompressed_buffer[(size_t)i * src_stride +
                                             td->td_samplesperpixel - 1];
             }
             for (; i < nb_pixels; i++)
             {
-                memcpy(sp->uncompressed_buffer + i * dst_stride,
-                       sp->uncompressed_buffer + i * src_stride, dst_stride);
+                memcpy(sp->uncompressed_buffer + (size_t)i * dst_stride,
+                       sp->uncompressed_buffer + (size_t)i * src_stride,
+                       dst_stride);
                 sp->mask_buffer[i] =
-                    sp->uncompressed_buffer[i * src_stride +
+                    sp->uncompressed_buffer[(size_t)i * src_stride +
                                             td->td_samplesperpixel - 1];
             }
         }
@@ -1390,7 +1396,8 @@ static int LERCPostEncode(TIFF *tif)
                     for (i = 0; i < nb_pixels; i++)
                     {
                         const float val =
-                            ((float *)sp->uncompressed_buffer)[i * dst_nbands];
+                            ((float *)sp
+                                 ->uncompressed_buffer)[(size_t)i * dst_nbands];
                         sp->mask_buffer[i] = !isnan(val) ? 255 : 0;
                     }
                 }
@@ -1399,7 +1406,8 @@ static int LERCPostEncode(TIFF *tif)
                     for (i = 0; i < nb_pixels; i++)
                     {
                         const double val =
-                            ((double *)sp->uncompressed_buffer)[i * dst_nbands];
+                            ((double *)sp
+                                 ->uncompressed_buffer)[(size_t)i * dst_nbands];
                         sp->mask_buffer[i] = !isnan(val) ? 255 : 0;
                     }
                 }

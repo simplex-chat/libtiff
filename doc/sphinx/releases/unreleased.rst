@@ -445,6 +445,10 @@ Documentation
 * TIFFReadBufferSetup(): document the effect of replacing the buffer while
   reading scanlines
 
+* Defining new tags, TIFFGetField: document that the values of IFD, IFD8 and
+  LONG8 tags are passed and returned as uint64_t in ClassicTIFF as well as in
+  BigTIFF (:issue:`745`)
+
 Tools changes
 -------------
 
@@ -453,6 +457,10 @@ New/improved functionality:
 None
 
 Bug fixes:
+
+* tiffset: pass the values of an IFD tag as 64-bit values when the library
+  stores them so, as it does for tags registered with TIFFMergeFieldInfo() and
+  for unknown tags, rather than always as 32-bit values (:issue:`745`)
 
 * tiffgt: check the TIFFReadDirectory() return value (:issue:`883`)
 

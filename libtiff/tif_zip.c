@@ -1043,7 +1043,7 @@ static void *TIFF_zalloc(void *opaque, unsigned int items, unsigned int size)
         return NULL;
     }
 
-    return _TIFFmallocExt(tif, items * size);
+    return _TIFFmallocExt(tif, (tmsize_t)items * size);
 }
 
 /**

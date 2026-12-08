@@ -479,8 +479,8 @@ static int LZWPreDecode(TIFF *tif, uint16_t s)
 #define GetNextData(nextdata, bp) nextdata = _byteswap_uint64(*(uint64_t *)(bp))
 #elif defined(__GNUC__)
 #define GetNextData(nextdata, bp)                                              \
-    memcpy(&nextdata, bp, sizeof(nextdata));                                   \
-    nextdata = __builtin_bswap64(nextdata)
+    memcpy(&(nextdata), bp, sizeof(nextdata));                                 \
+    (nextdata) = __builtin_bswap64(nextdata)
 #else
 #define GetNextData(nextdata, bp)                                              \
     nextdata = (((uint64_t)bp[0]) << 56) | (((uint64_t)bp[1]) << 48) |         \
@@ -962,18 +962,18 @@ error_code:
  */
 #define NextCode(_tif, _sp, _bp, _code, _get, dec_bitsleft)                    \
     {                                                                          \
-        if (dec_bitsleft < (uint64_t)nbits)                                    \
+        if ((dec_bitsleft) < (uint64_t)nbits)                                  \
         {                                                                      \
             TIFFWarningExtR(_tif, module,                                      \
                             "LZWDecode: Strip %" PRIu32                        \
                             " not terminated with EOI code",                   \
-                            _tif->tif_dir.td_curstrip);                        \
-            _code = CODE_EOI;                                                  \
+                            (_tif)->tif_dir.td_curstrip);                      \
+            (_code) = CODE_EOI;                                                \
         }                                                                      \
         else                                                                   \
         {                                                                      \
             _get(_sp, _bp, _code);                                             \
-            dec_bitsleft -= (uint64_t)nbits;                                   \
+            (dec_bitsleft) -= (uint64_t)nbits;                                 \
         }                                                                      \
     }
 
@@ -989,7 +989,7 @@ error_code:
             nextdata |= (unsigned long)*(bp)++ << nextbits;                    \
             nextbits += 8;                                                     \
         }                                                                      \
-        code = (hcode_t)(nextdata & (unsigned long)nbitsmask);                 \
+        (code) = (hcode_t)(nextdata & (unsigned long)nbitsmask);               \
         nextdata >>= nbits;                                                    \
         nextbits -= nbits;                                                     \
     }
@@ -1377,25 +1377,25 @@ static int LZWPreEncode(TIFF *tif, uint16_t s)
     {                                                                          \
         if (incount > 0x007fffff)                                              \
         { /* NB: shift will overflow */                                        \
-            rat = outcount >> 8;                                               \
-            rat = (rat == 0 ? 0x7fffffff : incount / rat);                     \
+            (rat) = outcount >> 8;                                             \
+            (rat) = ((rat) == 0 ? 0x7fffffff : incount / (rat));               \
         }                                                                      \
         else                                                                   \
         {                                                                      \
-            rat = (incount << 8) / outcount;                                   \
+            (rat) = (incount << 8) / outcount;                                 \
         }                                                                      \
     }
 
 /* Explicit 0xff masking to make icc -check=conversions happy */
 #define PutNextCode(op, c)                                                     \
     {                                                                          \
-        nextdata = (nextdata << nbits) | c;                                    \
+        nextdata = (nextdata << nbits) | (c);                                  \
         nextbits += nbits;                                                     \
-        *op++ = (unsigned char)((nextdata >> (nextbits - 8)) & 0xff);          \
+        *(op)++ = (unsigned char)((nextdata >> (nextbits - 8)) & 0xff);        \
         nextbits -= 8;                                                         \
         if (nextbits >= 8)                                                     \
         {                                                                      \
-            *op++ = (unsigned char)((nextdata >> (nextbits - 8)) & 0xff);      \
+            *(op)++ = (unsigned char)((nextdata >> (nextbits - 8)) & 0xff);    \
             nextbits -= 8;                                                     \
         }                                                                      \
         outcount += nbits;                                                     \

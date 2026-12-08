@@ -74,7 +74,7 @@ Page floatPage()
     Page page;
     page.bitsPerSample = 32;
     page.sampleFormat = SAMPLEFORMAT_IEEEFP;
-    page.data.resize(kWidth * kLength * sizeof(float));
+    page.data.resize(static_cast<size_t>(kWidth) * kLength * sizeof(float));
     for (uint32_t i = 0; i < kWidth * kLength; i++)
     {
         const float value = static_cast<float>(i + 1);

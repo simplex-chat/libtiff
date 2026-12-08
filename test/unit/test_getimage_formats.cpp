@@ -1479,7 +1479,7 @@ TEST(GreyscaleFormats, MinIsWhite8BitInverts)
 {
     constexpr uint32_t w = 4, h = 2;
     std::vector<uint8_t> bytes;
-    bytes.reserve(w * h);
+    bytes.reserve(static_cast<size_t>(w) * h);
     for (uint32_t i = 0; i < w * h; i++)
     {
         bytes.push_back(static_cast<uint8_t>(i * 36 + 1));
@@ -1542,7 +1542,7 @@ TEST(GreyscaleFormats, SubByteDepthsPinExactExpansion)
         {
             const unsigned range = (1u << bps) - 1u;
             std::vector<uint8_t> samples;
-            samples.reserve(w * h);
+            samples.reserve(static_cast<size_t>(w) * h);
             for (uint32_t i = 0; i < w * h; i++)
             {
                 samples.push_back(static_cast<uint8_t>(i % (range + 1)));
@@ -1660,7 +1660,7 @@ TEST(ExtraSamples, AssocAlphaIsPassedThrough)
     ASSERT_EQ(TIFFReadRGBAImage(tif.get(), 2, 2, raster.data(), 1), 1);
     for (uint32_t i = 0; i < 4; i++)
     {
-        const uint8_t *p = &kRgbaBytes[i * 4];
+        const uint8_t *p = &kRgbaBytes[static_cast<size_t>(i) * 4];
         EXPECT_TRUE(isPixel(rasterAt(raster, 2, 2, i / 2, i % 2),
                             {p[0], p[1], p[2], p[3]}))
             << "pixel " << i;
@@ -1687,7 +1687,7 @@ TEST(ExtraSamples, UnassAlphaIsComposited)
     ASSERT_EQ(TIFFReadRGBAImage(tif.get(), 2, 2, raster.data(), 1), 1);
     for (uint32_t i = 0; i < 4; i++)
     {
-        const uint8_t *p = &kRgbaBytes[i * 4];
+        const uint8_t *p = &kRgbaBytes[static_cast<size_t>(i) * 4];
         const auto mul = [&](uint8_t v)
         { return static_cast<uint8_t>((v * p[3] + 127) / 255); };
         EXPECT_TRUE(isPixel(rasterAt(raster, 2, 2, i / 2, i % 2),
@@ -1722,7 +1722,7 @@ TEST(ExtraSamples, UnspecifiedIsAlphaOnlyForMoreThanThreeSamples)
         ASSERT_EQ(TIFFReadRGBAImage(tif.get(), 2, 2, raster.data(), 1), 1);
         for (uint32_t i = 0; i < 4; i++)
         {
-            const uint8_t *p = &kRgbaBytes[i * 4];
+            const uint8_t *p = &kRgbaBytes[static_cast<size_t>(i) * 4];
             EXPECT_TRUE(isPixel(rasterAt(raster, 2, 2, i / 2, i % 2),
                                 {p[0], p[1], p[2], p[3]}))
                 << "pixel " << i;
@@ -2070,8 +2070,8 @@ void cropWriteBlocks(std::vector<unsigned char> &buf, uint32_t blocksPerRow,
             {
                 p[i] = yVal;
             }
-            p[ssH * ssV] = 128;     /* Cb */
-            p[ssH * ssV + 1] = 128; /* Cr */
+            p[static_cast<ptrdiff_t>(ssH) * ssV] = 128; /* Cb */
+            p[ssH * ssV + 1] = 128;                     /* Cr */
             p += bsz;
         }
     }

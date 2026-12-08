@@ -194,7 +194,7 @@ static void _TIFFEmitErrorAboveMaxCumulatedMemAlloc(TIFF *tif,
  *
  * Private accounting/alignment prefix; callers must not access or infer it.
  */
-#define LEADING_AREA_TO_STORE_ALLOC_SIZE (2 * SIZEOF_SIZE_T)
+#define LEADING_AREA_TO_STORE_ALLOC_SIZE ((tmsize_t)(2 * SIZEOF_SIZE_T))
 
 void *_TIFFmallocExt(TIFF *tif, tmsize_t s)
 {
