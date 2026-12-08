@@ -2684,13 +2684,13 @@ static int TIFFAdvanceDirectory(TIFF *tif, uint64_t *nextdiroff, uint64_t *off,
             {
                 TIFFSwabShort(&dircount);
             }
-            if (poffb >
-                TIFF_TMSIZE_T_MAX - dircount * 12 - (tmsize_t)sizeof(uint32_t))
+            if (poffb > TIFF_TMSIZE_T_MAX - (tmsize_t)dircount * 12 -
+                            (tmsize_t)sizeof(uint32_t))
             {
                 TIFFErrorExtR(tif, module, "Error fetching directory link");
                 return (0);
             }
-            poffc = poffb + dircount * 12;
+            poffc = poffb + (tmsize_t)dircount * 12;
             poffd = poffc + (tmsize_t)sizeof(uint32_t);
             if (poffd > tif->tif_size)
             {
@@ -2783,11 +2783,11 @@ static int TIFFAdvanceDirectory(TIFF *tif, uint64_t *nextdiroff, uint64_t *off,
             }
             if (off != NULL)
             {
-                *off = TIFFSeekFile(tif, dircount * 12U, SEEK_CUR);
+                *off = TIFFSeekFile(tif, (uint64_t)dircount * 12U, SEEK_CUR);
             }
             else
             {
-                (void)TIFFSeekFile(tif, dircount * 12U, SEEK_CUR);
+                (void)TIFFSeekFile(tif, (uint64_t)dircount * 12U, SEEK_CUR);
             }
             if (!ReadOK(tif, &nextdir32, sizeof(uint32_t)))
             {

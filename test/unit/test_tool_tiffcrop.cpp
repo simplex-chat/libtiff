@@ -54,7 +54,7 @@ namespace
     do                                                                         \
     {                                                                          \
         if (!TIFFIsCODECConfigured(compression))                               \
-            GTEST_SKIP() << name << " support is not configured";              \
+            GTEST_SKIP() << (name) << " support is not configured";            \
     } while (0)
 
 /* Read a single uint16 tag; 0 when absent. */

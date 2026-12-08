@@ -57,7 +57,7 @@ void writeUniformGrey(const std::string &path, uint8_t value)
     ASSERT_EQ(TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK),
               1);
     ASSERT_EQ(TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, kLength), 1);
-    std::vector<uint8_t> data(kWidth * kLength, value);
+    std::vector<uint8_t> data(static_cast<size_t>(kWidth) * kLength, value);
     ASSERT_EQ(TIFFWriteEncodedStrip(tif, 0, data.data(),
                                     static_cast<tmsize_t>(data.size())),
               static_cast<tmsize_t>(data.size()));

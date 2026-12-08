@@ -262,7 +262,8 @@ std::vector<Plane> splitPlanes(uint32_t width, uint32_t height,
                                uint32_t samples, uint32_t bits, bool gray)
 {
     const size_t rowbytes = (width + 7) / 8;
-    std::vector<Plane> planes(samples * bits, Plane(rowbytes * height, 0));
+    std::vector<Plane> planes(static_cast<size_t>(samples) * bits,
+                              Plane(rowbytes * height, 0));
     for (uint32_t y = 0; y < height; y++)
     {
         for (uint32_t x = 0; x < width; x++)
@@ -545,7 +546,8 @@ TEST_F(TiffFx, T85StripsAreIndependentBies)
     const Bilevel all = bilevel(kH);
     /* The second strip is the last 8 rows of the pattern. */
     std::vector<Plane> rest(
-        1, Plane(all.pixels.begin() + 16 * (kW / 8), all.pixels.end()));
+        1, Plane(all.pixels.begin() + 16 * static_cast<ptrdiff_t>(kW / 8),
+                 all.pixels.end()));
     const std::vector<uint8_t> bottom = encodeBie(kW, kH - 16, std::move(rest));
     MemoryTiff mem;
     buildFile(mem,

@@ -47,10 +47,10 @@
 #define strneq(a, b, n) (strncmp(a, b, n) == 0)
 
 #define CopyField(tag, v)                                                      \
-    if (TIFFGetField(in, tag, &v))                                             \
+    if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, v)
 #define CopyFieldFloat(tag, v)                                                 \
-    if (TIFFGetField(in, tag, &v))                                             \
+    if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, (double)(v))
 
 uint32_t imagewidth;

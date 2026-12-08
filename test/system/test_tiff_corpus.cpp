@@ -115,7 +115,8 @@ void expectByteTile(TIFF *tif, uint32_t tileSide, uint32_t width,
     const std::span<const uint8_t> pixels(tile);
     for (uint32_t y = 0; y < height; ++y)
     {
-        hash = hashBytes(hash, pixels.subspan(tileSide * y, width));
+        hash = hashBytes(
+            hash, pixels.subspan(static_cast<size_t>(tileSide) * y, width));
     }
     EXPECT_EQ(hash, expected);
 }

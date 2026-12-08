@@ -7138,7 +7138,7 @@ int TIFFReadDirectory(TIFF *tif)
                     {
                         TIFFSetField(tif, dp->tdir_tag, value,
                                      value + incrementpersample,
-                                     value + 2 * incrementpersample);
+                                     value + 2 * (size_t)incrementpersample);
                         _TIFFfreeExt(tif, value);
                     }
                 }
@@ -8992,7 +8992,7 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
         {
             return 0;
         }
-        m = off + dircount16 * dirsize;
+        m = off + (tmsize_t)dircount16 * dirsize;
         if ((m < off) || (m < (tmsize_t)dircount16 * (tmsize_t)dirsize) ||
             (m > tif->tif_size))
         {
@@ -9007,7 +9007,7 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
         }
         if (nextdiroff)
         {
-            off += dircount16 * dirsize;
+            off += (tmsize_t)dircount16 * dirsize;
             if (!(tif->tif_flags & TIFF_BIGTIFF))
             {
                 uint32_t nextdiroff32;
@@ -11544,7 +11544,8 @@ static int _TIFFPartialReadStripArray(TIFF *tif, TIFFDirEntry *dirent,
         {
             uint16_t val;
             memcpy(&val,
-                   buffer + (nOffset - nOffsetStartPage) + i * sizeofvalint,
+                   buffer + (nOffset - nOffsetStartPage) +
+                       (ptrdiff_t)i * sizeofvalint,
                    sizeof(val));
             if (bSwab)
             {
@@ -11556,7 +11557,8 @@ static int _TIFFPartialReadStripArray(TIFF *tif, TIFFDirEntry *dirent,
         {
             uint32_t val;
             memcpy(&val,
-                   buffer + (nOffset - nOffsetStartPage) + i * sizeofvalint,
+                   buffer + (nOffset - nOffsetStartPage) +
+                       (ptrdiff_t)i * sizeofvalint,
                    sizeof(val));
             if (bSwab)
             {
@@ -11568,7 +11570,8 @@ static int _TIFFPartialReadStripArray(TIFF *tif, TIFFDirEntry *dirent,
         {
             uint64_t val;
             memcpy(&val,
-                   buffer + (nOffset - nOffsetStartPage) + i * sizeofvalint,
+                   buffer + (nOffset - nOffsetStartPage) +
+                       (ptrdiff_t)i * sizeofvalint,
                    sizeof(val));
             if (bSwab)
             {
@@ -11581,7 +11584,8 @@ static int _TIFFPartialReadStripArray(TIFF *tif, TIFFDirEntry *dirent,
             /* Non conformant data type */
             int64_t val;
             memcpy(&val,
-                   buffer + (nOffset - nOffsetStartPage) + i * sizeofvalint,
+                   buffer + (nOffset - nOffsetStartPage) +
+                       (ptrdiff_t)i * sizeofvalint,
                    sizeof(val));
             if (bSwab)
             {

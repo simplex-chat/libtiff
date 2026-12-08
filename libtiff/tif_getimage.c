@@ -534,9 +534,9 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
                 goto fail_return;
             }
 
-            _TIFFmemcpy(img->redcmap, red_orig, n_color * 2);
-            _TIFFmemcpy(img->greencmap, green_orig, n_color * 2);
-            _TIFFmemcpy(img->bluecmap, blue_orig, n_color * 2);
+            _TIFFmemcpy(img->redcmap, red_orig, (tmsize_t)n_color * 2);
+            _TIFFmemcpy(img->greencmap, green_orig, (tmsize_t)n_color * 2);
+            _TIFFmemcpy(img->bluecmap, blue_orig, (tmsize_t)n_color * 2);
 
             /* fall through... */
         case PHOTOMETRIC_MINISWHITE:
@@ -2109,7 +2109,8 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
  * @param[in] op Statement to expand; it may modify local cursors.
  */
 #define CASE8(x, op)                                                           \
-    /* NOLINTBEGIN(bugprone-branch-clone): unrolled fallthrough cases */       \
+    /* NOLINTBEGIN(bugprone-branch-clone, bugprone-macro-parentheses):         \
+     unrolled fallthrough cases of op, a statement */                          \
     switch (x)                                                                 \
     {                                                                          \
         case 7:                                                                \
@@ -2130,7 +2131,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         default:                                                               \
             break;                                                             \
     }                                                                          \
-    /* NOLINTEND(bugprone-branch-clone) */
+    /* NOLINTEND(bugprone-branch-clone, bugprone-macro-parentheses) */
 /**
  * @brief Dispatch a four-pixel unrolled remainder.
  * @ingroup libtiff_private_rgba
@@ -2142,7 +2143,8 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
  * @param[in] op Statement to expand; it may modify local cursors.
  */
 #define CASE4(x, op)                                                           \
-    /* NOLINTBEGIN(bugprone-branch-clone): unrolled fallthrough cases */       \
+    /* NOLINTBEGIN(bugprone-branch-clone, bugprone-macro-parentheses):         \
+     unrolled fallthrough cases of op, a statement */                          \
     switch (x)                                                                 \
     {                                                                          \
         case 3:                                                                \
@@ -2155,7 +2157,7 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
         default:                                                               \
             break;                                                             \
     }                                                                          \
-    /* NOLINTEND(bugprone-branch-clone) */
+    /* NOLINTEND(bugprone-branch-clone, bugprone-macro-parentheses) */
 /**
  * @brief Supply an empty loop operation.
  * @ingroup libtiff_private_rgba
@@ -2258,9 +2260,9 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
  */
 #define SKEW(r, g, b, skew)                                                    \
     {                                                                          \
-        r += skew;                                                             \
-        g += skew;                                                             \
-        b += skew;                                                             \
+        (r) += (skew);                                                         \
+        (g) += (skew);                                                         \
+        (b) += (skew);                                                         \
     }
 /**
  * @brief Advance four plane pointers by a source skew.
@@ -2277,10 +2279,10 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
  */
 #define SKEW4(r, g, b, a, skew)                                                \
     {                                                                          \
-        r += skew;                                                             \
-        g += skew;                                                             \
-        b += skew;                                                             \
-        a += skew;                                                             \
+        (r) += (skew);                                                         \
+        (g) += (skew);                                                         \
+        (b) += (skew);                                                         \
+        (a) += (skew);                                                         \
     }
 
 /**
@@ -2683,7 +2685,7 @@ DECLAREContigPutFunc(put16bitbwtile)
             /* use high order byte of 16bit value */
 
             *cp++ = BWmap[*wp >> 8][0];
-            pp += 2 * samplesperpixel;
+            pp += 2 * (ptrdiff_t)samplesperpixel;
             wp += samplesperpixel;
         }
         cp += toskew;
@@ -3789,7 +3791,7 @@ DECLAREContigPutFunc(putcontig8bitCIELab16)
     {                                                                          \
         uint32_t r, g, b;                                                      \
         TIFFYCbCrtoRGB(img->ycbcr, (Y), (int32_t)Cb, (int32_t)Cr, &r, &g, &b); \
-        dst = PACK(r, g, b);                                                   \
+        (dst) = PACK(r, g, b);                                                 \
     }
 
 /*
@@ -4938,7 +4940,7 @@ static int makecmap(TIFFRGBAImage *img)
         TIFFRGBValue c;
         img->PALmap[i] = p;
 #define CMAP(x)                                                                \
-    c = (TIFFRGBValue)x;                                                       \
+    c = (TIFFRGBValue)(x);                                                     \
     *p++ = PACK(r[c] & 0xff, g[c] & 0xff, b[c] & 0xff);
         switch (bitspersample)
         {

@@ -106,7 +106,7 @@ void writeLuv16(MemoryTiff &mem, const char *mode, uint16_t compression,
     {
         std::vector<int16_t> row(&pixels[static_cast<size_t>(y) * width * 3],
                                  &pixels[static_cast<size_t>(y) * width * 3] +
-                                     width * 3);
+                                     static_cast<size_t>(width) * 3);
         ASSERT_EQ(TIFFWriteScanline(w, row.data(), y, 0), 1) << y;
     }
     TIFFClose(w);
@@ -278,7 +278,7 @@ TEST_F(Luv, RejectedDataFmtKeepsPreviousFormatIssue991)
     constexpr uint32_t kWidth = 4;
     constexpr uint32_t kLength = 2;
     std::vector<uint32_t> codes;
-    codes.reserve(kWidth * kLength);
+    codes.reserve(static_cast<size_t>(kWidth) * kLength);
     for (uint32_t i = 0; i < kWidth * kLength; i++)
     {
         codes.push_back(0x340256C2u + i);
@@ -292,7 +292,9 @@ TEST_F(Luv, RejectedDataFmtKeepsPreviousFormatIssue991)
                      SGILOGDATAFMT_RAW);
         for (uint32_t y = 0; y < kLength; y++)
         {
-            ASSERT_EQ(TIFFWriteScanline(w, &codes[y * kWidth], y, 0), 1);
+            ASSERT_EQ(TIFFWriteScanline(
+                          w, &codes[static_cast<size_t>(y) * kWidth], y, 0),
+                      1);
         }
         TIFFClose(w);
         EXPECT_TRUE(capture.errors().empty());
@@ -309,7 +311,7 @@ TEST_F(Luv, RejectedDataFmtKeepsPreviousFormatIssue991)
         int fmt = 42;
         ASSERT_EQ(TIFFGetField(r, TIFFTAG_SGILOGDATAFMT, &fmt), 1);
         EXPECT_EQ(fmt, kDataFmtUnknown);
-        std::vector<int16_t> row(kWidth * 3, 0);
+        std::vector<int16_t> row(static_cast<size_t>(kWidth) * 3, 0);
         EXPECT_EQ(TIFFReadScanline(r, row.data(), 0, 0), 1);
         EXPECT_EQ(row[0], 0x3402); /* L of the first code */
         ASSERT_EQ(TIFFGetField(r, TIFFTAG_SGILOGDATAFMT, &fmt), 1);
@@ -372,7 +374,7 @@ TEST_F(Luv, RejectedEncodeMethodKeepsPreviousMethod)
     ASSERT_EQ(out.size(), pixels.size());
     for (uint32_t x = 0; x < kWidth; x++)
     {
-        EXPECT_EQ(out[x * 3], 16384) << x;
+        EXPECT_EQ(out[static_cast<size_t>(x) * 3], 16384) << x;
     }
 }
 
@@ -407,7 +409,7 @@ TEST_F(Luv, FloatXYZRoundTripWithinTolerance)
     for (uint32_t y = 0; y < kLength; y++)
     {
         float row[kWidth * 3];
-        std::memcpy(row, pixels[y * kWidth], sizeof(row));
+        std::memcpy(row, pixels[static_cast<size_t>(y) * kWidth], sizeof(row));
         ASSERT_EQ(TIFFWriteScanline(w, row, y, 0), 1) << y;
     }
     TIFFClose(w);
@@ -434,7 +436,7 @@ TEST_F(Luv, FloatXYZRoundTripWithinTolerance)
         for (uint32_t x = 0; x < kWidth; x++)
         {
             const float *in = pixels[y * kWidth + x];
-            const float *out = &row[x * 3];
+            const float *out = &row[static_cast<size_t>(x) * 3];
             if (in[1] == 0.f)
             {
                 /* Zero luminance encodes Le = 0 and decodes to exact
@@ -666,7 +668,7 @@ TEST_F(Luv, ReadGuessesSixteenBitFromFileHeader)
     EXPECT_EQ(fmt, kDataFmtUnknown);
     EXPECT_EQ(TIFFScanlineSize(r), static_cast<tmsize_t>(kWidth * 3 * 2));
 
-    std::vector<int16_t> out(kWidth * 3, 0);
+    std::vector<int16_t> out(static_cast<size_t>(kWidth) * 3, 0);
     ASSERT_EQ(TIFFReadScanline(r, out.data(), 0, 0), 1);
     EXPECT_EQ(out, pixels);
     ASSERT_EQ(TIFFGetField(r, TIFFTAG_SGILOGDATAFMT, &fmt), 1);
@@ -827,7 +829,8 @@ TEST_F(Luv, SgiLog24SixteenBitLuminanceIgnoresChroma)
     ASSERT_EQ(out.size(), kWidth * 3);
     for (uint32_t x = 0; x < kWidth; x++)
     {
-        EXPECT_EQ(out[x * 3], static_cast<int16_t>(4 * pixels[x].le + 13314))
+        EXPECT_EQ(out[static_cast<size_t>(x) * 3],
+                  static_cast<int16_t>(4 * pixels[x].le + 13314))
             << "pixel " << x;
     }
 }

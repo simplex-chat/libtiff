@@ -257,7 +257,7 @@ static int tiffcmp(TIFF *tif1, TIFF *tif2)
             }
         }
     }
-#define pack(a, b) ((a) << 8) | (b)
+#define pack(a, b) (((a) << 8) | (b))
     switch (pack(config1, config2))
     {
         case pack(PLANARCONFIG_SEPARATE, PLANARCONFIG_CONTIG):

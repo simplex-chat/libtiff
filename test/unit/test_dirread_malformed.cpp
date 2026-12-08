@@ -1027,7 +1027,9 @@ TEST(IfdLoop, WriteLinkLoop)
                         TIFFSwabShort(&cnt);
                     }
                     (void)seekProc(TIFFClientdata(t),
-                                   offsetBase[i] + cnt * 12U + 2U, 0);
+                                   offsetBase[i] +
+                                       static_cast<uint64_t>(cnt) * 12U + 2U,
+                                   0);
                     ASSERT_LE(offsetBase[0], UINT32_MAX);
                     uint32_t wt = (uint32_t)offsetBase[0];
                     if (TIFFIsByteSwapped(t))

@@ -406,7 +406,7 @@ tsize_t t2p_write_pdf_trailer(T2P *, TIFF *);
     do                                                                         \
     {                                                                          \
         if ((rv) < 0)                                                          \
-            rv = 0;                                                            \
+            (rv) = 0;                                                          \
         else if ((rv) >= (int)sizeof(buf))                                     \
             (rv) = sizeof(buf) - 1;                                            \
         else                                                                   \
@@ -428,7 +428,7 @@ tsize_t t2p_write_pdf_trailer(T2P *, TIFF *);
         }                                                                      \
         else                                                                   \
         {                                                                      \
-            addwrittento += retwritevalue;                                     \
+            (addwrittento) += retwritevalue;                                   \
         }                                                                      \
     } while (0)
 
@@ -444,7 +444,7 @@ tsize_t t2p_write_pdf_trailer(T2P *, TIFF *);
         }                                                                      \
         else                                                                   \
         {                                                                      \
-            addwrittento += retwritevalue;                                     \
+            (addwrittento) += retwritevalue;                                   \
         }                                                                      \
     } while (0)
 
@@ -1865,7 +1865,7 @@ void t2p_read_tiff_data(T2P *t2p, TIFF *input)
             }
             for (i = 0; i < t2p->pdf_palettesize; i++)
             {
-                t2p->pdf_palette[(i * 3)] =
+                t2p->pdf_palette[(ptrdiff_t)i * 3] =
                     (unsigned char)(r[i] >> palette_shift);
                 t2p->pdf_palette[(i * 3) + 1] =
                     (unsigned char)(g[i] >> palette_shift);
@@ -1953,7 +1953,7 @@ void t2p_read_tiff_data(T2P *t2p, TIFF *input)
             }
             for (i = 0; i < t2p->pdf_palettesize; i++)
             {
-                t2p->pdf_palette[(i * 4)] = (unsigned char)(r[i] >> 8);
+                t2p->pdf_palette[(ptrdiff_t)i * 4] = (unsigned char)(r[i] >> 8);
                 t2p->pdf_palette[(i * 4) + 1] = (unsigned char)(g[i] >> 8);
                 t2p->pdf_palette[(i * 4) + 2] = (unsigned char)(b[i] >> 8);
                 t2p->pdf_palette[(i * 4) + 3] = (unsigned char)(a[i] >> 8);
@@ -4487,7 +4487,7 @@ int t2p_process_ojpeg_tables(T2P *t2p, TIFF *input)
         ojpegdata[t2p->pdf_ojpegdatalength++] = 0x43;
         ojpegdata[t2p->pdf_ojpegdatalength++] = (unsigned char)dest;
         _TIFFmemcpy(&(ojpegdata[t2p->pdf_ojpegdatalength++]),
-                    &(((unsigned char *)q)[64 * dest]), 64);
+                    &(((unsigned char *)q)[64 * (size_t)dest]), 64);
         t2p->pdf_ojpegdatalength += 64;
     }
     offset_table = 0;
@@ -4706,13 +4706,15 @@ int t2p_process_jpeg_strip(unsigned char *strip, tsize_t *striplength,
                     }
                     v_samp = 1;
                     h_samp = 1;
-                    if (*bufferoffset + 11 + 3 * (ncomp - 1) >= buffersize)
+                    if (*bufferoffset + 11 + 3 * (tmsize_t)(ncomp - 1) >=
+                        buffersize)
                     {
                         return (0);
                     }
                     for (j = 0; j < ncomp; j++)
                     {
-                        uint16_t samp = buffer[*bufferoffset + 11 + (3 * j)];
+                        uint16_t samp =
+                            buffer[*bufferoffset + 11 + (3 * (tmsize_t)j)];
                         if ((samp >> 4) > h_samp)
                         {
                             h_samp = (samp >> 4);
@@ -6474,9 +6476,9 @@ tsize_t t2p_write_pdf_xobject_stream_dict(ttile_t tile, T2P *t2p, TIFF *output)
     {                                                                          \
         if (!TIFF_FLOAT_EQ(y, 0.0f))                                           \
         {                                                                      \
-            x /= y;                                                            \
-            z /= y;                                                            \
-            y = 1.0f;                                                          \
+            (x) /= (y);                                                        \
+            (z) /= (y);                                                        \
+            (y) = 1.0f;                                                        \
         }                                                                      \
     } while (0)
 
@@ -6484,6 +6486,9 @@ tsize_t t2p_write_pdf_xobject_stream_dict(ttile_t tile, T2P *t2p, TIFF *output)
  * This function writes a PDF Image XObject Colorspace name to output.
  */
 
+/* Recursion: an indexed colour space calls this again for its base colour
+ * space, with T2P_CS_PALETTE cleared, so the recursion is one level deep.
+ * NOLINTNEXTLINE(misc-no-recursion) */
 tsize_t t2p_write_pdf_xobject_cs(T2P *t2p, TIFF *output)
 {
 

@@ -61,7 +61,8 @@ std::vector<uint8_t> pagePixels(unsigned page, uint32_t width, uint32_t length)
     std::vector<uint8_t> pixels(static_cast<size_t>(width) * length);
     for (size_t i = 0; i < pixels.size(); i++)
     {
-        pixels[i] = static_cast<uint8_t>((page + 1) * 37 + i * 11);
+        pixels[i] =
+            static_cast<uint8_t>(static_cast<size_t>(page + 1) * 37 + i * 11);
     }
     return pixels;
 }
@@ -508,7 +509,7 @@ TEST_F(TiffSplit, CompressionAndRawStripBytesArePreserved)
     constexpr uint32_t kLength = 4;
 
     /* Page 0 PackBits (with compressible runs), page 1 uncompressed. */
-    std::vector<uint8_t> packedPixels(kWidth * kLength);
+    std::vector<uint8_t> packedPixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < packedPixels.size(); i++)
     {
         packedPixels[i] = static_cast<uint8_t>(i / 8);
@@ -565,7 +566,7 @@ TEST_F(TiffSplit, TiledPageIsCopiedWithTileTagsAndData)
     constexpr uint32_t kLength = 32;
     constexpr uint32_t kTileDim = 16; /* 3 x 2 = 6 tiles */
     constexpr uint32_t kTiles = 6;
-    constexpr size_t kTileSize = kTileDim * kTileDim;
+    constexpr size_t kTileSize = static_cast<size_t>(kTileDim) * kTileDim;
 
     std::vector<std::vector<uint8_t>> tiles;
     for (uint32_t t = 0; t < kTiles; t++)
@@ -573,7 +574,7 @@ TEST_F(TiffSplit, TiledPageIsCopiedWithTileTagsAndData)
         std::vector<uint8_t> tile(kTileSize);
         for (size_t i = 0; i < tile.size(); i++)
         {
-            tile[i] = static_cast<uint8_t>(t * 51 + i * 3);
+            tile[i] = static_cast<uint8_t>(static_cast<size_t>(t) * 51 + i * 3);
         }
         tiles.push_back(std::move(tile));
     }

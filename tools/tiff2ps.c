@@ -247,7 +247,7 @@ tsize_t Ascii85EncodeBlock(uint8_t *ascii85_p, unsigned f_eod,
 #endif
 
 #define CHECK_DOUBLE_TO_INT32(functionName, paraString, val)                   \
-    if (val < INT32_MIN || val > INT32_MAX)                                    \
+    if ((val) < INT32_MIN || (val) > INT32_MAX)                                \
     {                                                                          \
         TIFFError("Error in " functionName,                                    \
                   " %s = %f, which is out of int32_t range. Aborting",         \

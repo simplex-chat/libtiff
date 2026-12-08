@@ -350,10 +350,10 @@ TEST(ByteCountEstimation, ZeroByteCountAmongSeveralIsKept)
         raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_MINISBLACK}),
         raw.entryShort(TIFFTAG_SAMPLESPERPIXEL, {1}),
         raw.entryLong(TIFFTAG_ROWSPERSTRIP, {1}),
-        raw.entryLong(TIFFTAG_STRIPOFFSETS,
-                      {static_cast<uint32_t>(data),
-                       static_cast<uint32_t>(data + kWidth),
-                       static_cast<uint32_t>(data + 2 * kWidth)}),
+        raw.entryLong(
+            TIFFTAG_STRIPOFFSETS,
+            {static_cast<uint32_t>(data), static_cast<uint32_t>(data + kWidth),
+             static_cast<uint32_t>(data + 2 * static_cast<uint64_t>(kWidth))}),
         raw.entryLong(TIFFTAG_STRIPBYTECOUNTS, {kWidth, 0, kWidth}),
     });
 
@@ -376,7 +376,8 @@ TEST(ByteCountEstimation, ZeroByteCountAmongSeveralIsKept)
     ASSERT_EQ(TIFFReadEncodedStrip(tif, 0, row, kWidth), kWidth);
     EXPECT_EQ(std::memcmp(row, pixels, kWidth), 0);
     ASSERT_EQ(TIFFReadEncodedStrip(tif, 2, row, kWidth), kWidth);
-    EXPECT_EQ(std::memcmp(row, pixels + 2 * kWidth, kWidth), 0);
+    EXPECT_EQ(
+        std::memcmp(row, pixels + 2 * static_cast<size_t>(kWidth), kWidth), 0);
     TIFFClose(tif);
 }
 
@@ -1117,7 +1118,7 @@ TEST(StrileLoading, LazyTransientReadFaultIsRetried)
     /* Once it has cleared, the same query reads the true offset. */
     err = -1;
     EXPECT_EQ(TIFFGetStrileOffsetWithErr(tif, kManyStrips - 1, &err),
-              base + (kManyStrips - 1) * kManyWidth);
+              base + static_cast<uint64_t>(kManyStrips - 1) * kManyWidth);
     EXPECT_EQ(err, 0);
     err = -1;
     EXPECT_EQ(TIFFGetStrileByteCountWithErr(tif, kManyStrips - 1, &err),

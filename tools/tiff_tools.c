@@ -46,8 +46,8 @@ int TIFFToolsParseMemoryLimitMiB(const char *arg, tmsize_t *limit)
         return 0;
     }
 
-    bytes =
-        _TIFFMultiply64(NULL, (uint64_t)value, 1024U * 1024U, "memory limit");
+    bytes = _TIFFMultiply64(NULL, (uint64_t)value, (uint64_t)1024U * 1024U,
+                            "memory limit");
     if (bytes == 0 && value != 0)
     {
         return 0;

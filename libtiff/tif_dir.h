@@ -702,7 +702,7 @@ extern void _TIFFResetTifDirAndInitStrileCounters(TIFFDirectory *td);
  * @return Nonzero mask if set, zero otherwise; no bounds check or state
  * change.
  */
-#define FieldSet(fields, f) (fields[(f) / 32] & BITn(f))
+#define FieldSet(fields, f) ((fields)[(f) / 32] & BITn(f))
 /**
  * @brief Clear a bit in a supplied presence bitmap.
  * @ingroup libtiff_private_fields
@@ -716,7 +716,7 @@ extern void _TIFFResetTifDirAndInitStrileCounters(TIFFDirectory *td);
  * effects.
  * @return Updated bitmap word; no validation or resource cleanup.
  */
-#define ResetFieldBit(fields, f) (fields[(f) / 32] &= ~BITn(f))
+#define ResetFieldBit(fields, f) ((fields)[(f) / 32] &= ~BITn(f))
 
 /**
  * @brief Encode the internal value and variadic count representation.

@@ -236,7 +236,8 @@ TEST_F(Zstd, LevelExtremesRoundTrip)
      * is asserted, never the encoded bytes. */
     constexpr uint32_t kWidth = 64;
     constexpr uint32_t kLength = 16;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     for (int level : {1, 22})
     {
@@ -277,7 +278,8 @@ TEST_F(Zstd, StoredOutOfRangeLevelStillEncodes)
      * set-time warning the encode succeeds and round-trips. */
     constexpr uint32_t kWidth = 16;
     constexpr uint32_t kLength = 4;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     ErrorCapture capture;
@@ -337,7 +339,8 @@ TEST_P(ZstdFormat, MultiStripRoundTrip)
     constexpr uint32_t kWidth = 7;
     constexpr uint32_t kLength = 5; /* 3 strips of 2, 2 and 1 rows */
     constexpr uint32_t kRowsPerStrip = 2;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     TIFF *w = mem.open(GetParam().mode);
@@ -345,9 +348,12 @@ TEST_P(ZstdFormat, MultiStripRoundTrip)
     setFields(w, kWidth, kLength, kRowsPerStrip);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFWriteScanline(
-                      w, const_cast<uint8_t *>(&pixels[y * kWidth]), y, 0),
-                  1)
+        ASSERT_EQ(
+            TIFFWriteScanline(
+                w,
+                const_cast<uint8_t *>(&pixels[static_cast<size_t>(y) * kWidth]),
+                y, 0),
+            1)
             << y;
     }
     TIFFClose(w);
@@ -363,7 +369,10 @@ TEST_P(ZstdFormat, MultiStripRoundTrip)
     {
         std::vector<uint8_t> row(kWidth);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth], kWidth), 0) << y;
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth], kWidth),
+                  0)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -376,7 +385,7 @@ TEST_F(Zstd, SixteenBitSamplesRoundTripBothOrders)
      * post-decode byte swap over the codec. */
     constexpr uint32_t kWidth = 5;
     constexpr uint32_t kLength = 3;
-    std::vector<uint16_t> pixels(kWidth * kLength);
+    std::vector<uint16_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint16_t>(0x0102 * (i % 7) + 0x3344);
@@ -392,8 +401,9 @@ TEST_F(Zstd, SixteenBitSamplesRoundTripBothOrders)
         ASSERT_EQ(TIFFSetField(w, TIFFTAG_BITSPERSAMPLE, 16), 1);
         for (uint32_t y = 0; y < kLength; y++)
         {
-            std::vector<uint16_t> row(&pixels[y * kWidth],
-                                      &pixels[y * kWidth] + kWidth);
+            std::vector<uint16_t> row(&pixels[static_cast<size_t>(y) * kWidth],
+                                      &pixels[static_cast<size_t>(y) * kWidth] +
+                                          kWidth);
             ASSERT_EQ(TIFFWriteScanline(w, row.data(), y, 0), 1) << y;
         }
         TIFFClose(w);
@@ -416,7 +426,8 @@ TEST_F(Zstd, HorizontalPredictorRoundTrip)
      * checks the codec composes with it and the tag round-trips. */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 4;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     TIFF *w = mem.open("wl");
@@ -447,7 +458,8 @@ TEST_F(Zstd, RawBlockFrameDecodesExactly)
      * payload bytes under every zstd version. */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 2;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     buildZstdFile(mem, zstdRawFrame(pixels, {8, 8}), kWidth, kLength, kLength);
@@ -479,7 +491,7 @@ TEST_F(Zstd, ShortFrameKeepsPrefixAndZeroFills)
     ErrorCapture capture;
     TIFF *r = mem.open("r", capture.options());
     ASSERT_NE(r, nullptr);
-    std::vector<uint8_t> out(kWidth * kLength, 0xAA);
+    std::vector<uint8_t> out(static_cast<size_t>(kWidth) * kLength, 0xAA);
     EXPECT_EQ(TIFFReadEncodedStrip(r, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -509,7 +521,7 @@ TEST_F(Zstd, GarbageStreamFailsAndZeroFills)
     ErrorCapture capture;
     TIFF *r = mem.open("r", capture.options());
     ASSERT_NE(r, nullptr);
-    std::vector<uint8_t> out(kWidth * kLength, 0xAA);
+    std::vector<uint8_t> out(static_cast<size_t>(kWidth) * kLength, 0xAA);
     EXPECT_EQ(TIFFReadEncodedStrip(r, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -531,7 +543,8 @@ TEST_F(Zstd, TruncatedFrameFailsDecode)
      * the bytes before the cut are kept and the rest are zeroed. */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 2;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
     std::vector<uint8_t> wire = zstdRawFrame(pixels, {pixels.size()});
     wire.resize(4 + 2 + 3 + 4); /* magic, header, block header, 4 bytes */
 
@@ -580,7 +593,8 @@ TEST_F(Zstd, ScanlineReadsFromMultiRowStrip)
      * stream, exercising the streaming decode path. */
     constexpr uint32_t kWidth = 17;
     constexpr uint32_t kLength = 5;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     writeZstdImage(mem, pixels, kWidth, kLength);
@@ -593,7 +607,10 @@ TEST_F(Zstd, ScanlineReadsFromMultiRowStrip)
     {
         std::vector<uint8_t> row(kWidth, 0xAA);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth], kWidth), 0) << y;
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth], kWidth),
+                  0)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -636,7 +653,8 @@ TEST_F(Zstd, PartialEncodedStripReadReturnsPrefix)
      * once the output buffer is full. */
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 4;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     writeZstdImage(mem, pixels, kWidth, kLength);
@@ -688,7 +706,8 @@ TEST_F(Zstd, ReadFaultFailsEncodedStrip)
 {
     constexpr uint32_t kWidth = 8;
     constexpr uint32_t kLength = 2;
-    const std::vector<uint8_t> pixels = patternPixels(kWidth * kLength);
+    const std::vector<uint8_t> pixels =
+        patternPixels(static_cast<size_t>(kWidth) * kLength);
 
     MemoryTiff mem;
     writeZstdImage(mem, pixels, kWidth, kLength);

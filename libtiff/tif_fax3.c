@@ -180,7 +180,7 @@ typedef struct
 #define DecoderState(tif) ((Fax3CodecState *)Fax3State(tif))
 #define EncoderState(tif) ((Fax3CodecState *)Fax3State(tif))
 
-#define is2DEncoding(sp) (sp->b.groupoptions & GROUP3OPT_2DENCODING)
+#define is2DEncoding(sp) ((sp)->b.groupoptions & GROUP3OPT_2DENCODING)
 #define isAligned(p, t) ((((size_t)(p)) & (sizeof(t) - 1)) == 0)
 
 /*
@@ -193,18 +193,19 @@ typedef struct
  */
 #define DECLARE_STATE(tif, sp, mod)                                            \
     static const char module[] = mod;                                          \
+    /* NOLINTNEXTLINE(bugprone-macro-parentheses): sp is the declared name */  \
     Fax3CodecState *sp = DecoderState(tif);                                    \
-    int a0;                                   /* reference element */          \
-    int lastx = (int)sp->b.rowpixels;         /* last element in row */        \
-    uint32_t BitAcc;                          /* bit accumulator */            \
-    int BitsAvail;                            /* # valid bits in BitAcc */     \
-    int RunLength;                            /* length of current run */      \
-    unsigned char *cp;                        /* next byte of input data */    \
-    unsigned char *ep;                        /* end of input data */          \
-    uint32_t *pa;                             /* place to stuff next run */    \
-    uint32_t *thisrun;                        /* current row's run array */    \
-    int EOLcnt;                               /* # EOL codes recognized */     \
-    const unsigned char *bitmap = sp->bitmap; /* input data bit reverser */    \
+    int a0;                                     /* reference element */        \
+    int lastx = (int)(sp)->b.rowpixels;         /* last element in row */      \
+    uint32_t BitAcc;                            /* bit accumulator */          \
+    int BitsAvail;                              /* # valid bits in BitAcc */   \
+    int RunLength;                              /* length of current run */    \
+    unsigned char *cp;                          /* next byte of input data */  \
+    unsigned char *ep;                          /* end of input data */        \
+    uint32_t *pa;                               /* place to stuff next run */  \
+    uint32_t *thisrun;                          /* current row's run array */  \
+    int EOLcnt;                                 /* # EOL codes recognized */   \
+    const unsigned char *bitmap = (sp)->bitmap; /* input data bit reverser */  \
     const TIFFFaxTabEnt *TabEnt
 
 #define DECLARE_STATE_2D(tif, sp, mod)                                         \
@@ -218,11 +219,11 @@ typedef struct
 #define CACHE_STATE(tif, sp)                                                   \
     do                                                                         \
     {                                                                          \
-        BitAcc = sp->data;                                                     \
-        BitsAvail = sp->bit;                                                   \
-        EOLcnt = sp->EOLcnt;                                                   \
-        cp = (unsigned char *)tif->tif_rawcp;                                  \
-        ep = cp + tif->tif_rawcc;                                              \
+        BitAcc = (sp)->data;                                                   \
+        BitsAvail = (sp)->bit;                                                 \
+        EOLcnt = (sp)->EOLcnt;                                                 \
+        cp = (unsigned char *)(tif)->tif_rawcp;                                \
+        ep = cp + (tif)->tif_rawcc;                                            \
     } while (0)
 /*
  * Save state possibly changed during decoding.
@@ -230,11 +231,11 @@ typedef struct
 #define UNCACHE_STATE(tif, sp)                                                 \
     do                                                                         \
     {                                                                          \
-        sp->bit = BitsAvail;                                                   \
-        sp->data = BitAcc;                                                     \
-        sp->EOLcnt = EOLcnt;                                                   \
-        tif->tif_rawcc -= (tmsize_t)((uint8_t *)cp - tif->tif_rawcp);          \
-        tif->tif_rawcp = (uint8_t *)cp;                                        \
+        (sp)->bit = BitsAvail;                                                 \
+        (sp)->data = BitAcc;                                                   \
+        (sp)->EOLcnt = EOLcnt;                                                 \
+        (tif)->tif_rawcc -= (tmsize_t)((uint8_t *)cp - (tif)->tif_rawcp);      \
+        (tif)->tif_rawcp = (uint8_t *)cp;                                      \
     } while (0)
 
 /*
@@ -1138,20 +1139,20 @@ static const int _msbmask[9] = {0x00, 0x01, 0x03, 0x07, 0x0f,
                                 0x1f, 0x3f, 0x7f, 0xff};
 #define _PutBits(tif, bits, length)                                            \
     {                                                                          \
-        while (length > bit)                                                   \
+        while ((length) > bit)                                                 \
         {                                                                      \
-            data |= (int)((unsigned int)bits >> (length - bit));               \
-            length -= bit;                                                     \
+            data |= (int)((unsigned int)(bits) >> ((length) - bit));           \
+            (length) -= bit;                                                   \
             _FlushBits(tif);                                                   \
         }                                                                      \
-        if (length > 8) /* bit is at most 8 */                                 \
+        if ((length) > 8) /* bit is at most 8 */                               \
         {                                                                      \
             TIFFErrorExtR(tif, "_PutBits", "Invalid code length");             \
             return 0;                                                          \
         }                                                                      \
-        data |= (int)(((unsigned int)bits & (unsigned int)_msbmask[length])    \
-                      << (unsigned int)(bit - length));                        \
-        bit -= length;                                                         \
+        data |= (int)(((unsigned int)(bits) & (unsigned int)_msbmask[length])  \
+                      << (unsigned int)(bit - (length)));                      \
+        bit -= (length);                                                       \
         if (bit == 0)                                                          \
             _FlushBits(tif);                                                   \
     }
@@ -1682,13 +1683,13 @@ static inline int32_t find1span(unsigned char *bp, int32_t bs, int32_t be)
  * exists.
  */
 #define finddiff(_cp, _bs, _be, _color)                                        \
-    (_bs + (_color ? find1span(_cp, _bs, _be) : find0span(_cp, _bs, _be)))
+    ((_bs) + ((_color) ? find1span(_cp, _bs, _be) : find0span(_cp, _bs, _be)))
 /*
  * Like finddiff, but also check the starting bit
  * against the end in case start > end.
  */
 #define finddiff2(_cp, _bs, _be, _color)                                       \
-    (_bs < _be ? finddiff(_cp, _bs, _be, _color) : _be)
+    ((_bs) < (_be) ? finddiff(_cp, _bs, _be, _color) : (_be))
 
 /*
  * 1d-encode a row of pixels.  The encoding is

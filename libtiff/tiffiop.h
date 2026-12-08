@@ -825,7 +825,7 @@ struct TIFFOpenOptions
  * @param[in] t Unsigned tag identifier; pass a simple value expression.
  * @return Nonzero for identifiers above 65535; zero otherwise.
  */
-#define isPseudoTag(t) (t > 0xffff) /* is tag value normal or pseudo */
+#define isPseudoTag(t) ((t) > 0xffff) /* is tag value normal or pseudo */
 
 /**
  * @brief Test whether a handle uses tiled storage.
@@ -1061,7 +1061,7 @@ struct TIFFOpenOptions
  * guard rejects it.
  */
 #define TIFFhowmany_32(x, y)                                                   \
-    (((uint32_t)x < (0xffffffff - (uint32_t)(y - 1)))                          \
+    (((uint32_t)(x) < (0xffffffff - (uint32_t)((y) - 1)))                      \
          ? ((((uint32_t)(x)) + (((uint32_t)(y)) - 1)) / ((uint32_t)(y)))       \
          : 0U)
 /* Variant of TIFFhowmany_32() that doesn't return 0 if x close to MAXUINT. */

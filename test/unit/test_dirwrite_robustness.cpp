@@ -1267,7 +1267,8 @@ void runRewriteField(const char *mode, uint32_t width, int length,
         std::vector<uint64_t> updRowoffset((size_t)length);
         for (int i = 0; i < length; i++)
         {
-            updRowoffset[(size_t)i] = baseValue + (uint32_t)i * width;
+            updRowoffset[(size_t)i] =
+                baseValue + static_cast<uint64_t>((uint32_t)i) * width;
         }
         ASSERT_EQ(_TIFFRewriteField(t, TIFFTAG_STRIPOFFSETS, TIFF_LONG8, length,
                                     updRowoffset.data()),
@@ -1293,7 +1294,7 @@ void runRewriteField(const char *mode, uint32_t width, int length,
     ASSERT_EQ(TIFFGetField(t, TIFFTAG_STRIPOFFSETS, &rowoffset), 1);
     for (int i = 0; i < length; i++)
     {
-        ASSERT_EQ(rowoffset[i], baseValue + (uint32_t)i * width)
+        ASSERT_EQ(rowoffset[i], baseValue + static_cast<uint64_t>(i) * width)
             << "StripOffsets[" << i << "]";
     }
     ASSERT_EQ(TIFFGetField(t, TIFFTAG_STRIPBYTECOUNTS, &rowbytes), 1);
@@ -2089,7 +2090,7 @@ INSTANTIATE_TEST_SUITE_P(Formats, SeekToEndFailure,
  * only for uncompressed images with more than two strips, or with one
  * strip, so a compressed two-tile file keeps whatever count it has. */
 constexpr uint32_t kTileSide = 16;
-constexpr tmsize_t kTileBytes = kTileSide * kTileSide;
+constexpr tmsize_t kTileBytes = static_cast<tmsize_t>(kTileSide) * kTileSide;
 
 /* Write a little-endian BigTIFF with two PackBits raw tiles, then store
  * tile1ByteCount as the byte count of tile 1, as a crafted file could. */
@@ -2270,7 +2271,9 @@ TEST_P(CheckpointMidStrip, EveryRowSurvives)
         ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, c.compression), 1);
         /* A small raw buffer, so that encoded rows reach the file before
          * the strip is complete. */
-        ASSERT_EQ(TIFFWriteBufferSetup(t, nullptr, 4 * kCkptWidth), 1);
+        ASSERT_EQ(TIFFWriteBufferSetup(t, nullptr,
+                                       4 * static_cast<tmsize_t>(kCkptWidth)),
+                  1);
         int checkpoints = 0;
         uint64_t lastCount = 0;
         for (uint32_t y = 0; y < kCkptRows; y++)
@@ -2320,7 +2323,7 @@ INSTANTIATE_TEST_SUITE_P(
 TEST(CheckpointMidStrip, RawTileContinuedAfterCheckpoint)
 {
     constexpr uint32_t kTile = 16;
-    std::vector<uint8_t> data(kTile * kTile);
+    std::vector<uint8_t> data(static_cast<size_t>(kTile) * kTile);
     for (size_t i = 0; i < data.size(); i++)
     {
         data[i] = (uint8_t)(i * 7 + 3);
@@ -2385,7 +2388,7 @@ TEST(CheckpointMidStrip, InPlaceRewriteContinuedAfterCheckpoint)
     TiffPtr tif = adopt(mem.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
     EXPECT_FALSE(strileOverlapsDirectory(tif.get(), 0));
-    std::vector<uint8_t> got(kWidth * 2);
+    std::vector<uint8_t> got(static_cast<size_t>(kWidth) * 2);
     ASSERT_EQ(
         TIFFReadEncodedStrip(tif.get(), 0, got.data(), (tmsize_t)got.size()),
         (tmsize_t)got.size());

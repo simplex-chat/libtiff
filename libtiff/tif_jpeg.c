@@ -4295,8 +4295,10 @@ static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
 
             for (iPair = 0; iPair < value_pairs; iPair++)
             {
-                unsigned char *in_ptr = ((unsigned char *)buf) + iPair * 3;
-                TIFF_JSAMPLE *out_ptr = (TIFF_JSAMPLE *)(line16 + iPair * 2);
+                unsigned char *in_ptr =
+                    ((unsigned char *)buf) + (ptrdiff_t)iPair * 3;
+                TIFF_JSAMPLE *out_ptr =
+                    (TIFF_JSAMPLE *)(line16 + (ptrdiff_t)iPair * 2);
 
                 out_ptr[0] = (TIFF_JSAMPLE)((in_ptr[0] << 4) |
                                             ((in_ptr[1] & 0xf0) >> 4));

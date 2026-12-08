@@ -346,7 +346,10 @@ TEST_P(GetSetRoundTrip, ColorMapArrays)
     const Layout palette = {4, 2, 4, 1, PHOTOMETRIC_PALETTE, SAMPLEFORMAT_UINT};
     constexpr size_t kEntries = 16;
     auto expected = [](int channel, size_t i)
-    { return static_cast<uint16_t>(channel * 0x1000 + i * 0x0101); };
+    {
+        return static_cast<uint16_t>(static_cast<size_t>(channel) * 0x1000 +
+                                     i * 0x0101);
+    };
     roundTrip(
         palette,
         [&](TIFF *tif)
@@ -1215,14 +1218,14 @@ class TransferFunctionWriteRead : public ::testing::Test
 
     void SetUp() override
     {
-        data_.resize(3 * kSamples);
+        data_.resize(3 * static_cast<size_t>(kSamples));
         for (uint32_t i = 0; i < 3 * kSamples; i++)
         {
             data_[i] = static_cast<uint16_t>(i + 1);
         }
         ptf0_ = data_.data();
         ptf1_ = &data_[kSamples];
-        ptf2_ = &data_[2 * kSamples];
+        ptf2_ = &data_[2 * static_cast<size_t>(kSamples)];
     }
 
     /*

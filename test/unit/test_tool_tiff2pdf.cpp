@@ -53,7 +53,7 @@ namespace
     do                                                                         \
     {                                                                          \
         if (!TIFFIsCODECConfigured(compression))                               \
-            GTEST_SKIP() << name << " support is not configured";              \
+            GTEST_SKIP() << (name) << " support is not configured";            \
     } while (0)
 
 std::string slurpFile(const std::string &path)

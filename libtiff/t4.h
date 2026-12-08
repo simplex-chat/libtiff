@@ -52,10 +52,10 @@ typedef struct tableentry
 #define EOL 0x001 /* EOL code value - 0000 0000 0000 1 */
 
 /* status values returned instead of a run length */
-#define G3CODE_EOL -1     /* NB: ACT_EOL - ACT_WRUNT */
-#define G3CODE_INVALID -2 /* NB: ACT_INVALID - ACT_WRUNT */
-#define G3CODE_EOF -3     /* end of input data */
-#define G3CODE_INCOMP -4  /* incomplete run code */
+#define G3CODE_EOL (-1)     /* NB: ACT_EOL - ACT_WRUNT */
+#define G3CODE_INVALID (-2) /* NB: ACT_INVALID - ACT_WRUNT */
+#define G3CODE_EOF (-3)     /* end of input data */
+#define G3CODE_INCOMP (-4)  /* incomplete run code */
 
 /*
  * Note that these tables are ordered such that the

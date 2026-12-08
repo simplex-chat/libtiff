@@ -309,7 +309,8 @@ TEST_P(OrientationMatrix, PlacesEveryPixel)
     auto tif = adopt(mt.open("r", cap.options()));
     ASSERT_NE(tif, nullptr);
 
-    std::vector<uint32_t> raster(kWidth * kHeight, kPoison);
+    std::vector<uint32_t> raster(static_cast<size_t>(kWidth) * kHeight,
+                                 kPoison);
     EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), kWidth, kHeight,
                                         raster.data(), reqOrientation, 0),
               1);
@@ -370,14 +371,16 @@ TEST(ReadRGBAImage, UsesBotLeftRequestForEveryFileOrientation)
         auto tif = adopt(mt.open("r", cap.options()));
         ASSERT_NE(tif, nullptr);
 
-        std::vector<uint32_t> plain(kWidth * kHeight, kPoison);
+        std::vector<uint32_t> plain(static_cast<size_t>(kWidth) * kHeight,
+                                    kPoison);
         EXPECT_EQ(
             TIFFReadRGBAImage(tif.get(), kWidth, kHeight, plain.data(), 0), 1)
             << "file orientation " << fileOrientation;
         ASSERT_NO_FATAL_FAILURE(
             expectPlacement(plain, fileOrientation, ORIENTATION_BOTLEFT));
 
-        std::vector<uint32_t> oriented(kWidth * kHeight, kPoison);
+        std::vector<uint32_t> oriented(static_cast<size_t>(kWidth) * kHeight,
+                                       kPoison);
         EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), kWidth, kHeight,
                                             oriented.data(),
                                             ORIENTATION_BOTLEFT, 0),
@@ -459,21 +462,22 @@ TEST(RGBAImageGet, ReqOrientationChangeBetweenBeginAndGetTakesEffect)
     ASSERT_EQ(TIFFRGBAImageBegin(&img, tif.get(), 0, emsg), 1);
 
     img.req_orientation = ORIENTATION_TOPLEFT;
-    std::vector<uint32_t> raster(kWidth * kHeight, kPoison);
+    std::vector<uint32_t> raster(static_cast<size_t>(kWidth) * kHeight,
+                                 kPoison);
     EXPECT_EQ(TIFFRGBAImageGet(&img, raster.data(), kWidth, kHeight), 1);
     ASSERT_NO_FATAL_FAILURE(
         expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_TOPLEFT));
     EXPECT_TRUE(cap.warnings().empty());
 
     img.req_orientation = ORIENTATION_TOPRIGHT;
-    raster.assign(kWidth * kHeight, kPoison);
+    raster.assign(static_cast<size_t>(kWidth) * kHeight, kPoison);
     EXPECT_EQ(TIFFRGBAImageGet(&img, raster.data(), kWidth, kHeight), 1);
     ASSERT_NO_FATAL_FAILURE(
         expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_TOPRIGHT));
     EXPECT_TRUE(cap.warnings().empty());
 
     img.req_orientation = ORIENTATION_RIGHTBOT;
-    raster.assign(kWidth * kHeight, kPoison);
+    raster.assign(static_cast<size_t>(kWidth) * kHeight, kPoison);
     EXPECT_EQ(TIFFRGBAImageGet(&img, raster.data(), kWidth, kHeight), 1);
     ASSERT_NO_FATAL_FAILURE(
         expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_RIGHTBOT));
@@ -502,7 +506,8 @@ TEST(ReadRGBAImageOriented, OutOfRangeRequestWarnsAndUsesBotLeft)
     size_t warnings = 0;
     for (int req : {0, 9, -1})
     {
-        std::vector<uint32_t> raster(kWidth * kHeight, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(kWidth) * kHeight,
+                                     kPoison);
         EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), kWidth, kHeight,
                                             raster.data(), req, 0),
                   1)
@@ -537,14 +542,15 @@ TEST(RGBAImageGet, OutOfRangeRequestIsRewrittenInStruct)
     TIFFRGBAImage img;
     ASSERT_EQ(TIFFRGBAImageBegin(&img, tif.get(), 0, emsg), 1);
     img.req_orientation = 9;
-    std::vector<uint32_t> raster(kWidth * kHeight, kPoison);
+    std::vector<uint32_t> raster(static_cast<size_t>(kWidth) * kHeight,
+                                 kPoison);
     EXPECT_EQ(TIFFRGBAImageGet(&img, raster.data(), kWidth, kHeight), 1);
     ASSERT_NO_FATAL_FAILURE(
         expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_BOTLEFT));
     EXPECT_EQ(img.req_orientation, ORIENTATION_BOTLEFT);
     EXPECT_EQ(cap.warnings().size(), 1u);
 
-    raster.assign(kWidth * kHeight, kPoison);
+    raster.assign(static_cast<size_t>(kWidth) * kHeight, kPoison);
     EXPECT_EQ(TIFFRGBAImageGet(&img, raster.data(), kWidth, kHeight), 1);
     ASSERT_NO_FATAL_FAILURE(
         expectPlacement(raster, ORIENTATION_TOPLEFT, ORIENTATION_BOTLEFT));
@@ -659,7 +665,8 @@ TEST(OrientationTag, OutOfRangeFileValueFallsBackToDefault)
             1);
         EXPECT_EQ(orientation, ORIENTATION_TOPLEFT) << "orientation " << bad;
 
-        std::vector<uint32_t> raster(kWidth * kHeight, kPoison);
+        std::vector<uint32_t> raster(static_cast<size_t>(kWidth) * kHeight,
+                                     kPoison);
         EXPECT_EQ(TIFFReadRGBAImageOriented(tif.get(), kWidth, kHeight,
                                             raster.data(), ORIENTATION_TOPLEFT,
                                             0),

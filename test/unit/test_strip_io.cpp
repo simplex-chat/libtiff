@@ -432,7 +432,7 @@ TEST(StripIOReadEncoded, ShortReadZeroesTheBuffer)
 {
     constexpr uint32_t kWidth = 64;
     constexpr uint32_t kLength = 8;
-    constexpr size_t kStripSize = kWidth * kLength;
+    constexpr size_t kStripSize = static_cast<size_t>(kWidth) * kLength;
     /* Only 100 of the 512 bytes are present; the IFD follows them, and the
      * file ends well before the strip would. */
     const std::vector<uint8_t> partial(100, 0x5C);
@@ -1432,7 +1432,7 @@ constexpr uint32_t kStripYSize = 23;
 
 std::vector<uint8_t> stripPattern()
 {
-    std::vector<uint8_t> data(kStripXSize * kStripYSize);
+    std::vector<uint8_t> data(static_cast<size_t>(kStripXSize) * kStripYSize);
     for (size_t i = 0; i < data.size(); i++)
     {
         data[i] = static_cast<uint8_t>(i * 7u + 3u);

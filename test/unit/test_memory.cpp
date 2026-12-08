@@ -304,7 +304,7 @@ TEST(Memory, MallocBufferIsValidStripDestination)
 {
     constexpr uint32_t width = 16;
     constexpr uint32_t length = 4;
-    constexpr tmsize_t size = width * length;
+    constexpr tmsize_t size = static_cast<tmsize_t>(width) * length;
     std::vector<uint8_t> pixels(size);
     fillPattern(pixels.data(), pixels.size());
 

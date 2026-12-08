@@ -359,14 +359,14 @@ static const char *StateNames[] = {
     do                                                                         \
     {                                                                          \
         NeedBits8(wid, eoflab);                                                \
-        TabEnt = tab + GetBits(wid);                                           \
+        TabEnt = (tab) + GetBits(wid);                                         \
         ClrBits(TabEnt->Width);                                                \
     } while (0)
 #define LOOKUP16(wid, tab, eoflab)                                             \
     do                                                                         \
     {                                                                          \
         NeedBits16(wid, eoflab);                                               \
-        TabEnt = tab + GetBits(wid);                                           \
+        TabEnt = (tab) + GetBits(wid);                                         \
         ClrBits(TabEnt->Width);                                                \
     } while (0)
 

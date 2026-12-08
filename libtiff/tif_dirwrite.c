@@ -292,6 +292,10 @@ static int TIFFLinkDirectory(TIFF *);
  * handle overwriting a directory with auxiliary
  * storage that's been changed.
  */
+/* Recursion: TIFFRewriteDirectorySec() calls this only for an unwritten
+ * directory (tif_diroff == 0), which is never rewritten, so the recursion
+ * is at most one level deep.
+ * NOLINTNEXTLINE(misc-no-recursion) */
 int TIFFWriteDirectory(TIFF *tif)
 {
     return TIFFWriteDirectorySec(tif, TRUE, TRUE, NULL);
@@ -414,6 +418,9 @@ int TIFFWriteCustomDirectory(TIFF *tif, uint64_t *pdiroff)
  * @return One on downstream write completion, zero on detected
  * traversal/IFD-loop/write failure; not transactional.
  */
+/* Recursion: it writes the directory again only after setting tif_diroff
+ * to 0, so that it is not rewritten again.
+ * NOLINTNEXTLINE(misc-no-recursion) */
 static int TIFFRewriteDirectorySec(TIFF *tif, int isimage, int imagedone,
                                    uint64_t *pdiroff)
 {
@@ -647,6 +654,9 @@ int TIFFRewriteDirectory(TIFF *tif)
  * detected encoding/size/allocation/I/O failure; nested failures are not
  * uniformly propagated.
  */
+/* Recursion: it rewrites only a directory already written
+ * (tif_diroff != 0); see TIFFRewriteDirectorySec().
+ * NOLINTNEXTLINE(misc-no-recursion) */
 static int TIFFWriteDirectorySec(TIFF *tif, int isimage, int imagedone,
                                  uint64_t *pdiroff)
 {
@@ -1701,11 +1711,13 @@ static int TIFFWriteDirectorySec(TIFF *tif, int isimage, int imagedone,
             }
             if (!(tif->tif_flags & TIFF_BIGTIFF))
             {
-                tif->tif_subifdoff = tif->tif_diroff + 2 + na * 12 + 8;
+                tif->tif_subifdoff =
+                    tif->tif_diroff + 2 + (uint64_t)na * 12 + 8;
             }
             else
             {
-                tif->tif_subifdoff = tif->tif_diroff + 8 + na * 20 + 12;
+                tif->tif_subifdoff =
+                    tif->tif_diroff + 8 + (uint64_t)na * 20 + 12;
             }
         }
     }
@@ -3455,7 +3467,7 @@ static int TIFFWriteDirectoryTagColormap(TIFF *tif, uint32_t *ndir,
     }
     _TIFFmemcpy(&n[0], tif->tif_dir.td_colormap[0], plane_bytes);
     _TIFFmemcpy(&n[m], tif->tif_dir.td_colormap[1], plane_bytes);
-    _TIFFmemcpy(&n[2 * m], tif->tif_dir.td_colormap[2], plane_bytes);
+    _TIFFmemcpy(&n[2 * (size_t)m], tif->tif_dir.td_colormap[2], plane_bytes);
     o = TIFFWriteDirectoryTagCheckedShortArray(tif, ndir, dir, TIFFTAG_COLORMAP,
                                                count, n);
     _TIFFfreeExt(tif, n);
@@ -3580,7 +3592,7 @@ static int TIFFWriteDirectoryTagTransferfunction(TIFF *tif, uint32_t *ndir,
     }
     if (n > 2)
     {
-        _TIFFmemcpy(&o[2 * m], tif->tif_dir.td_transferfunction[2],
+        _TIFFmemcpy(&o[2 * (size_t)m], tif->tif_dir.td_transferfunction[2],
                     plane_bytes);
     }
     p = TIFFWriteDirectoryTagCheckedShortArray(
@@ -4350,7 +4362,7 @@ static int TIFFWriteDirectoryTagCheckedRationalArray(TIFF *tif, uint32_t *ndir,
     }
     if (tif->tif_flags & TIFF_SWAB)
     {
-        TIFFSwabArrayOfLong(m, count * 2);
+        TIFFSwabArrayOfLong(m, (tmsize_t)count * 2);
     }
     o = TIFFWriteDirectoryTagData(tif, ndir, dir, tag, TIFF_RATIONAL, count,
                                   count * 8, &m[0]);
@@ -4422,7 +4434,7 @@ static int TIFFWriteDirectoryTagCheckedSrationalArray(TIFF *tif, uint32_t *ndir,
     }
     if (tif->tif_flags & TIFF_SWAB)
     {
-        TIFFSwabArrayOfLong((uint32_t *)m, count * 2);
+        TIFFSwabArrayOfLong((uint32_t *)m, (tmsize_t)count * 2);
     }
     o = TIFFWriteDirectoryTagData(tif, ndir, dir, tag, TIFF_SRATIONAL, count,
                                   count * 8, &m[0]);
@@ -4495,7 +4507,7 @@ TIFFWriteDirectoryTagCheckedRationalDoubleArray(TIFF *tif, uint32_t *ndir,
     }
     if (tif->tif_flags & TIFF_SWAB)
     {
-        TIFFSwabArrayOfLong(m, count * 2);
+        TIFFSwabArrayOfLong(m, (tmsize_t)count * 2);
     }
     o = TIFFWriteDirectoryTagData(tif, ndir, dir, tag, TIFF_RATIONAL, count,
                                   count * 8, &m[0]);
@@ -4566,7 +4578,7 @@ static int TIFFWriteDirectoryTagCheckedSrationalDoubleArray(
     }
     if (tif->tif_flags & TIFF_SWAB)
     {
-        TIFFSwabArrayOfLong((uint32_t *)m, count * 2);
+        TIFFSwabArrayOfLong((uint32_t *)m, (tmsize_t)count * 2);
     }
     o = TIFFWriteDirectoryTagData(tif, ndir, dir, tag, TIFF_SRATIONAL, count,
                                   count * 8, &m[0]);

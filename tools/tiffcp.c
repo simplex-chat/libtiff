@@ -780,25 +780,25 @@ static void usage(int code)
 #define CopyField(tag, v)                                                      \
     do                                                                         \
     {                                                                          \
-        if (TIFFGetField(in, tag, &v))                                         \
+        if (TIFFGetField(in, tag, &(v)))                                       \
             TIFFSetField(out, tag, v);                                         \
     } while (0)
 #define CopyFieldFloat(tag, v)                                                 \
     do                                                                         \
     {                                                                          \
-        if (TIFFGetField(in, tag, &v))                                         \
+        if (TIFFGetField(in, tag, &(v)))                                       \
             TIFFSetField(out, tag, (double)(v));                               \
     } while (0)
 #define CopyField2(tag, v1, v2)                                                \
     do                                                                         \
     {                                                                          \
-        if (TIFFGetField(in, tag, &v1, &v2))                                   \
+        if (TIFFGetField(in, tag, &(v1), &(v2)))                               \
             TIFFSetField(out, tag, v1, v2);                                    \
     } while (0)
 #define CopyField4(tag, v1, v2, v3, v4)                                        \
     do                                                                         \
     {                                                                          \
-        if (TIFFGetField(in, tag, &v1, &v2, &v3, &v4))                         \
+        if (TIFFGetField(in, tag, &(v1), &(v2), &(v3), &(v4)))                 \
             TIFFSetField(out, tag, v1, v2, v3, v4);                            \
     } while (0)
 
@@ -2361,7 +2361,7 @@ static void cpContigBufToSeparateBuf(uint8_t *out, uint8_t *in, uint32_t rows,
             {
                 *out++ = *in++;
             }
-            in += (spp - 1) * bytes_per_sample;
+            in += (ptrdiff_t)(spp - 1) * bytes_per_sample;
         }
         out += outskew;
         in += inskew;
@@ -2384,7 +2384,7 @@ static void cpSeparateBufToContigBuf(uint8_t *out, uint8_t *in, uint32_t rows,
             {
                 *out++ = *in++;
             }
-            out += (spp - 1) * bytes_per_sample;
+            out += (ptrdiff_t)(spp - 1) * bytes_per_sample;
         }
         out += outskew;
         in += inskew;

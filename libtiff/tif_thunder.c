@@ -134,9 +134,9 @@ static const int threebitdeltas[8] = {0, 1, 2, 3, 0, -3, -2, -1};
         if (npixels < maxpixels)                                               \
         {                                                                      \
             if (npixels++ & 1)                                                 \
-                *op++ |= (uint8_t)lastpixel;                                   \
+                *(op)++ |= (uint8_t)lastpixel;                                 \
             else                                                               \
-                op[0] = (uint8_t)(lastpixel << 4);                             \
+                (op)[0] = (uint8_t)(lastpixel << 4);                           \
         }                                                                      \
     }
 

@@ -1413,7 +1413,7 @@ TEST(TileIndexOverflow, OverflowingIndexFailsInsteadOfUsingTileZero)
 TEST(TileIOReadEncoded, ShortReadZeroesTheBuffer)
 {
     constexpr uint32_t kTileSide = 16;
-    constexpr size_t kTileSize = kTileSide * kTileSide;
+    constexpr size_t kTileSize = static_cast<size_t>(kTileSide) * kTileSide;
     /* Only 100 of the 256 bytes are present; the IFD follows them, and the
      * file ends before the tile would. */
     const std::vector<uint8_t> partial(100, 0x5C);
@@ -1464,7 +1464,7 @@ TEST(TileIOReadEncoded, ShortReadZeroesTheBuffer)
 TEST(TileIOReadEncoded, MappedPastEofReportsReadError)
 {
     constexpr uint32_t kSide = 16;
-    constexpr size_t kSize = kSide * kSide;
+    constexpr size_t kSize = static_cast<size_t>(kSide) * kSide;
     const std::vector<uint8_t> partial(100, 0x5C);
 
     for (const bool tiled : {false, true})

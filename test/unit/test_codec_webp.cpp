@@ -442,9 +442,12 @@ TEST_P(WebpFormat, LosslessMultiStripRoundTripIsExact)
     ASSERT_EQ(TIFFSetField(w, TIFFTAG_WEBP_LOSSLESS, 1), 1);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFWriteScanline(
-                      w, const_cast<uint8_t *>(&pixels[y * kWidth * 3]), y, 0),
-                  1)
+        ASSERT_EQ(
+            TIFFWriteScanline(w,
+                              const_cast<uint8_t *>(
+                                  &pixels[static_cast<size_t>(y) * kWidth * 3]),
+                              y, 0),
+            1)
             << y;
     }
     TIFFClose(w);
@@ -455,9 +458,11 @@ TEST_P(WebpFormat, LosslessMultiStripRoundTripIsExact)
     EXPECT_EQ(TIFFNumberOfStrips(r), 3u);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        std::vector<uint8_t> row(kWidth * 3);
+        std::vector<uint8_t> row(static_cast<size_t>(kWidth) * 3);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth * 3], row.size()),
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth * 3],
+                              row.size()),
                   0)
             << y;
     }
@@ -472,12 +477,12 @@ TEST_F(Webp, LosslessRgbaPreservesAlphaExactly)
      * channel and the RGB values under fully transparent pixels. */
     constexpr uint32_t kWidth = 16;
     constexpr uint32_t kLength = 8;
-    std::vector<uint8_t> pixels(kWidth * kLength * 4);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength * 4);
     for (uint32_t y = 0; y < kLength; y++)
     {
         for (uint32_t x = 0; x < kWidth; x++)
         {
-            uint8_t *px = &pixels[(y * kWidth + x) * 4];
+            uint8_t *px = &pixels[(static_cast<size_t>(y) * kWidth + x) * 4];
             px[0] = static_cast<uint8_t>(x * 16 + 7);
             px[1] = static_cast<uint8_t>(y * 32 + 3);
             px[2] = static_cast<uint8_t>(x * y);
@@ -566,12 +571,12 @@ TEST_F(Webp, LossyRoundTripIsCloseAndLossyAlphaIsExact)
     constexpr uint32_t kWidth = 64;
     constexpr uint32_t kLength = 16;
     constexpr int kTolerance = 48;
-    std::vector<uint8_t> pixels(kWidth * kLength * 4);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kWidth) * kLength * 4);
     for (uint32_t y = 0; y < kLength; y++)
     {
         for (uint32_t x = 0; x < kWidth; x++)
         {
-            uint8_t *px = &pixels[(y * kWidth + x) * 4];
+            uint8_t *px = &pixels[(static_cast<size_t>(y) * kWidth + x) * 4];
             px[0] = static_cast<uint8_t>(x * 3);
             px[1] = static_cast<uint8_t>(y * 8 + 32);
             px[2] = static_cast<uint8_t>(128 + x - y);
@@ -633,7 +638,7 @@ TEST_F(Webp, GarbageStreamFailsAndZeroFills)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> out(kWidth * kLength * 3, 0xAA);
+    std::vector<uint8_t> out(static_cast<size_t>(kWidth) * kLength * 3, 0xAA);
     EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -665,7 +670,7 @@ TEST_F(Webp, ScanlineAfterDecodeErrorReportsPreviousError)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> row(kWidth * 3, 0xAA);
+    std::vector<uint8_t> row(static_cast<size_t>(kWidth) * 3, 0xAA);
     EXPECT_EQ(TIFFReadScanline(tif, row.data(), 0, 0), -1);
     const size_t errorsAfterFirst = capture.errors().size();
     ASSERT_GT(errorsAfterFirst, 0u);
@@ -711,7 +716,7 @@ TEST_F(Webp, BlobWithAlphaInRgbFileIsRejected)
     /* A 4-band RGBA blob in a file declaring 3 samples per pixel is
      * rejected by the band-count check. */
     constexpr uint32_t kDim = 8;
-    std::vector<uint8_t> pixels(kDim * kDim * 4);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kDim) * kDim * 4);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>(i % 4 == 3 ? (i / 4) * 5 : i * 11);
@@ -724,7 +729,7 @@ TEST_F(Webp, BlobWithAlphaInRgbFileIsRejected)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> out(kDim * kDim * 3, 0xAA);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim * 3, 0xAA);
     EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -753,11 +758,11 @@ TEST_F(Webp, RgbBlobInRgbaFileReadsOpaqueAlpha)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> out(kDim * kDim * 4, 0xAA);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim * 4, 0xAA);
     ASSERT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(out.size()));
-    for (size_t px = 0; px < kDim * kDim; px++)
+    for (size_t px = 0; px < static_cast<size_t>(kDim) * kDim; px++)
     {
         EXPECT_EQ(out[px * 4 + 0], rgb[px * 3 + 0]) << px;
         EXPECT_EQ(out[px * 4 + 1], rgb[px * 3 + 1]) << px;

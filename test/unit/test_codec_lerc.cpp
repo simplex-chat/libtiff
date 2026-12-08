@@ -307,7 +307,7 @@ TEST_F(Lerc, FloatMaxZErrorBoundsTheErrorAndQuantizes)
 {
     constexpr uint32_t kDim = 32;
     constexpr double kMaxZError = 0.5;
-    std::vector<float> pixels(kDim * kDim);
+    std::vector<float> pixels(static_cast<size_t>(kDim) * kDim);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = -30.0f + 0.1f * static_cast<float>(i);
@@ -342,7 +342,8 @@ TEST_F(Lerc, FloatMaxZErrorBoundsTheErrorAndQuantizes)
 TEST_F(Lerc, IntegerMaxZErrorStaysWithinBound)
 {
     constexpr uint32_t kDim = 16;
-    const std::vector<uint16_t> pixels = makePixels<uint16_t>(kDim * kDim);
+    const std::vector<uint16_t> pixels =
+        makePixels<uint16_t>(static_cast<size_t>(kDim) * kDim);
 
     {
         /* A nonzero MAXZERROR is honoured for integer data too, not
@@ -526,7 +527,8 @@ TEST_F(Lerc, AdditionalCompressionRoundTripsAndPersists)
         MemoryTiff mem;
         ErrorCapture capture;
         constexpr uint32_t kDim = 16;
-        const std::vector<uint16_t> pixels = makePixels<uint16_t>(kDim * kDim);
+        const std::vector<uint16_t> pixels =
+            makePixels<uint16_t>(static_cast<size_t>(kDim) * kDim);
         const std::vector<uint16_t> out = stripRoundTrip(
             mem, capture, pixels, kDim, kDim, SAMPLEFORMAT_UINT, 0.0, c.value);
         ASSERT_EQ(out.size(), pixels.size());
@@ -585,7 +587,7 @@ TEST_P(LercFormat, MultiStripSixteenBitRoundTrip)
     constexpr uint32_t kLength = 5; /* 3 strips of 2, 2 and 1 rows */
     constexpr uint32_t kRowsPerStrip = 2;
 
-    std::vector<uint16_t> pixels(kWidth * kLength);
+    std::vector<uint16_t> pixels(static_cast<size_t>(kWidth) * kLength);
     for (uint32_t y = 0; y < kLength; y++)
     {
         for (uint32_t x = 0; x < kWidth; x++)
@@ -601,8 +603,9 @@ TEST_P(LercFormat, MultiStripSixteenBitRoundTrip)
     for (uint32_t y = 0; y < kLength; y++)
     {
         /* Copy each row: scanline writes may swab the given buffer. */
-        std::vector<uint16_t> row(&pixels[y * kWidth],
-                                  &pixels[y * kWidth] + kWidth);
+        std::vector<uint16_t> row(&pixels[static_cast<size_t>(y) * kWidth],
+                                  &pixels[static_cast<size_t>(y) * kWidth] +
+                                      kWidth);
         ASSERT_EQ(TIFFWriteScanline(w, row.data(), y, 0), 1) << y;
     }
     TIFFClose(w);
@@ -615,7 +618,10 @@ TEST_P(LercFormat, MultiStripSixteenBitRoundTrip)
     {
         std::vector<uint16_t> row(kWidth);
         ASSERT_EQ(TIFFReadScanline(r, row.data(), y, 0), 1) << y;
-        EXPECT_EQ(std::memcmp(row.data(), &pixels[y * kWidth], kWidth * 2), 0)
+        EXPECT_EQ(std::memcmp(row.data(),
+                              &pixels[static_cast<size_t>(y) * kWidth],
+                              static_cast<size_t>(kWidth) * 2),
+                  0)
             << y;
     }
     EXPECT_TRUE(capture.errors().empty());
@@ -644,8 +650,9 @@ TEST_F(Lerc, TiledBigEndianInt32RoundTripWithPartialEdgeTile)
 
     const tmsize_t tileSize = TIFFTileSize(w);
     ASSERT_EQ(tileSize, static_cast<tmsize_t>(kTileDim * kTileDim * 4));
-    const std::vector<int32_t> tile0 = makePixels<int32_t>(kTileDim * kTileDim);
-    std::vector<int32_t> tile1(kTileDim * kTileDim);
+    const std::vector<int32_t> tile0 =
+        makePixels<int32_t>(static_cast<size_t>(kTileDim) * kTileDim);
+    std::vector<int32_t> tile1(static_cast<size_t>(kTileDim) * kTileDim);
     for (size_t i = 0; i < tile1.size(); i++)
     {
         tile1[i] = static_cast<int32_t>(i * 9973) - 70000;
@@ -662,7 +669,7 @@ TEST_F(Lerc, TiledBigEndianInt32RoundTripWithPartialEdgeTile)
     TIFF *r = mem.open("r", capture.options());
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(TIFFNumberOfTiles(r), 2u);
-    std::vector<int32_t> out(kTileDim * kTileDim);
+    std::vector<int32_t> out(static_cast<size_t>(kTileDim) * kTileDim);
     ASSERT_EQ(TIFFReadTile(r, out.data(), 0, 0, 0, 0), tileSize);
     EXPECT_EQ(
         std::memcmp(out.data(), tile0.data(), static_cast<size_t>(tileSize)),
@@ -688,7 +695,7 @@ TEST_F(Lerc, ContigRgbRoundTripsLosslessly)
     ASSERT_NE(w, nullptr);
     setFields(w, kWidth, kLength, kLength, 8, SAMPLEFORMAT_UINT, kSamples);
     std::vector<uint8_t> pixels =
-        makePixels<uint8_t>(kWidth * kLength * kSamples);
+        makePixels<uint8_t>(static_cast<size_t>(kWidth) * kLength * kSamples);
     const tmsize_t nbytes = static_cast<tmsize_t>(pixels.size());
     ASSERT_EQ(TIFFWriteEncodedStrip(w, 0, pixels.data(), nbytes), nbytes);
     TIFFClose(w);
@@ -708,7 +715,7 @@ TEST_F(Lerc, SeparatePlanarRoundTripsLosslessly)
     constexpr uint32_t kWidth = 6;
     constexpr uint32_t kLength = 4;
     constexpr uint16_t kSamples = 3;
-    constexpr size_t kPlanePixels = kWidth * kLength;
+    constexpr size_t kPlanePixels = static_cast<size_t>(kWidth) * kLength;
 
     MemoryTiff mem;
     ErrorCapture capture;

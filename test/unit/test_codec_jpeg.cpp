@@ -87,7 +87,7 @@ void setGreyFields(TIFF *tif, uint32_t width, uint32_t length,
 // A smooth greyscale ramp which compresses gently.
 std::vector<uint8_t> greyRamp(uint32_t width, uint32_t length)
 {
-    std::vector<uint8_t> pixels(width * length);
+    std::vector<uint8_t> pixels(static_cast<size_t>(width) * length);
     for (uint32_t y = 0; y < length; y++)
     {
         for (uint32_t x = 0; x < width; x++)
@@ -101,12 +101,12 @@ std::vector<uint8_t> greyRamp(uint32_t width, uint32_t length)
 // A smooth RGB gradient: slow luminance and chroma variation.
 std::vector<uint8_t> rgbRamp(uint32_t width, uint32_t length)
 {
-    std::vector<uint8_t> pixels(width * length * 3);
+    std::vector<uint8_t> pixels(static_cast<size_t>(width) * length * 3);
     for (uint32_t y = 0; y < length; y++)
     {
         for (uint32_t x = 0; x < width; x++)
         {
-            uint8_t *px = &pixels[(y * width + x) * 3];
+            uint8_t *px = &pixels[(static_cast<size_t>(y) * width + x) * 3];
             px[0] = static_cast<uint8_t>(40 + x * 3);
             px[1] = static_cast<uint8_t>(60 + y * 3);
             px[2] = 110;
@@ -150,8 +150,9 @@ void writeGreyJpeg(MemoryTiff &mem, const char *mode, uint32_t width,
     }
     for (uint32_t y = 0; y < length; y++)
     {
-        std::vector<uint8_t> row(&pixels[y * width],
-                                 &pixels[y * width] + width);
+        std::vector<uint8_t> row(&pixels[static_cast<size_t>(y) * width],
+                                 &pixels[static_cast<size_t>(y) * width] +
+                                     width);
         ASSERT_EQ(TIFFWriteScanline(tif, row.data(), y, 0), 1) << y;
     }
     TIFFClose(tif);
@@ -169,10 +170,13 @@ std::vector<uint8_t> readGreyScanlines(MemoryTiff &mem, uint32_t width,
     {
         return {};
     }
-    std::vector<uint8_t> out(width * length);
+    std::vector<uint8_t> out(static_cast<size_t>(width) * length);
     for (uint32_t y = 0; y < length; y++)
     {
-        EXPECT_EQ(TIFFReadScanline(tif, &out[y * width], y, 0), 1) << y;
+        EXPECT_EQ(
+            TIFFReadScanline(tif, &out[static_cast<size_t>(y) * width], y, 0),
+            1)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -297,7 +301,8 @@ TEST_F(Jpeg, QualityIsNotRangeChecked)
         EXPECT_EQ(stored, quality);
         for (uint32_t y = 0; y < 16; y++)
         {
-            std::vector<uint8_t> row(&pixels[y * 16], &pixels[y * 16] + 16);
+            std::vector<uint8_t> row(&pixels[static_cast<size_t>(y) * 16],
+                                     &pixels[static_cast<size_t>(y) * 16] + 16);
             ASSERT_EQ(TIFFWriteScanline(tif, row.data(), y, 0), 1) << y;
         }
         TIFFClose(tif);
@@ -309,7 +314,7 @@ TEST_F(Jpeg, QualityAffectsCompressedSize)
     /* No exact sizes (they belong to the JPEG library); only that a
      * higher quality produces a larger strip on textured data. */
     constexpr uint32_t kDim = 32;
-    std::vector<uint8_t> pixels(kDim * kDim);
+    std::vector<uint8_t> pixels(static_cast<size_t>(kDim) * kDim);
     for (size_t i = 0; i < pixels.size(); i++)
     {
         pixels[i] = static_cast<uint8_t>((i * 19 + (i / kDim) * 31) % 251);
@@ -367,10 +372,13 @@ TEST_F(Jpeg, GreyMultiStripRoundTripWithinTolerance)
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
     EXPECT_EQ(TIFFNumberOfStrips(tif), 3u);
-    std::vector<uint8_t> out(kWidth * kLength);
+    std::vector<uint8_t> out(static_cast<size_t>(kWidth) * kLength);
     for (uint32_t y = 0; y < kLength; y++)
     {
-        ASSERT_EQ(TIFFReadScanline(tif, &out[y * kWidth], y, 0), 1) << y;
+        ASSERT_EQ(
+            TIFFReadScanline(tif, &out[static_cast<size_t>(y) * kWidth], y, 0),
+            1)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -458,8 +466,9 @@ TEST_F(Jpeg, RgbRoundTripThroughYcbcrConversion)
     ASSERT_EQ(TIFFSetField(w, TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB), 1);
     for (uint32_t y = 0; y < kDim; y++)
     {
-        std::vector<uint8_t> row(&pixels[y * kDim * 3],
-                                 &pixels[y * kDim * 3] + kDim * 3);
+        std::vector<uint8_t> row(&pixels[static_cast<size_t>(y) * kDim * 3],
+                                 &pixels[static_cast<size_t>(y) * kDim * 3] +
+                                     static_cast<size_t>(kDim) * 3);
         ASSERT_EQ(TIFFWriteScanline(w, row.data(), y, 0), 1) << y;
     }
     TIFFClose(w);
@@ -474,10 +483,13 @@ TEST_F(Jpeg, RgbRoundTripThroughYcbcrConversion)
     /* The reader asks for RGB and never sees YCbCr samples. */
     ASSERT_EQ(TIFFSetField(r, TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB), 1);
     ASSERT_EQ(TIFFScanlineSize(r), static_cast<tmsize_t>(kDim * 3));
-    std::vector<uint8_t> out(kDim * kDim * 3);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim * 3);
     for (uint32_t y = 0; y < kDim; y++)
     {
-        ASSERT_EQ(TIFFReadScanline(r, &out[y * kDim * 3], y, 0), 1) << y;
+        ASSERT_EQ(
+            TIFFReadScanline(r, &out[static_cast<size_t>(y) * kDim * 3], y, 0),
+            1)
+            << y;
     }
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -562,7 +574,7 @@ TEST_F(Jpeg, SubsampledRoundTripThroughRGBAImage)
 
     /* TIFFReadRGBAImage enables the RGB colour mode itself; the raster
      * is bottom-up. */
-    std::vector<uint32_t> raster(kWidth * kLength);
+    std::vector<uint32_t> raster(static_cast<size_t>(kWidth) * kLength);
     ASSERT_EQ(TIFFReadRGBAImage(tif, kWidth, kLength, raster.data(), 1), 1);
     EXPECT_TRUE(capture.errors().empty());
     EXPECT_TRUE(capture.warnings().empty());
@@ -574,7 +586,8 @@ TEST_F(Jpeg, SubsampledRoundTripThroughRGBAImage)
         for (uint32_t x = 0; x < kWidth; x++)
         {
             const uint32_t px = raster[(kLength - 1 - y) * kWidth + x];
-            const uint8_t *in = &pixels[(y * kWidth + x) * 3];
+            const uint8_t *in =
+                &pixels[(static_cast<size_t>(y) * kWidth + x) * 3];
             const int dr = std::abs(static_cast<int>(TIFFGetR(px)) - in[0]);
             const int dg = std::abs(static_cast<int>(TIFFGetG(px)) - in[1]);
             const int db = std::abs(static_cast<int>(TIFFGetB(px)) - in[2]);
@@ -675,10 +688,13 @@ std::vector<uint8_t> readInterleavedScanlines(MemoryTiff &mem, uint32_t width,
     }
     EXPECT_EQ(TIFFScanlineSize(tif), static_cast<tmsize_t>(width * 3));
     EXPECT_EQ(TIFFStripSize(tif), static_cast<tmsize_t>(width * length * 3));
-    std::vector<uint8_t> out(width * length * 3);
+    std::vector<uint8_t> out(static_cast<size_t>(width) * length * 3);
     for (uint32_t y = 0; y < length; y++)
     {
-        EXPECT_EQ(TIFFReadScanline(tif, &out[y * width * 3], y, 0), 1) << y;
+        EXPECT_EQ(TIFFReadScanline(
+                      tif, &out[static_cast<size_t>(y) * width * 3], y, 0),
+                  1)
+            << y;
     }
     for (const auto &e : capture.errors())
     {
@@ -852,7 +868,7 @@ TEST_F(Jpeg, ItulabSeparatePlanesAreNotSubsampled)
      * strip sizes for separate planes take no account of it, so each
      * plane is written at full resolution whatever the tag says. */
     constexpr uint32_t kDim = 16;
-    std::vector<uint8_t> plane(kDim * kDim);
+    std::vector<uint8_t> plane(static_cast<size_t>(kDim) * kDim);
     for (uint32_t i = 0; i < kDim * kDim; i++)
     {
         plane[i] = static_cast<uint8_t>(i);
@@ -1025,7 +1041,7 @@ TEST_F(Jpeg, TruncatedStripReadContract)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> out(kDim * kDim, 0xCC);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim, 0xCC);
     const tmsize_t ret = TIFFReadEncodedStrip(
         tif, 0, out.data(), static_cast<tmsize_t>(out.size()));
     EXPECT_TRUE(ret == static_cast<tmsize_t>(out.size()) || ret == -1)
@@ -1078,7 +1094,7 @@ TEST_F(Jpeg, BogusJpegTablesFieldIsRejected)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> out(kDim * kDim, 0xCC);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim, 0xCC);
     EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -1167,7 +1183,7 @@ TEST_F(Jpeg, JpegTablesReadCopyFailureLeavesNoTable)
             sawCopyFailure = true;
             /* The strip has no tables of its own; decoding must fail
              * cleanly. */
-            std::vector<uint8_t> out(kDim * kDim, 0xCC);
+            std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim, 0xCC);
             EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                            static_cast<tmsize_t>(out.size())),
                       static_cast<tmsize_t>(-1))
@@ -1202,7 +1218,7 @@ TEST_F(Jpeg, ComponentCountMismatchIsRejected)
     ErrorCapture capture;
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
-    std::vector<uint8_t> out(kDim * kDim * 3, 0xCC);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim * 3, 0xCC);
     EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -1250,7 +1266,7 @@ TEST_F(Jpeg, ReadFaultFailsEncodedStrip)
     TIFF *tif = mem.open("r", capture.options());
     ASSERT_NE(tif, nullptr);
     mem.failReadsAfter(0);
-    std::vector<uint8_t> out(kDim * kDim, 0xCC);
+    std::vector<uint8_t> out(static_cast<size_t>(kDim) * kDim, 0xCC);
     EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(),
                                    static_cast<tmsize_t>(out.size())),
               static_cast<tmsize_t>(-1));
@@ -1294,7 +1310,7 @@ namespace
 ::testing::AssertionResult clusterIs(int cluster, const unsigned char *buffer,
                                      const unsigned char *expected)
 {
-    const unsigned char *target = buffer + cluster * 6;
+    const unsigned char *target = buffer + static_cast<ptrdiff_t>(cluster) * 6;
     if (memcmp(target, expected, 6) == 0)
     {
         return ::testing::AssertionSuccess();
@@ -1313,7 +1329,7 @@ namespace
                                            int minBlue, int maxBlue,
                                            const unsigned char *buffer)
 {
-    const unsigned char *rgb = buffer + 3 * pixel;
+    const unsigned char *rgb = buffer + 3 * static_cast<ptrdiff_t>(pixel);
     if (rgb[0] >= minRed && rgb[0] <= maxRed && rgb[1] >= minGreen &&
         rgb[1] <= maxGreen && rgb[2] >= minBlue && rgb[2] <= maxBlue)
     {
@@ -1720,8 +1736,10 @@ void writeLsbGreyJpeg(MemoryTiff &mem, int tablesMode)
     ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGTABLESMODE, tablesMode), 1);
     for (uint32_t y = 0; y < kDim; y++)
     {
-        ASSERT_EQ(TIFFWriteScanline(
-                      tif, const_cast<uint8_t *>(&pixels[y * kDim]), y, 0),
+        ASSERT_EQ(TIFFWriteScanline(tif,
+                                    const_cast<uint8_t *>(
+                                        &pixels[static_cast<size_t>(y) * kDim]),
+                                    y, 0),
                   1)
             << y;
     }
@@ -1846,10 +1864,12 @@ TEST_F(Jpeg, FillOrderLsbBitReversedSubsampledYcbcrDecodes)
                   1);
         for (uint32_t y = 0; y < kLength; y++)
         {
-            ASSERT_EQ(
-                TIFFWriteScanline(
-                    tif, const_cast<uint8_t *>(&rgb[y * kWidth * 3]), y, 0),
-                1)
+            ASSERT_EQ(TIFFWriteScanline(
+                          tif,
+                          const_cast<uint8_t *>(
+                              &rgb[static_cast<size_t>(y) * kWidth * 3]),
+                          y, 0),
+                      1)
                 << y;
         }
         TIFFClose(tif);
