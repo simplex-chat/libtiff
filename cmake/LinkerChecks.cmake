@@ -25,6 +25,7 @@
 
 
 include(CheckCSourceCompiles)
+include(CMakePushCheckState)
 
 
 option(ld-version-script "Enable linker version script" ON)
@@ -42,15 +43,18 @@ else()
             global: sym;
     } VERS_1;
     ")
-    set(CMAKE_REQUIRED_FLAGS_SAVE ${CMAKE_REQUIRED_FLAGS})
+    # Pass the linker options with CMAKE_REQUIRED_LINK_OPTIONS, which is used
+    # only when linking.  CMAKE_REQUIRED_FLAGS is also used when compiling,
+    # where Clang warns that -Wl, options are unused; with -Werror (the
+    # fatal-warnings option) that warning makes the check fail.
+    cmake_push_check_state()
     if (CMAKE_VERSION GREATER_EQUAL 3.29 AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD" AND CMAKE_C_COMPILER_LINKER_VERSION GREATER_EQUAL 17)
-        set(CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS} -Wl,--undefined-version "-Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/conftest.map")
-    else()
-        set(CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS} "-Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/conftest.map")
+        list(APPEND CMAKE_REQUIRED_LINK_OPTIONS "-Wl,--undefined-version")
     endif()
+    list(APPEND CMAKE_REQUIRED_LINK_OPTIONS "-Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/conftest.map")
 
     check_c_source_compiles("int main(void){return 0;}" HAVE_LD_VERSION_SCRIPT)
-    set(CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS_SAVE})
+    cmake_pop_check_state()
     file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/conftest.map")
     if (ld-version-script AND HAVE_LD_VERSION_SCRIPT)
         set(HAVE_LD_VERSION_SCRIPT TRUE)
