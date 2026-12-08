@@ -464,6 +464,11 @@ and ``ASCII`` string from the tag 36867 you can use the following code:
     TIFFGetField(tiff, 36867, &count, &data);
     printf("Tag %d: %s, count %d\n", 36867, (char *)data, count);
 
+The values of an autoregistered tag of type ``IFD``, ``IFD8`` or ``LONG8``
+are returned as :c:expr:`uint64_t` elements, in ClassicTIFF as well as in
+BigTIFF files, and those of type ``RATIONAL`` or ``SRATIONAL`` as
+:c:expr:`float` elements.
+
 Return values
 -------------
 

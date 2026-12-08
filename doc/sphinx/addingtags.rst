@@ -68,6 +68,16 @@ This structure looks like this:
     which are automatically reverted to 4 byte fields in
     ClassicTIFF.
 
+    Values of :c:enumerator:`TIFF_IFD`, :c:enumerator:`TIFF_IFD8` and
+    :c:enumerator:`TIFF_LONG8` fields are passed to :c:func:`TIFFSetField`
+    and returned by :c:func:`TIFFGetField` as :c:expr:`uint64_t`, and
+    those of :c:enumerator:`TIFF_SLONG8` fields as :c:expr:`int64_t`,
+    in ClassicTIFF as well as in BigTIFF files.  A single value is passed
+    as a :c:expr:`uint64_t` and returned through a :c:expr:`uint64_t*`;
+    arrays have :c:expr:`uint64_t` elements.  In ClassicTIFF,
+    :c:func:`TIFFSetField` rejects a value that does not fit in the 4 byte
+    field, and the tag is not written.
+
 .. c:member:: unsigned short TIFFFieldInfo.field_bit
 
     Built-in tags stored in special fields in the

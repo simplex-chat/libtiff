@@ -345,10 +345,16 @@ int main(int argc, char *argv[])
                         case TIFF_LONG:
                         case TIFF_SLONG:
                         case TIFF_FLOAT:
-                        case TIFF_IFD:
                         case TIFF_RATIONAL:
                         case TIFF_SRATIONAL:
                             size = 4;
+                            break;
+
+                        case TIFF_IFD:
+                            /* Stored as 64-bit values, like IFD8, when the
+                             * field has the IFD8 set/get type, which
+                             * TIFFMergeFieldInfo() and unknown tags give. */
+                            size = TIFFFieldSetGetSize(fip) == 8 ? 8 : 4;
                             break;
 
                         case TIFF_LONG8:
@@ -419,11 +425,25 @@ int main(int argc, char *argv[])
                             }
                             break;
                         case TIFF_SLONG:
-                        case TIFF_IFD:
                             for (i = 0; i < wc; i++)
                             {
                                 ((int32_t *)array)[i] =
                                     (int32_t)atol(argv[arg_index + i]);
+                            }
+                            break;
+                        case TIFF_IFD:
+                            for (i = 0; i < wc; i++)
+                            {
+                                const uint64_t v = (uint64_t)strtoull(
+                                    argv[arg_index + i], (char **)NULL, 10);
+                                if (size == 8)
+                                {
+                                    ((uint64_t *)array)[i] = v;
+                                }
+                                else
+                                {
+                                    ((uint32_t *)array)[i] = (uint32_t)v;
+                                }
                             }
                             break;
                         case TIFF_LONG8:
@@ -506,9 +526,26 @@ int main(int argc, char *argv[])
                             break;
                         case TIFF_LONG:
                         case TIFF_SLONG:
-                        case TIFF_IFD:
                             ret = TIFFSetField(tiff, TIFFFieldTag(fip),
                                                atol(argv[arg_index]));
+                            break;
+                        case TIFF_IFD:
+                            /* The argument width follows the set/get type, as
+                             * for the array above. */
+                            if (TIFFFieldSetGetSize(fip) == 8)
+                            {
+                                ret = TIFFSetField(
+                                    tiff, TIFFFieldTag(fip),
+                                    (uint64_t)strtoull(argv[arg_index],
+                                                       (char **)NULL, 10));
+                            }
+                            else
+                            {
+                                ret = TIFFSetField(
+                                    tiff, TIFFFieldTag(fip),
+                                    (uint32_t)strtoul(argv[arg_index],
+                                                      (char **)NULL, 10));
+                            }
                             break;
                         case TIFF_LONG8:
                         case TIFF_SLONG8:
