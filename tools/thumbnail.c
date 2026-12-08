@@ -755,23 +755,31 @@ static void setrow(uint8_t *row, uint32_t nrows, const uint8_t *rows[])
                     {
                         acc += bits[*src++];
                     }
-                    /* fall through... */
+                    TIFF_FALLTHROUGH;
                 case 8:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 7:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 6:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 5:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 4:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 3:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 2:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 1:
-                    acc += bits[*src++]; /* fall through */
+                    acc += bits[*src++];
+                    TIFF_FALLTHROUGH;
                 case 0:
                     break;
             }

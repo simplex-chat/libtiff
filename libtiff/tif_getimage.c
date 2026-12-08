@@ -538,7 +538,7 @@ int TIFFRGBAImageBegin(TIFFRGBAImage *img, TIFF *tif, int stop,
             _TIFFmemcpy(img->greencmap, green_orig, (tmsize_t)n_color * 2);
             _TIFFmemcpy(img->bluecmap, blue_orig, (tmsize_t)n_color * 2);
 
-            /* fall through... */
+            TIFF_FALLTHROUGH;
         case PHOTOMETRIC_MINISWHITE:
         case PHOTOMETRIC_MINISBLACK:
             if (planarconfig == PLANARCONFIG_CONTIG &&
@@ -2114,17 +2114,23 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
     switch (x)                                                                 \
     {                                                                          \
         case 7:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 6:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 5:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 4:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 3:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 2:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 1:                                                                \
             op;                                                                \
             break;                                                             \
@@ -2148,9 +2154,11 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster,
     switch (x)                                                                 \
     {                                                                          \
         case 3:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 2:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 1:                                                                \
             op;                                                                \
             break;                                                             \
@@ -3890,50 +3898,65 @@ DECLAREContigPutFunc(putcontig8bitYCbCr44tile)
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp3[3], pp[15]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp3[3], pp[15]);
+                                TIFF_FALLTHROUGH;
                             case 3:
-                                YCbCrtoRGB(cp2[3], pp[11]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp2[3], pp[11]);
+                                TIFF_FALLTHROUGH;
                             case 2:
-                                YCbCrtoRGB(cp1[3], pp[7]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[3], pp[7]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[3], pp[3]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[3], pp[3]);
+                        }
+                        TIFF_FALLTHROUGH;
                     case 3:
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp3[2], pp[14]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp3[2], pp[14]);
+                                TIFF_FALLTHROUGH;
                             case 3:
-                                YCbCrtoRGB(cp2[2], pp[10]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp2[2], pp[10]);
+                                TIFF_FALLTHROUGH;
                             case 2:
-                                YCbCrtoRGB(cp1[2], pp[6]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[2], pp[6]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[2], pp[2]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[2], pp[2]);
+                        }
+                        TIFF_FALLTHROUGH;
                     case 2:
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp3[1], pp[13]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp3[1], pp[13]);
+                                TIFF_FALLTHROUGH;
                             case 3:
-                                YCbCrtoRGB(cp2[1], pp[9]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp2[1], pp[9]);
+                                TIFF_FALLTHROUGH;
                             case 2:
-                                YCbCrtoRGB(cp1[1], pp[5]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[1], pp[5]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[1], pp[1]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[1], pp[1]);
+                        }
+                        TIFF_FALLTHROUGH;
                     case 1:
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp3[0], pp[12]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp3[0], pp[12]);
+                                TIFF_FALLTHROUGH;
                             case 3:
-                                YCbCrtoRGB(cp2[0], pp[8]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp2[0], pp[8]);
+                                TIFF_FALLTHROUGH;
                             case 2:
-                                YCbCrtoRGB(cp1[0], pp[4]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[0], pp[4]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[0], pp[0]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[0], pp[0]);
+                        }
                 }
                 if (x < 4)
                 {
@@ -4048,34 +4071,41 @@ DECLAREContigPutFunc(putcontig8bitYCbCr42tile)
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp1[3], pp[7]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[3], pp[7]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[3], pp[3]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[3], pp[3]);
+                        }
+                        TIFF_FALLTHROUGH;
                     case 3:
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp1[2], pp[6]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[2], pp[6]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[2], pp[2]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[2], pp[2]);
+                        }
+                        TIFF_FALLTHROUGH;
                     case 2:
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp1[1], pp[5]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[1], pp[5]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[1], pp[1]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[1], pp[1]);
+                        }
+                        TIFF_FALLTHROUGH;
                     case 1:
                         switch (h)
                         {
                             default:
-                                YCbCrtoRGB(cp1[0], pp[4]); /* FALLTHROUGH */
+                                YCbCrtoRGB(cp1[0], pp[4]);
+                                TIFF_FALLTHROUGH;
                             case 1:
-                                YCbCrtoRGB(cp[0], pp[0]); /* FALLTHROUGH */
-                        } /* FALLTHROUGH */
+                                YCbCrtoRGB(cp[0], pp[0]);
+                        }
                 }
                 if (x < 4)
                 {
@@ -4165,9 +4195,11 @@ DECLAREContigPutFunc(putcontig8bitYCbCr41tile)
             switch ((w & 3))
             {
                 case 3:
-                    YCbCrtoRGB(cp[2], pp[2]); /*-fallthrough*/
+                    YCbCrtoRGB(cp[2], pp[2]);
+                    TIFF_FALLTHROUGH;
                 case 2:
-                    YCbCrtoRGB(cp[1], pp[1]); /*-fallthrough*/
+                    YCbCrtoRGB(cp[1], pp[1]);
+                    TIFF_FALLTHROUGH;
                 case 1:
                     YCbCrtoRGB(cp[0], pp[0]);
                     break;
@@ -5007,7 +5039,7 @@ static int buildMap(TIFFRGBAImage *img)
             {
                 break;
             }
-            /* fall through... */
+            TIFF_FALLTHROUGH;
         case PHOTOMETRIC_MINISBLACK:
         case PHOTOMETRIC_MINISWHITE:
             if (!setupMap(img))

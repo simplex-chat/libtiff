@@ -153,7 +153,7 @@ int main(int argc, char *argv[])
                 break;
             case 'd':
                 showdata++;
-                /* fall through... */
+                TIFF_FALLTHROUGH;
             case 'D':
                 readdata++;
                 break;

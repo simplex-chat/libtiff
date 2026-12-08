@@ -72,7 +72,7 @@ static int filenum;
 static TIFFErrorHandler oerror;
 static TIFFErrorHandler owarning;
 
-static void cleanup_and_exit(int);
+static void cleanup_and_exit(int) TIFF_ATTRIBUTE((__noreturn__));
 
 /* The name of the current file. */
 static const char *currentFile(void)
@@ -86,7 +86,7 @@ static int initImage(void);
 static int prevImage(void);
 static int nextImage(void);
 static void setWindowSize(void);
-static void usage(int);
+static void usage(int) TIFF_ATTRIBUTE((__noreturn__));
 static uint16_t photoArg(const char *);
 static void raster_draw(void);
 static void raster_reshape(int, int);

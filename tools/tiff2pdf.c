@@ -2068,6 +2068,7 @@ void t2p_read_tiff_data(T2P *t2p, TIFF *input)
                             "Image %s has planar configuration 0, assuming 1",
                             TIFFFileName(input));
                 t2p->tiff_planar = PLANARCONFIG_CONTIG;
+                TIFF_FALLTHROUGH;
             case PLANARCONFIG_CONTIG:
                 break;
             case PLANARCONFIG_SEPARATE:
@@ -4672,7 +4673,7 @@ int t2p_process_jpeg_strip(unsigned char *strip, tsize_t *striplength,
                 {
                     break;
                 }
-                /* fallthrough */
+                TIFF_FALLTHROUGH;
             case 0xfe: /* COM - comment */
             case 0xe0: /* APP0 - application 0 (default header) */
             case 0xee: /* APP14 - application 14 (Adobe) */

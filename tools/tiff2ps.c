@@ -608,7 +608,7 @@ static int checkImage(TIFF *tif)
                           "PhotometricInterpretation=YCbCr");
                 return (0);
             }
-            /* fall through... */
+            TIFF_FALLTHROUGH;
         case PHOTOMETRIC_RGB:
             if (alpha && bitspersample != 8)
             {
@@ -618,7 +618,7 @@ static int checkImage(TIFF *tif)
                           bitspersample);
                 return (0);
             }
-            /* fall through... */
+            TIFF_FALLTHROUGH;
         case PHOTOMETRIC_SEPARATED:
         case PHOTOMETRIC_PALETTE:
         case PHOTOMETRIC_MINISBLACK:
@@ -643,7 +643,6 @@ static int checkImage(TIFF *tif)
             bitspersample = 8;
             break;
         case PHOTOMETRIC_CIELAB:
-            /* fall through... */
         default:
             TIFFError(
                 filename,

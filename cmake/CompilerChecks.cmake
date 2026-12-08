@@ -139,12 +139,8 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
                 -Walloca
                 -Wframe-larger-than=65536
                 -Wflex-array-member-not-at-end
+                -Wimplicit-fallthrough
         )
-        # Clang does not accept the existing fall-through comments (#1098).
-        if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
-            list(APPEND test_flags
-                    -Wimplicit-fallthrough)
-        endif()
     endif()
     if(broken-warnings)
         list(APPEND test_flags

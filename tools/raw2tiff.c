@@ -78,7 +78,7 @@ static void swapBytesInScanline(void *, uint32_t, TIFFDataType);
 static int guessSize(int, TIFFDataType, _TIFF_off_t, uint32_t, int, uint32_t *,
                      uint32_t *);
 static double correlation(void *, void *, uint32_t, TIFFDataType);
-static void usage(int);
+static void usage(int) TIFF_ATTRIBUTE((__noreturn__));
 static int processCompressOptions(char *);
 
 int main(int argc, char *argv[])

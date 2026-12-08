@@ -408,15 +408,20 @@ static int PredictorSetupEncode(TIFF *tif)
             {                                                                  \
                 op;                                                            \
             }                                                                  \
-        } /*-fallthrough*/                                                     \
+        }                                                                      \
+            TIFF_FALLTHROUGH;                                                  \
         case 4:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 3:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 2:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 1:                                                                \
-            op; /*-fallthrough*/                                               \
+            op;                                                                \
+            TIFF_FALLTHROUGH;                                                  \
         case 0:;                                                               \
     }                                                                          \
     /* NOLINTEND(bugprone-branch-clone, bugprone-macro-parentheses) */

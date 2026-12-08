@@ -12925,7 +12925,7 @@ static int mirrorImage(uint16_t spp, uint16_t bps, uint16_t mirror,
             {
                 break;
             }
-            /* Fall through */
+            TIFF_FALLTHROUGH;
         case MIRROR_HORIZ:
             if ((bps % 8) == 0) /* byte aligned data */
             {

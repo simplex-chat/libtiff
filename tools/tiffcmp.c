@@ -751,10 +751,13 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
     {                                                                          \
         switch (checkTag(tif1, tif2, tag, name, (void *)&v1, (void *)&v2))     \
         {                                                                      \
+            case -1:                                                           \
+                return (1);                                                    \
             case 1:                                                            \
                 if (cmp)                                                       \
-                case -1:                                                       \
+                {                                                              \
                     return (1);                                                \
+                }                                                              \
                 printf(fmt, name, v1, v2);                                     \
                 NoteTagDifference();                                           \
                 break;                                                         \
@@ -768,10 +771,13 @@ static int checkTag(TIFF *tif1, TIFF *tif2, int tag, const char *name, void *p1,
     {                                                                          \
         switch (checkTag(tif1, tif2, tag, name, (void *)&v1, (void *)&v2))     \
         {                                                                      \
+            case -1:                                                           \
+                return (1);                                                    \
             case 1:                                                            \
                 if (cmp)                                                       \
-                case -1:                                                       \
+                {                                                              \
                     return (1);                                                \
+                }                                                              \
                 printf(fmt, name, (double)v1, (double)v2);                     \
                 NoteTagDifference();                                           \
                 break;                                                         \

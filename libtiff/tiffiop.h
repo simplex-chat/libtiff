@@ -1491,6 +1491,39 @@ typedef size_t TIFFIOSize_t;
 #define TIFF_NOSANITIZE_UNSIGNED_INT_OVERFLOW
 #endif
 
+/*
+ * Mark a deliberate fall-through to the next case label, for
+ * -Wimplicit-fallthrough.  Clang does not accept a comment for this.
+ */
+#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L) ||              \
+    (defined(__cplusplus) && __cplusplus >= 201703L)
+/**
+ * @brief Mark a deliberate fall-through to the next case label.
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_FALLTHROUGH [[fallthrough]]
+#elif defined(__has_attribute)
+#if __has_attribute(fallthrough)
+/**
+ * @brief Mark a deliberate fall-through to the next case label.
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_FALLTHROUGH __attribute__((fallthrough))
+#else
+/**
+ * @brief Mark a deliberate fall-through to the next case label.
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_FALLTHROUGH ((void)0)
+#endif
+#else
+/**
+ * @brief Mark a deliberate fall-through to the next case label.
+ * @ingroup libtiff_private_state
+ */
+#define TIFF_FALLTHROUGH ((void)0)
+#endif
+
 #if defined(__cplusplus)
 extern "C"
 {
