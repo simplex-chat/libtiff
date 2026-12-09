@@ -307,7 +307,9 @@ static TIFFRationalU128 TIFFRationalMul64(uint64_t a, uint64_t b)
      * 3 * (2^32 - 1), so it fits in 64 bits. */
     const uint64_t mid = (p00 >> 32) + (p01 & mask) + (p10 & mask);
     TIFFRationalU128 r;
-    r.lo = (mid << 32) | (p00 & mask);
+    /* Mask before shifting: the high half of mid is carried into r.hi below,
+     * and shifting it out would trip -fsanitize=unsigned-shift-base. */
+    r.lo = ((mid & mask) << 32) | (p00 & mask);
     r.hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
     return r;
 }
