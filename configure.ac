@@ -1405,9 +1405,9 @@ dnl and _FORTIFY_SOURCE need libssp.
 dnl ---------------------------------------------------------------------------
 
 AC_ARG_ENABLE([hardening],
-	      AS_HELP_STRING([--disable-hardening],
-			     [do not build with run-time hardening flags (default: enabled with GCC and Clang)]),
-	      [enable_hardening=$enableval], [enable_hardening=yes])
+	      AS_HELP_STRING([--enable-hardening],
+			     [build with run-time hardening flags, with GCC and Clang (default is disabled)]),
+	      [enable_hardening=$enableval], [enable_hardening=no])
 AC_ARG_WITH([hardening-auto-var-init],
 	    AS_HELP_STRING([--with-hardening-auto-var-init=zero|pattern|uninitialized],
 			   [initialise automatic variables when hardening (default: zero)]),

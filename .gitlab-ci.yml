@@ -248,7 +248,7 @@ freebsd-tiff-corpus:
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff" && ($CI_COMMIT_REF_PROTECTED == "true" || $CI_PIPELINE_SOURCE == "merge_request_event")'
   script:
-    - cmake -S . -B cmake-corpus-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dunit-tests=ON -Dfatal-warnings=ON -Dextra-warnings=ON -Dhardening-auto-var-init=pattern
+    - cmake -S . -B cmake-corpus-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dunit-tests=ON -Dfatal-warnings=ON -Dextra-warnings=ON -Dhardening=ON -Dhardening-auto-var-init=pattern
     - cmake --build cmake-corpus-build --target system_tiff_corpus
     - sh test/system/run-extended.sh cmake-corpus-build/test/system/system_tiff_corpus
 

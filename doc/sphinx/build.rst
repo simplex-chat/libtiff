@@ -415,7 +415,7 @@ Hardening
 
 ``hardening[=ON|OFF]``
 
-    Build with run-time hardening flags (default is ``ON``)
+    Build with run-time hardening flags (default is ``OFF``)
 
     With GCC and Clang (except on Windows), build with flags that trap,
     or limit the damage from, memory errors: stack protection
@@ -430,7 +430,9 @@ Hardening
     read-only relocations and a non-executable stack
     (``-z relro``, ``-z now``, ``-z noexecstack``).  Each flag is used
     only if the compiler or linker accepts it without a warning.  None
-    of them changes the ABI.
+    of them changes the ABI.  The CI builds use this option.
+    Distributions usually choose their own hardening flags, so it is
+    off by default.
 
 ``hardening-auto-var-init=zero|pattern|uninitialized``
 
@@ -841,9 +843,9 @@ Static/Shared Objects Support
 Hardening
 .........
 
-.. option:: --disable-hardening
+.. option:: --enable-hardening
 
-    Do not build with run-time hardening flags [hardening enabled]
+    Build with run-time hardening flags [hardening disabled]
 
     The same flags as the CMake ``hardening`` option.  ``_FORTIFY_SOURCE``
     is only used if ``CFLAGS`` enables optimisation.

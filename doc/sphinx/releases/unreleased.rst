@@ -40,14 +40,14 @@ Software configuration changes
 * configure.ac: build the 12-bit JPEG tests when a separate 12-bit libjpeg is
   used (--enable-jpeg12), as CMake already did
 
-* Build with run-time hardening flags by default, with GCC and Clang: stack
-  protection, initialised automatic variables, strict flexible array members,
-  control-flow protection, _FORTIFY_SOURCE=3 in optimised builds, C++ standard
-  library assertions, and read-only relocations.  Each is used only if the
-  compiler accepts it.  Disable with the CMake option hardening=OFF or the
-  configure option --disable-hardening; choose how automatic variables are
-  initialised with hardening-auto-var-init or --with-hardening-auto-var-init
-  (:issue:`1095`)
+* Add an option to build with run-time hardening flags, with GCC and Clang:
+  stack protection, initialised automatic variables, strict flexible array
+  members, control-flow protection, _FORTIFY_SOURCE=3 in optimised builds, C++
+  standard library assertions, and read-only relocations.  Each is used only
+  if the compiler accepts it.  Enable with the CMake option hardening=ON or the
+  configure option --enable-hardening; choose how automatic variables are
+  initialised with hardening-auto-var-init or --with-hardening-auto-var-init.
+  The option is off by default; the CI builds use it (:issue:`1095`)
 
 Library changes
 ---------------

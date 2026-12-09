@@ -30,13 +30,17 @@
 # its stack protection (/GS) by default.  Windows GNU toolchains (MinGW,
 # Cygwin) are skipped, as their stack protector and _FORTIFY_SOURCE need
 # libssp.
+#
+# The option is off by default, so that a normal build is compiled as it was
+# before, with only the flags the user or distribution chose.  The CI builds
+# turn it on.
 
 include(CheckCCompilerFlag)
 include(CheckCSourceCompiles)
 include(CheckLinkerFlag)
 include(CMakePushCheckState)
 
-option(hardening "Build with run-time hardening flags (GCC and Clang)" ON)
+option(hardening "Build with run-time hardening flags (GCC and Clang)" OFF)
 
 # What -ftrivial-auto-var-init initialises automatic variables to: "zero"
 # is cheapest and makes a missed initialisation harmless; "pattern" (used
