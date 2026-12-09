@@ -54,6 +54,11 @@ Library changes
 
 New/improved functionalities:
 
+* Add the TIFFRational and TIFFSRational types, and functions to validate,
+  convert, reduce and compare exact rational values, with every edge case
+  reported by a TIFFRationalStatus value (:issue:`1112`).  TIFFRational_t is
+  deprecated in favour of TIFFRational
+
 * ZSTD: implement the maximum compression ratio callback used by
   TIFFGetMaxCompressionRatio()
 

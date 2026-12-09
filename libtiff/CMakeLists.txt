@@ -84,6 +84,7 @@ set(tiff_lib_SOURCES
         tif_pixarlog.c
         tif_predict.c
         tif_print.c
+        tif_rational.c
         tif_read.c
         tif_strip.c
         tif_swab.c

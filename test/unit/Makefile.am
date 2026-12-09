@@ -18,6 +18,8 @@ EXTRA_DIST = \
 	CMakeLists.txt \
 	check_api_pins.cmake \
 	check_api_pins.sh \
+	gen_rational_golden.py \
+	rational_golden.h \
 	raw_tiff.h \
 	tiff_image_compare.h \
 	tiff_test_support.h \
@@ -44,6 +46,7 @@ check_PROGRAMS = unit_sanity unit_support unit_swab unit_hash_set unit_aux unit_
 	unit_field_roundtrip \
 	unit_public_sanity unit_raw_tiff unit_api_signatures unit_open unit_open_options unit_error \
 	unit_get_set_field unit_field_info unit_custom_tags unit_query unit_size \
+	unit_rational \
 	unit_scanline_io unit_strip_io unit_tile_io unit_directory \
 	unit_custom_directory unit_dirread_types unit_dirread_malformed \
 	unit_dirread_striles unit_dirwrite_robustness \
@@ -118,6 +121,10 @@ unit_public_sanity_LDADD = libtifftestsupport.la \
 
 unit_raw_tiff_SOURCES = test_raw_tiff.cpp
 unit_raw_tiff_LDADD = libtifftestsupport.la \
+	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
+
+unit_rational_SOURCES = test_rational.cpp
+unit_rational_LDADD = libtifftestsupport.la \
 	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
 
 unit_api_signatures_SOURCES = test_api_signatures.cpp

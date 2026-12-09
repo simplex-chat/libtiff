@@ -35,6 +35,7 @@ TIFF Functions Overview
     functions/TIFFPrintDirectory
     functions/TIFFProcFunctions
     functions/TIFFquery
+    functions/TIFFRational
     functions/TIFFReadDirectory
     functions/TIFFReadEncodedStrip
     functions/TIFFReadEncodedTile

@@ -197,6 +197,16 @@
  */
 
 /**
+ * @defgroup libtiff_public_rational Rational values
+ * @ingroup libtiff_public_services
+ * @brief Exact TIFF rational values and status-returning conversions.
+ *
+ * TIFFRational and TIFFSRational hold RATIONAL and SRATIONAL values exactly.
+ * The functions validate, convert, reduce and compare them without a TIFF
+ * handle, and report every outcome through TIFFRationalStatus.
+ */
+
+/**
  * @defgroup libtiff_private_services Shared service internals
  * @ingroup libtiff_private
  * @brief Implement checked memory operations, arithmetic, and containers.

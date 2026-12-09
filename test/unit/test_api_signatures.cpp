@@ -370,6 +370,34 @@ static constexpr TIFFCodec *(*p_TIFFGetConfiguredCODECs)(void) =
     &TIFFGetConfiguredCODECs;
 static constexpr uint64_t (*p_TIFFGetMaxCompressionRatio)(TIFF *) =
     &TIFFGetMaxCompressionRatio;
+static constexpr int (*p_TIFFRationalIsValid)(TIFFRational) =
+    &TIFFRationalIsValid;
+static constexpr int (*p_TIFFSRationalIsValid)(TIFFSRational) =
+    &TIFFSRationalIsValid;
+static constexpr TIFFRationalStatus (*p_TIFFRationalToDouble)(
+    TIFFRational, double *) = &TIFFRationalToDouble;
+static constexpr TIFFRationalStatus (*p_TIFFSRationalToDouble)(
+    TIFFSRational, double *) = &TIFFSRationalToDouble;
+static constexpr TIFFRationalStatus (*p_TIFFRationalToFloat)(
+    TIFFRational, float *) = &TIFFRationalToFloat;
+static constexpr TIFFRationalStatus (*p_TIFFSRationalToFloat)(
+    TIFFSRational, float *) = &TIFFSRationalToFloat;
+static constexpr TIFFRationalStatus (*p_TIFFRationalFromDouble)(
+    double, TIFFRational *) = &TIFFRationalFromDouble;
+static constexpr TIFFRationalStatus (*p_TIFFSRationalFromDouble)(
+    double, TIFFSRational *) = &TIFFSRationalFromDouble;
+static constexpr TIFFRationalStatus (*p_TIFFRationalReduce)(
+    TIFFRational, TIFFRational *) = &TIFFRationalReduce;
+static constexpr TIFFRationalStatus (*p_TIFFSRationalReduce)(
+    TIFFSRational, TIFFSRational *) = &TIFFSRationalReduce;
+static constexpr TIFFRationalStatus (*p_TIFFRationalCompare)(
+    TIFFRational, TIFFRational, int *) = &TIFFRationalCompare;
+static constexpr TIFFRationalStatus (*p_TIFFSRationalCompare)(
+    TIFFSRational, TIFFSRational, int *) = &TIFFSRationalCompare;
+static constexpr TIFFRationalStatus (*p_TIFFRationalToSRational)(
+    TIFFRational, TIFFSRational *) = &TIFFRationalToSRational;
+static constexpr TIFFRationalStatus (*p_TIFFSRationalToRational)(
+    TIFFSRational, TIFFRational *) = &TIFFSRationalToRational;
 static constexpr TIFFCodec *(*p_TIFFRegisterCODEC)(
     uint16_t, const char *, TIFFInitMethod) = &TIFFRegisterCODEC;
 static constexpr void (*p_TIFFUnRegisterCODEC)(TIFFCodec *) =
@@ -661,6 +689,20 @@ const PinEntry kPins[] = {
     PIN(TIFFFindCODEC),
     PIN(TIFFGetConfiguredCODECs),
     PIN(TIFFGetMaxCompressionRatio),
+    PIN(TIFFRationalIsValid),
+    PIN(TIFFSRationalIsValid),
+    PIN(TIFFRationalToDouble),
+    PIN(TIFFSRationalToDouble),
+    PIN(TIFFRationalToFloat),
+    PIN(TIFFSRationalToFloat),
+    PIN(TIFFRationalFromDouble),
+    PIN(TIFFSRationalFromDouble),
+    PIN(TIFFRationalReduce),
+    PIN(TIFFSRationalReduce),
+    PIN(TIFFRationalCompare),
+    PIN(TIFFSRationalCompare),
+    PIN(TIFFRationalToSRational),
+    PIN(TIFFSRationalToRational),
     PIN(TIFFRegisterCODEC),
     PIN(TIFFUnRegisterCODEC),
     PIN(TIFFIsCODECConfigured),
@@ -704,12 +746,12 @@ const PinEntry kPins[] = {
 
 #undef PIN
 
-/* All of libtiff.map (206 symbols), less TIFFOpenW and TIFFOpenWExt, which
+/* All of libtiff.map (220 symbols), less TIFFOpenW and TIFFOpenWExt, which
  * are only declared and exported on Windows. */
 #ifdef _WIN32
-constexpr std::size_t kExpectedPins = 206;
+constexpr std::size_t kExpectedPins = 220;
 #else
-constexpr std::size_t kExpectedPins = 204;
+constexpr std::size_t kExpectedPins = 218;
 #endif
 
 } // namespace

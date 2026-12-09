@@ -197,7 +197,7 @@ TIFFReadDirEntryCheckedDouble(TIFF *tif, TIFFDirEntry *direntry, double *value);
 #if 0
 static enum TIFFReadDirEntryErr
 TIFFReadDirEntryCheckedRationalDirect(TIFF *tif, TIFFDirEntry *direntry,
-                                      TIFFRational_t *value);
+                                      TIFFRational *value);
 #endif
 static enum TIFFReadDirEntryErr
 TIFFReadDirEntryCheckRangeByteSbyte(int8_t value);
@@ -5029,7 +5029,7 @@ TIFFReadDirEntryCheckedSrational(TIFF *tif, TIFFDirEntry *direntry,
  */
 static enum TIFFReadDirEntryErr
 TIFFReadDirEntryCheckedRationalDirect(TIFF *tif, TIFFDirEntry *direntry,
-                                      TIFFRational_t *value)
+                                      TIFFRational *value)
 { /*--: SetGetRATIONAL_directly:_CustomTag: Read rational (and signed rationals)
      directly --*/
     UInt64Aligned_t m;
@@ -5063,8 +5063,8 @@ TIFFReadDirEntryCheckedRationalDirect(TIFF *tif, TIFFDirEntry *direntry,
     if (tif->tif_flags & TIFF_SWAB)
         TIFFSwabArrayOfLong(m.i, 2);
 
-    value->uNum = m.i[0];
-    value->uDenom = m.i[1];
+    value->numerator = m.i[0];
+    value->denominator = m.i[1];
     return (TIFFReadDirEntryErrOk);
 } /*-- TIFFReadDirEntryCheckedRationalDirect() --*/
 #endif
@@ -7182,7 +7182,7 @@ int TIFFReadDirectory(TIFF *tif)
                         {
                             /* Read rational and convert to ASCII*/
                             enum TIFFReadDirEntryErr err;
-                            TIFFRational_t rValue;
+                            TIFFRational rValue;
                             err = TIFFReadDirEntryCheckedRationalDirect(
                                 tif, dp, &rValue);
                             if (err != TIFFReadDirEntryErrOk)
@@ -7196,8 +7196,10 @@ int TIFFReadDirectory(TIFF *tif)
                             else
                             {
                                 char szAux[32];
-                                snprintf(szAux, sizeof(szAux) - 1, "%d/%d",
-                                         rValue.uNum, rValue.uDenom);
+                                snprintf(szAux, sizeof(szAux) - 1,
+                                         "%" PRIu32 "/%" PRIu32,
+                                         rValue.numerator,
+                                         rValue.denominator);
                                 TIFFSetField(tif, dp->tdir_tag, szAux);
                             }
                         }

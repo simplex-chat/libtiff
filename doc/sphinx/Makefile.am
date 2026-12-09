@@ -181,6 +181,7 @@ rst_sources = \
 	functions/TIFFWriteTile.rst \
 	functions/TIFFReadRGBAStrip.rst \
 	functions/TIFFquery.rst \
+	functions/TIFFRational.rst \
 	functions/TIFFWriteEncodedTile.rst \
 	functions/_TIFFauxiliary.rst \
 	functions/_TIFFRewriteField.rst \
