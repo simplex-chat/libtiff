@@ -2231,8 +2231,8 @@ TEST(ReadBufferSetup, FailedSetupLeavesTheHandleOwningTheNextBuffer)
  * leave subsequent normal reads dependent on that temporary buffer. */
 TEST(ReadFromUserBuffer, StaleInputBufferIsNotReused)
 {
-    static const uint8_t kPixels[8] = {0x11, 0x12, 0x13, 0x14,
-                                       0x21, 0x22, 0x23, 0x24};
+    /* Not const: TIFFWriteEncodedStrip() may byte-swap the caller's buffer. */
+    uint8_t pixels[8] = {0x11, 0x12, 0x13, 0x14, 0x21, 0x22, 0x23, 0x24};
     MemoryTiff mem;
     ErrorCapture cap;
     {
@@ -2249,9 +2249,8 @@ TEST(ReadFromUserBuffer, StaleInputBufferIsNotReused)
                   1);
         ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, COMPRESSION_NONE), 1);
         ASSERT_EQ(TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, 2), 1);
-        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, (void *)kPixels,
-                                        (tmsize_t)sizeof(kPixels)),
-                  (tmsize_t)sizeof(kPixels));
+        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, pixels, (tmsize_t)sizeof(pixels)),
+                  (tmsize_t)sizeof(pixels));
     }
 
     TiffPtr tif = adopt(mem.open("r", cap.options()));
@@ -3093,12 +3092,12 @@ void getRawStrip(const ClearCase &c, ErrorCapture &cap,
 
 /* Writes the first `keep` bytes of the compressed strip. */
 void writeTruncated(MemoryTiff &mem, ErrorCapture &cap, const ClearCase &c,
-                    const uint8_t *raw, tmsize_t keep)
+                    uint8_t *raw, tmsize_t keep)
 {
     TiffPtr tif = adopt(mem.open("w", cap.options()));
     ASSERT_NE(tif, nullptr);
     setClearTags(tif.get(), c);
-    ASSERT_EQ(TIFFWriteRawStrip(tif.get(), 0, (void *)raw, keep), keep);
+    ASSERT_EQ(TIFFWriteRawStrip(tif.get(), 0, raw, keep), keep);
 }
 
 /* Reads the strip into a buffer filled with poison first. */

@@ -143,11 +143,11 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
                 # GCC warns only for strict-alignment targets unless =strict.
                 -Wcast-align
                 -Wcast-align=strict
+                -Wcast-qual
         )
     endif()
     if(broken-warnings)
         list(APPEND test_flags
-                -Wcast-qual
                 -Wpadded
                 -Wstack-usage=N
                 -Wunsafe-loop-optimizations)

@@ -418,8 +418,11 @@ TIFF *TIFFClientOpenExt(const char *name, const char *mode,
         goto bad2;
     }
     _TIFFmemset(tif, 0, sizeof(*tif));
-    tif->tif_name = (char *)tif + sizeof(TIFF);
-    _TIFFmemcpy(tif->tif_name, name, (tmsize_t)name_len);
+    {
+        char *name_copy = (char *)tif + sizeof(TIFF);
+        _TIFFmemcpy(name_copy, name, (tmsize_t)name_len);
+        tif->tif_name = name_copy;
+    }
     tif->tif_mode = m & ~(O_CREAT | O_TRUNC);
     tif->tif_curdir = TIFF_NON_EXISTENT_DIR_NUMBER; /* non-existent directory */
     tif->tif_curdircount = TIFF_NON_EXISTENT_DIR_NUMBER;
@@ -899,7 +902,7 @@ const char *TIFFFileName(TIFF *tif) { return (tif->tif_name); }
 const char *TIFFSetFileName(TIFF *tif, const char *name)
 {
     const char *old_name = tif->tif_name;
-    tif->tif_name = (char *)name;
+    tif->tif_name = name;
     return (old_name);
 }
 

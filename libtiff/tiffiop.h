@@ -398,7 +398,7 @@ struct tiff
      * @brief Current filename pointer; may refer to inline or client-supplied
      * storage.
      */
-    char *tif_name;
+    const char *tif_name;
     /**
      * @brief File-descriptor metadata; client I/O still uses tif_clientdata.
      */
@@ -742,7 +742,7 @@ struct tiff
      * @brief Owned sorted array of field pointers; descriptors have mixed
      * ownership.
      */
-    TIFFField **tif_fields TIFF_COUNTED_BY_OR_NULL(tif_nfields);
+    const TIFFField **tif_fields TIFF_COUNTED_BY_OR_NULL(tif_nfields);
     /** @brief Number of entries in tif_fields. */
     size_t tif_nfields;
     /**
@@ -1565,6 +1565,26 @@ typedef size_t TIFFIOSize_t;
  * @param[in] ptr Pointer to convert; evaluated once.
  */
 #define TIFF_ALIGNED_CONST_CAST(type, ptr) ((type)(const void *)(ptr))
+
+/**
+ * @brief Convert a pointer to const to a pointer to a non-const type.
+ * @ingroup libtiff_private_state
+ *
+ * Use this only where nothing is written through the result unless the
+ * object is known not to be const: for example, to free memory that was
+ * allocated but is stored in a pointer to const because the same member can
+ * instead hold a static table, or to keep an input position that an external
+ * library returns as a pointer to const in a member that is also used for
+ * writing. Writing to an object that was defined const is undefined
+ * behaviour.
+ *
+ * Converting through @c uintptr_t states the requirement where the
+ * conversion is made, and avoids the -Wcast-qual warning.
+ *
+ * @param[in] type Target pointer type, such as @c void *.
+ * @param[in] ptr Pointer to convert; evaluated once.
+ */
+#define TIFF_CONST_CAST(type, ptr) ((type)(uintptr_t)(const void *)(ptr))
 
 /*
  * Mark a deliberate fall-through to the next case label, for

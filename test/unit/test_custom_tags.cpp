@@ -1221,7 +1221,8 @@ class SignedTags : public ::testing::Test
         TIFFSetField(t, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK);
         TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, 1);
         TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, 1);
-        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, (void *)"\0", 1), 1);
+        uint8_t pixel = 0;
+        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, &pixel, 1), 1);
     }
 
     /* READ_CHECK_SINGLE_VALUE: a big value must not be readable from a

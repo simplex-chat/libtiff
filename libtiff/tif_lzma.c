@@ -362,7 +362,7 @@ static int LZMADecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
         return 0;
     }
 
-    tif->tif_rawcp = (uint8_t *)sp->stream.next_in; /* cast away const */
+    tif->tif_rawcp = TIFF_CONST_CAST(uint8_t *, sp->stream.next_in);
     tif->tif_rawcc = (tmsize_t)sp->stream.avail_in;
 
     return 1;

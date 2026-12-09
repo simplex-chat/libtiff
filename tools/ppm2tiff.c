@@ -389,7 +389,7 @@ int main(int argc, char *argv[])
             {
                 const unsigned short i = 0x0100;
 
-                if (0 == *(unsigned char *)&i)
+                if (0 == *(const unsigned char *)&i)
                 {
                     pack_func = pack_swab;
                 }

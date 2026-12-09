@@ -2599,7 +2599,8 @@ int TIFFDefaultDirectory(TIFF *tif)
         {
             if (tif->tif_fieldscompat[i].allocated_size)
             {
-                _TIFFfreeExt(tif, tif->tif_fieldscompat[i].fields);
+                _TIFFfreeExt(tif, TIFF_CONST_CAST(
+                                      void *, tif->tif_fieldscompat[i].fields));
             }
         }
         _TIFFfreeExt(tif, tif->tif_fieldscompat);

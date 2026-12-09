@@ -1714,18 +1714,17 @@ static void LERCCleanup(TIFF *tif)
  */
 static const TIFFField LERCFields[] = {
     {TIFFTAG_LERC_PARAMETERS, TIFF_VARIABLE2, TIFF_VARIABLE2, TIFF_LONG, 0,
-     TIFF_SETGET_C32_UINT32, FIELD_CUSTOM, FALSE, TRUE,
-     (char *)"LercParameters", NULL},
+     TIFF_SETGET_C32_UINT32, FIELD_CUSTOM, FALSE, TRUE, "LercParameters", NULL},
     {TIFFTAG_LERC_MAXZERROR, 0, 0, TIFF_ANY, 0, TIFF_SETGET_DOUBLE,
-     FIELD_PSEUDO, TRUE, FALSE, (char *)"LercMaximumError", NULL},
+     FIELD_PSEUDO, TRUE, FALSE, "LercMaximumError", NULL},
     {TIFFTAG_LERC_VERSION, 0, 0, TIFF_ANY, 0, TIFF_SETGET_UINT32, FIELD_PSEUDO,
-     FALSE, FALSE, (char *)"LercVersion", NULL},
+     FALSE, FALSE, "LercVersion", NULL},
     {TIFFTAG_LERC_ADD_COMPRESSION, 0, 0, TIFF_ANY, 0, TIFF_SETGET_UINT32,
-     FIELD_PSEUDO, FALSE, FALSE, (char *)"LercAdditionalCompression", NULL},
+     FIELD_PSEUDO, FALSE, FALSE, "LercAdditionalCompression", NULL},
     {TIFFTAG_ZSTD_LEVEL, 0, 0, TIFF_ANY, 0, TIFF_SETGET_INT, FIELD_PSEUDO, TRUE,
-     FALSE, (char *)"ZSTD zstd_compress_level", NULL},
+     FALSE, "ZSTD zstd_compress_level", NULL},
     {TIFFTAG_ZIPQUALITY, 0, 0, TIFF_ANY, 0, TIFF_SETGET_INT, FIELD_PSEUDO, TRUE,
-     FALSE, (char *)"", NULL},
+     FALSE, "", NULL},
 };
 
 /**

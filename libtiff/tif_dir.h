@@ -1002,7 +1002,7 @@ extern "C"
          * @brief Descriptor array; static/borrowed or owned according to
          * allocated_size and creator.
          */
-        TIFFField *fields;
+        const TIFFField *fields;
     };
 
     /**
@@ -1067,7 +1067,7 @@ extern "C"
          * @brief Borrowed child-directory schema, or NULL; not recursively
          * freed here.
          */
-        TIFFFieldArray *field_subfields;
+        const TIFFFieldArray *field_subfields;
     };
 
     /**

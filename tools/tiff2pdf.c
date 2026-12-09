@@ -483,13 +483,15 @@ static tmsize_t t2pReadFile(TIFF *tif, tdata_t data, tmsize_t size)
 }
 #endif /* OJPEG_SUPPORT */
 
-static tmsize_t t2pWriteFile(TIFF *tif, tdata_t data, tmsize_t size)
+static tmsize_t t2pWriteFile(TIFF *tif, const void *data, tmsize_t size)
 {
     thandle_t client = TIFFClientdata(tif);
     TIFFReadWriteProc proc = TIFFGetWriteProc(tif);
     if (proc)
     {
-        return proc(client, data, size);
+        /* TIFFReadWriteProc is shared with reading, so its buffer is not
+         * const; t2p_writeproc() does not change the data. */
+        return proc(client, TIFF_CONST_CAST(void *, data), size);
     }
     return -1;
 }
@@ -1560,12 +1562,12 @@ int t2p_cmp_t2p_page(const void *e1, const void *e2)
 {
 
     int d;
-    d = (int32_t)(((T2P_PAGE *)e1)->page_number) -
-        (int32_t)(((T2P_PAGE *)e2)->page_number);
+    d = (int32_t)(((const T2P_PAGE *)e1)->page_number) -
+        (int32_t)(((const T2P_PAGE *)e2)->page_number);
     if (d == 0)
     {
-        d = (int32_t)(((T2P_PAGE *)e1)->page_directory) -
-            (int32_t)(((T2P_PAGE *)e2)->page_directory);
+        d = (int32_t)(((const T2P_PAGE *)e1)->page_directory) -
+            (int32_t)(((const T2P_PAGE *)e2)->page_directory);
     }
     return d;
 }
@@ -2870,8 +2872,8 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
                  */
                 TIFFReverseBits(buffer, t2p->tiff_datasize);
             }
-            add_t2pWriteFile_check(output, (tdata_t)buffer, t2p->tiff_datasize,
-                                   mod, tsdummy);
+            add_t2pWriteFile_check(output, buffer, t2p->tiff_datasize, mod,
+                                   tsdummy);
             _TIFFfree(buffer);
             return (t2p->tiff_datasize);
         }
@@ -2901,8 +2903,8 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
             {
                 TIFFReverseBits(buffer, t2p->tiff_datasize);
             }
-            add_t2pWriteFile_check(output, (tdata_t)buffer, t2p->tiff_datasize,
-                                   mod, tsdummy);
+            add_t2pWriteFile_check(output, buffer, t2p->tiff_datasize, mod,
+                                   tsdummy);
             _TIFFfree(buffer);
             return (t2p->tiff_datasize);
         }
@@ -2931,8 +2933,8 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
                     t2pSeekFile(input, t2p->tiff_dataoffset, SEEK_SET);
                     t2pReadFile(input, (tdata_t)buffer, t2p->tiff_datasize);
                     t2pSeekFile(input, inputoffset, SEEK_SET);
-                    add_t2pWriteFile_check(output, (tdata_t)buffer,
-                                           t2p->tiff_datasize, mod, tsdummy);
+                    add_t2pWriteFile_check(output, buffer, t2p->tiff_datasize,
+                                           mod, tsdummy);
                     _TIFFfree(buffer);
                     return (t2p->tiff_datasize);
                 }
@@ -2994,8 +2996,8 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
                         }
                         bufferoffset += retTIFFReadRawStrip;
                     }
-                    add_t2pWriteFile_check(output, (tdata_t)buffer,
-                                           bufferoffset, mod, tsdummy);
+                    add_t2pWriteFile_check(output, buffer, bufferoffset, mod,
+                                           tsdummy);
                     _TIFFfree(buffer);
                     return (bufferoffset);
                 }
@@ -3047,12 +3049,12 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
                     }
                     bufferoffset += retTIFFReadRawStrip;
                 }
-                add_t2pWriteFile_check(output, (tdata_t)buffer, bufferoffset,
-                                       mod, tsdummy);
+                add_t2pWriteFile_check(output, buffer, bufferoffset, mod,
+                                       tsdummy);
                 if (!((buffer[bufferoffset - 1] == 0xd9) &&
                       (buffer[bufferoffset - 2] == 0xff)))
                 {
-                    add_t2pWriteFile_check(output, (tdata_t)jpeg_eoi_marker,
+                    add_t2pWriteFile_check(output, jpeg_eoi_marker,
                                            sizeof(jpeg_eoi_marker), mod,
                                            tsdummy);
                 }
@@ -3190,9 +3192,8 @@ tsize_t t2p_readwrite_pdf_image(T2P *t2p, TIFF *input, TIFF *output)
                     return (0);
                 }
             }
-            add_t2pWriteFile_check(output, (tdata_t)buffer, bufferoffset, mod,
-                                   tsdummy);
-            add_t2pWriteFile_check(output, (tdata_t)jpeg_eoi_marker,
+            add_t2pWriteFile_check(output, buffer, bufferoffset, mod, tsdummy);
+            add_t2pWriteFile_check(output, jpeg_eoi_marker,
                                    sizeof(jpeg_eoi_marker), mod, tsdummy);
             _TIFFfree(stripbuffer);
             _TIFFfree(buffer);
@@ -3762,8 +3763,8 @@ tsize_t t2p_readwrite_pdf_image_tile(T2P *t2p, TIFF *input, TIFF *output,
             {
                 TIFFReverseBits(buffer, t2p->tiff_datasize);
             }
-            add_t2pWriteFile_check(output, (tdata_t)buffer, t2p->tiff_datasize,
-                                   mod, tsdummy);
+            add_t2pWriteFile_check(output, buffer, t2p->tiff_datasize, mod,
+                                   tsdummy);
             _TIFFfree(buffer);
             return (t2p->tiff_datasize);
         }
@@ -3795,8 +3796,8 @@ tsize_t t2p_readwrite_pdf_image_tile(T2P *t2p, TIFF *input, TIFF *output,
             {
                 TIFFReverseBits(buffer, t2p->tiff_datasize);
             }
-            add_t2pWriteFile_check(output, (tdata_t)buffer, t2p->tiff_datasize,
-                                   mod, tsdummy);
+            add_t2pWriteFile_check(output, buffer, t2p->tiff_datasize, mod,
+                                   tsdummy);
             _TIFFfree(buffer);
             return (t2p->tiff_datasize);
         }
@@ -3864,9 +3865,8 @@ tsize_t t2p_readwrite_pdf_image_tile(T2P *t2p, TIFF *input, TIFF *output,
                 return (0);
             }
             bufferoffset += retTIFFReadRawTile;
-            add_t2pWriteFile_check(output, (tdata_t)buffer, bufferoffset, mod,
-                                   tsdummy);
-            add_t2pWriteFile_check(output, (tdata_t)jpeg_eoi_marker,
+            add_t2pWriteFile_check(output, buffer, bufferoffset, mod, tsdummy);
+            add_t2pWriteFile_check(output, jpeg_eoi_marker,
                                    sizeof(jpeg_eoi_marker), mod, tsdummy);
             _TIFFfree(buffer);
             return (bufferoffset);
@@ -3919,8 +3919,7 @@ tsize_t t2p_readwrite_pdf_image_tile(T2P *t2p, TIFF *input, TIFF *output,
                     buffer[xint - 1] = table_end[1];
                 }
             }
-            add_t2pWriteFile_check(output, (tdata_t)buffer, bufferoffset, mod,
-                                   tsdummy);
+            add_t2pWriteFile_check(output, buffer, bufferoffset, mod, tsdummy);
             _TIFFfree(buffer);
             return (bufferoffset);
         }
@@ -5227,9 +5226,8 @@ tsize_t t2p_write_pdf_header(T2P *t2p, TIFF *output)
                       (unsigned int)(t2p->pdf_majorversion & 0xff),
                       (unsigned int)(t2p->pdf_minorversion & 0xff));
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "\n%\342\343\317\323\n", 7, mod,
-                           written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "\n%\342\343\317\323\n", 7, mod, written);
 
     return (written);
 }
@@ -5255,8 +5253,8 @@ tsize_t t2p_write_pdf_obj_start(uint32_t number, TIFF *output)
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
-    add_t2pWriteFile_check_2(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check_2(output, (tdata_t) " 0 obj\n", 7, mod, written);
+    add_t2pWriteFile_check_2(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check_2(output, " 0 obj\n", 7, mod, written);
 
     return (written);
 }
@@ -5270,8 +5268,8 @@ tsize_t t2p_write_pdf_obj_end(TIFF *output)
 
     tsize_t written = 0;
 
-    add_t2pWriteFile_check_2(output, (tdata_t) "endobj\n", 7,
-                             "t2p_write_pdf_obj_end()", written);
+    add_t2pWriteFile_check_2(output, "endobj\n", 7, "t2p_write_pdf_obj_end()",
+                             written);
 
     return (written);
 }
@@ -5290,26 +5288,26 @@ tsize_t t2p_write_pdf_name(const unsigned char *name, TIFF *output)
     size_t namelen = 0;
     const char mod[] = "t2p_write_pdf_name()";
 
-    namelen = strlen((char *)name);
+    namelen = strlen((const char *)name);
     if (namelen > 126)
     {
         namelen = 126;
     }
-    add_t2pWriteFile_check_2(output, (tdata_t) "/", 1, mod, written);
+    add_t2pWriteFile_check_2(output, "/", 1, mod, written);
     for (i = 0; i < namelen; i++)
     {
         if (((unsigned char)name[i]) < 0x21)
         {
             snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
             buffer[sizeof(buffer) - 1] = '\0';
-            add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod, written);
+            add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
             nextchar = 1;
         }
         if (((unsigned char)name[i]) > 0x7E)
         {
             snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
             buffer[sizeof(buffer) - 1] = '\0';
-            add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod, written);
+            add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
             nextchar = 1;
         }
         if (nextchar == 0)
@@ -5319,77 +5317,65 @@ tsize_t t2p_write_pdf_name(const unsigned char *name, TIFF *output)
                 case 0x23:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x25:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x28:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x29:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x2F:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x3C:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x3E:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x5B:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x5D:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x7B:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 case 0x7D:
                     snprintf(buffer, sizeof(buffer), "#%.2X", name[i]);
                     buffer[sizeof(buffer) - 1] = '\0';
-                    add_t2pWriteFile_check_2(output, (tdata_t)buffer, 3, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, buffer, 3, mod, written);
                     break;
                 default:
-                    add_t2pWriteFile_check_2(output, (tdata_t)&name[i], 1, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, &name[i], 1, mod, written);
             }
         }
         nextchar = 0;
     }
-    add_t2pWriteFile_check_2(output, (tdata_t) " ", 1, mod, written);
+    add_t2pWriteFile_check_2(output, " ", 1, mod, written);
 
     return (written);
 }
@@ -5407,14 +5393,14 @@ tsize_t t2p_write_pdf_string(const char *pdfstr, TIFF *output)
     const char mod[] = "t2p_write_pdf_string()";
 
     len = strlen(pdfstr);
-    add_t2pWriteFile_check_2(output, (tdata_t) "(", 1, mod, written);
+    add_t2pWriteFile_check_2(output, "(", 1, mod, written);
     for (i = 0; i < len; i++)
     {
         if ((pdfstr[i] & 0x80) || (pdfstr[i] == 127) || (pdfstr[i] < 32))
         {
             snprintf(buffer, sizeof(buffer), "\\%.3o",
                      ((unsigned char)pdfstr[i]));
-            add_t2pWriteFile_check_2(output, (tdata_t)buffer, 4, mod, written);
+            add_t2pWriteFile_check_2(output, buffer, 4, mod, written);
         }
         else
         {
@@ -5422,40 +5408,37 @@ tsize_t t2p_write_pdf_string(const char *pdfstr, TIFF *output)
             {
                 /* These cases are not reached.  They are handled above.
                 case 0x08:
-                    written += t2pWriteFile(output, (tdata_t) "\\b", 2);
+                    written += t2pWriteFile(output, "\\b", 2);
                     break;
                 case 0x09:
-                    written += t2pWriteFile(output, (tdata_t) "\\t", 2);
+                    written += t2pWriteFile(output, "\\t", 2);
                     break;
                 case 0x0A:
-                    written += t2pWriteFile(output, (tdata_t) "\\n", 2);
+                    written += t2pWriteFile(output, "\\n", 2);
                     break;
                 case 0x0C:
-                    written += t2pWriteFile(output, (tdata_t) "\\f", 2);
+                    written += t2pWriteFile(output, "\\f", 2);
                     break;
                 case 0x0D:
-                    written += t2pWriteFile(output, (tdata_t) "\\r", 2);
+                    written += t2pWriteFile(output, "\\r", 2);
                     break;
                 */
                 case 0x28:
-                    add_t2pWriteFile_check_2(output, (tdata_t) "\\(", 2, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, "\\(", 2, mod, written);
                     break;
                 case 0x29:
-                    add_t2pWriteFile_check_2(output, (tdata_t) "\\)", 2, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, "\\)", 2, mod, written);
                     break;
                 case 0x5C:
-                    add_t2pWriteFile_check_2(output, (tdata_t) "\\\\", 2, mod,
-                                             written);
+                    add_t2pWriteFile_check_2(output, "\\\\", 2, mod, written);
                     break;
                 default:
-                    add_t2pWriteFile_check_2(output, (tdata_t)&pdfstr[i], 1,
-                                             mod, written);
+                    add_t2pWriteFile_check_2(output, &pdfstr[i], 1, mod,
+                                             written);
             }
         }
     }
-    add_t2pWriteFile_check_2(output, (tdata_t) ") ", 1, mod, written);
+    add_t2pWriteFile_check_2(output, ") ", 1, mod, written);
 
     return (written);
 }
@@ -5469,8 +5452,8 @@ tsize_t t2p_write_pdf_stream(tdata_t buffer, tsize_t len, TIFF *output)
 
     tsize_t written = 0;
 
-    add_t2pWriteFile_check_2(output, (tdata_t)buffer, len,
-                             "t2p_write_pdf_stream", written);
+    add_t2pWriteFile_check_2(output, buffer, len, "t2p_write_pdf_stream",
+                             written);
 
     return (written);
 }
@@ -5484,7 +5467,7 @@ tsize_t t2p_write_pdf_stream_start(TIFF *output)
 
     tsize_t written = 0;
 
-    add_t2pWriteFile_check_2(output, (tdata_t) "stream\n", 7,
+    add_t2pWriteFile_check_2(output, "stream\n", 7,
                              "t2p_write_pdf_stream_start", written);
 
     return (written);
@@ -5499,7 +5482,7 @@ tsize_t t2p_write_pdf_stream_end(TIFF *output)
 
     tsize_t written = 0;
 
-    add_t2pWriteFile_check_2(output, (tdata_t) "\nendstream\n", 11,
+    add_t2pWriteFile_check_2(output, "\nendstream\n", 11,
                              "t2p_write_pdf_stream_end", written);
 
     return (written);
@@ -5517,7 +5500,7 @@ tsize_t t2p_write_pdf_stream_dict(tsize_t len, uint32_t number, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_stream_dict()";
 
-    add_t2pWriteFile_check_2(output, (tdata_t) "/Length ", 8, mod, written);
+    add_t2pWriteFile_check_2(output, "/Length ", 8, mod, written);
     if (len != 0)
     {
         written += t2p_write_pdf_stream_length(len, output);
@@ -5533,8 +5516,8 @@ tsize_t t2p_write_pdf_stream_dict(tsize_t len, uint32_t number, TIFF *output)
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
-        add_t2pWriteFile_check_2(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check_2(output, (tdata_t) " 0 R \n", 6, mod, written);
+        add_t2pWriteFile_check_2(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check_2(output, " 0 R \n", 6, mod, written);
     }
 
     return (written);
@@ -5550,7 +5533,7 @@ tsize_t t2p_write_pdf_stream_dict_start(TIFF *output)
 
     tsize_t written = 0;
 
-    add_t2pWriteFile_check_2(output, (tdata_t) "<< \n", 4,
+    add_t2pWriteFile_check_2(output, "<< \n", 4,
                              "t2p_write_pdf_stream_dict_start", written);
 
     return (written);
@@ -5565,7 +5548,7 @@ tsize_t t2p_write_pdf_stream_dict_end(TIFF *output)
 
     tsize_t written = 0;
 
-    add_t2pWriteFile_check_2(output, (tdata_t) " >>\n", 4,
+    add_t2pWriteFile_check_2(output, " >>\n", 4,
                              "t2p_write_pdf_stream_dict_end", written);
 
     return (written);
@@ -5592,8 +5575,8 @@ tsize_t t2p_write_pdf_stream_length(tsize_t len, TIFF *output)
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
-    add_t2pWriteFile_check_2(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check_2(output, (tdata_t) "\n", 1, mod, written);
+    add_t2pWriteFile_check_2(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check_2(output, "\n", 1, mod, written);
 
     return (written);
 }
@@ -5609,21 +5592,21 @@ tsize_t t2p_write_pdf_catalog(T2P *t2p, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_catalog()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "<< \n/Type /Catalog \n/Pages ",
-                           27, mod, written);
+    add_t2pWriteFile_check(output, "<< \n/Type /Catalog \n/Pages ", 27, mod,
+                           written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_pages);
     check_snprintf_ret(t2p, buflen, buffer);
     add_t2pWriteFile_check(
-        output, (tdata_t)buffer,
-        (tmsize_t)TIFFmin((size_t)buflen, sizeof(buffer) - 1), mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " 0 R \n", 6, mod, written);
+        output, buffer, (tmsize_t)TIFFmin((size_t)buflen, sizeof(buffer) - 1),
+        mod, written);
+    add_t2pWriteFile_check(output, " 0 R \n", 6, mod, written);
     if (t2p->pdf_fitwindow)
     {
-        add_t2pWriteFile_check(
-            output, (tdata_t) "/ViewerPreferences <</FitWindow true>>\n", 39,
-            mod, written);
+        add_t2pWriteFile_check(output,
+                               "/ViewerPreferences <</FitWindow true>>\n", 39,
+                               mod, written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) ">>\n", 3, mod, written);
+    add_t2pWriteFile_check(output, ">>\n", 3, mod, written);
 
     return (written);
 }
@@ -5645,18 +5628,16 @@ tsize_t t2p_write_pdf_info(T2P *t2p, TIFF *input, TIFF *output)
     }
     if (strlen(t2p->pdf_datetime) > 0)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "<< \n/CreationDate ", 18, mod,
-                               written);
+        add_t2pWriteFile_check(output, "<< \n/CreationDate ", 18, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_datetime, output);
-        add_t2pWriteFile_check(output, (tdata_t) "\n/ModDate ", 10, mod,
-                               written);
+        add_t2pWriteFile_check(output, "\n/ModDate ", 10, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_datetime, output);
     }
-    add_t2pWriteFile_check(output, (tdata_t) "\n/Producer ", 11, mod, written);
+    add_t2pWriteFile_check(output, "\n/Producer ", 11, mod, written);
     snprintf(buffer, sizeof(buffer), "libtiff / tiff2pdf - %d",
              TIFFLIB_VERSION);
     written += t2p_write_pdf_string(buffer, output);
-    add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+    add_t2pWriteFile_check(output, "\n", 1, mod, written);
     if (!t2p->pdf_creator_set)
     {
         if (TIFFGetField(input, TIFFTAG_SOFTWARE, &info) != 0 && info)
@@ -5667,9 +5648,9 @@ tsize_t t2p_write_pdf_info(T2P *t2p, TIFF *input, TIFF *output)
     }
     if (t2p->pdf_creator[0] != '\0')
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/Creator ", 9, mod, written);
+        add_t2pWriteFile_check(output, "/Creator ", 9, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_creator, output);
-        add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+        add_t2pWriteFile_check(output, "\n", 1, mod, written);
     }
     if (!t2p->pdf_author_set)
     {
@@ -5683,9 +5664,9 @@ tsize_t t2p_write_pdf_info(T2P *t2p, TIFF *input, TIFF *output)
     }
     if (t2p->pdf_author[0] != '\0')
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/Author ", 8, mod, written);
+        add_t2pWriteFile_check(output, "/Author ", 8, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_author, output);
-        add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+        add_t2pWriteFile_check(output, "\n", 1, mod, written);
     }
     if (!t2p->pdf_title_set)
     {
@@ -5697,9 +5678,9 @@ tsize_t t2p_write_pdf_info(T2P *t2p, TIFF *input, TIFF *output)
     }
     if (t2p->pdf_title[0] != '\0')
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/Title ", 7, mod, written);
+        add_t2pWriteFile_check(output, "/Title ", 7, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_title, output);
-        add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+        add_t2pWriteFile_check(output, "\n", 1, mod, written);
     }
     if (!t2p->pdf_subject_set)
     {
@@ -5711,18 +5692,17 @@ tsize_t t2p_write_pdf_info(T2P *t2p, TIFF *input, TIFF *output)
     }
     if (t2p->pdf_subject[0] != '\0')
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/Subject ", 9, mod, written);
+        add_t2pWriteFile_check(output, "/Subject ", 9, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_subject, output);
-        add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+        add_t2pWriteFile_check(output, "\n", 1, mod, written);
     }
     if (t2p->pdf_keywords[0] != '\0')
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/Keywords ", 10, mod,
-                               written);
+        add_t2pWriteFile_check(output, "/Keywords ", 10, mod, written);
         written += t2p_write_pdf_string(t2p->pdf_keywords, output);
-        add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+        add_t2pWriteFile_check(output, "\n", 1, mod, written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) ">> \n", 4, mod, written);
+    add_t2pWriteFile_check(output, ">> \n", 4, mod, written);
 
     return (written);
 }
@@ -5803,18 +5783,18 @@ tsize_t t2p_write_pdf_pages(T2P *t2p, TIFF *output)
     const char mod[] = "t2p_write_pdf_pages()";
 
     int page = 0;
-    add_t2pWriteFile_check(output, (tdata_t) "<< \n/Type /Pages \n/Kids [ ", 26,
-                           mod, written);
+    add_t2pWriteFile_check(output, "<< \n/Type /Pages \n/Kids [ ", 26, mod,
+                           written);
     page = (int)(t2p->pdf_pages + 1);
     for (i = 0; i < t2p->tiff_pagecount; i++)
     {
         buflen = snprintf(buffer, sizeof(buffer), "%d", page);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
         if (((i + 1) % 8) == 0)
         {
-            add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+            add_t2pWriteFile_check(output, "\n", 1, mod, written);
         }
         page += 3;
         page = (int)((uint32_t)page + t2p->tiff_pages[i].page_extra);
@@ -5828,11 +5808,11 @@ tsize_t t2p_write_pdf_pages(T2P *t2p, TIFF *output)
             page += 2;
         }
     }
-    add_t2pWriteFile_check(output, (tdata_t) "] \n/Count ", 10, mod, written);
+    add_t2pWriteFile_check(output, "] \n/Count ", 10, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%u", t2p->tiff_pagecount);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " \n>> \n", 6, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " \n>> \n", 6, mod, written);
 
     return (written);
 }
@@ -5849,117 +5829,109 @@ tsize_t t2p_write_pdf_page(uint32_t object, T2P *t2p, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_page()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "<<\n/Type /Page \n/Parent ", 24,
-                           mod, written);
+    add_t2pWriteFile_check(output, "<<\n/Type /Page \n/Parent ", 24, mod,
+                           written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_pages);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " 0 R \n", 6, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "/MediaBox [", 11, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " 0 R \n", 6, mod, written);
+    add_t2pWriteFile_check(output, "/MediaBox [", 11, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%.4f", (double)t2p->pdf_mediabox.x1);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " ", 1, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " ", 1, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%.4f", (double)t2p->pdf_mediabox.y1);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " ", 1, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " ", 1, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%.4f", (double)t2p->pdf_mediabox.x2);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " ", 1, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " ", 1, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%.4f", (double)t2p->pdf_mediabox.y2);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "] \n", 3, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "/Contents ", 10, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "] \n", 3, mod, written);
+    add_t2pWriteFile_check(output, "/Contents ", 10, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, object + 1u);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " 0 R \n", 6, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "/Resources << \n", 15, mod,
-                           written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " 0 R \n", 6, mod, written);
+    add_t2pWriteFile_check(output, "/Resources << \n", 15, mod, written);
     if (t2p->tiff_tiles[t2p->pdf_page].tiles_tilecount != 0)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/XObject <<\n", 12, mod,
-                               written);
+        add_t2pWriteFile_check(output, "/XObject <<\n", 12, mod, written);
         for (i = 0; i < t2p->tiff_tiles[t2p->pdf_page].tiles_tilecount; i++)
         {
-            add_t2pWriteFile_check(output, (tdata_t) "/Im", 3, mod, written);
+            add_t2pWriteFile_check(output, "/Im", 3, mod, written);
             buflen = snprintf(buffer, sizeof(buffer), "%" PRIu16,
                               (uint16_t)(t2p->pdf_page + 1u));
             check_snprintf_ret(t2p, buflen, buffer);
-            add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                   written);
-            add_t2pWriteFile_check(output, (tdata_t) "_", 1, mod, written);
+            add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+            add_t2pWriteFile_check(output, "_", 1, mod, written);
             buflen = snprintf(buffer, sizeof(buffer), "%u", i + 1u);
             check_snprintf_ret(t2p, buflen, buffer);
-            add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                   written);
-            add_t2pWriteFile_check(output, (tdata_t) " ", 1, mod, written);
+            add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+            add_t2pWriteFile_check(output, " ", 1, mod, written);
             buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                               object + 3u + (2u * i) +
                                   t2p->tiff_pages[t2p->pdf_page].page_extra);
             check_snprintf_ret(t2p, buflen, buffer);
-            add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                   written);
-            add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
+            add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+            add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
             if (i % 4 == 3)
             {
-                add_t2pWriteFile_check(output, (tdata_t) "\n", 1, mod, written);
+                add_t2pWriteFile_check(output, "\n", 1, mod, written);
             }
         }
-        add_t2pWriteFile_check(output, (tdata_t) ">>\n", 3, mod, written);
+        add_t2pWriteFile_check(output, ">>\n", 3, mod, written);
     }
     else
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/XObject <<\n", 12, mod,
-                               written);
-        add_t2pWriteFile_check(output, (tdata_t) "/Im", 3, mod, written);
+        add_t2pWriteFile_check(output, "/XObject <<\n", 12, mod, written);
+        add_t2pWriteFile_check(output, "/Im", 3, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu16,
                           (uint16_t)(t2p->pdf_page + 1u));
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " ", 1, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " ", 1, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                           object + 3u + (2u * i) +
                               t2p->tiff_pages[t2p->pdf_page].page_extra);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) ">>\n", 3, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, ">>\n", 3, mod, written);
     }
     if (t2p->tiff_transferfunctioncount != 0)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/ExtGState <<", 13, mod,
-                               written);
-        add_t2pWriteFile_check(output, (tdata_t) "/GS1 ", 5, mod, written);
+        add_t2pWriteFile_check(output, "/ExtGState <<", 13, mod, written);
+        add_t2pWriteFile_check(output, "/GS1 ", 5, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, object + 3u);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) ">> \n", 4, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, ">> \n", 4, mod, written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) "/ProcSet [ ", 11, mod, written);
+    add_t2pWriteFile_check(output, "/ProcSet [ ", 11, mod, written);
     if (t2p->pdf_colorspace & T2P_CS_BILEVEL ||
         t2p->pdf_colorspace & T2P_CS_GRAY)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/ImageB ", 8, mod, written);
+        add_t2pWriteFile_check(output, "/ImageB ", 8, mod, written);
     }
     else
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/ImageC ", 8, mod, written);
+        add_t2pWriteFile_check(output, "/ImageC ", 8, mod, written);
         if (t2p->pdf_colorspace & T2P_CS_PALETTE)
         {
-            add_t2pWriteFile_check(output, (tdata_t) "/ImageI ", 8, mod,
-                                   written);
+            add_t2pWriteFile_check(output, "/ImageI ", 8, mod, written);
         }
     }
-    add_t2pWriteFile_check(output, (tdata_t) "]\n>>\n>>\n", 8, mod, written);
+    add_t2pWriteFile_check(output, "]\n>>\n>>\n", 8, mod, written);
 
     return (written);
 }
@@ -6409,21 +6381,21 @@ tsize_t t2p_write_pdf_xobject_stream_dict(ttile_t tile, T2P *t2p, TIFF *output)
     const char mod[] = "t2p_write_pdf_xobject_stream_dict()";
 
     written += t2p_write_pdf_stream_dict(0, t2p->pdf_xrefcount + 1, output);
-    add_t2pWriteFile_check(
-        output, (tdata_t) "/Type /XObject \n/Subtype /Image \n/Name /Im", 42,
-        mod, written);
+    add_t2pWriteFile_check(output,
+                           "/Type /XObject \n/Subtype /Image \n/Name /Im", 42,
+                           mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu16,
                       (uint16_t)(t2p->pdf_page + 1u));
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
     if (tile != 0)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "_", 1, mod, written);
+        add_t2pWriteFile_check(output, "_", 1, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, tile);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) "\n/Width ", 8, mod, written);
+    add_t2pWriteFile_check(output, "\n/Width ", 8, mod, written);
     if (tile == 0)
     {
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->tiff_width);
@@ -6444,8 +6416,8 @@ tsize_t t2p_write_pdf_xobject_stream_dict(ttile_t tile, T2P *t2p, TIFF *output)
         }
     }
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "\n/Height ", 9, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "\n/Height ", 9, mod, written);
     if (tile == 0)
     {
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->tiff_length);
@@ -6466,20 +6438,17 @@ tsize_t t2p_write_pdf_xobject_stream_dict(ttile_t tile, T2P *t2p, TIFF *output)
         }
     }
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "\n/BitsPerComponent ", 19, mod,
-                           written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "\n/BitsPerComponent ", 19, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%" PRIu16, t2p->tiff_bitspersample);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "\n/ColorSpace ", 13, mod,
-                           written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "\n/ColorSpace ", 13, mod, written);
     written += t2p_write_pdf_xobject_cs(t2p, output);
     if (t2p->pdf_image_interpolate)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "\n/Interpolate true", 18, mod,
-                               written);
+        add_t2pWriteFile_check(output, "\n/Interpolate true", 18, mod, written);
     }
     if ((t2p->pdf_switchdecode != 0)
 #ifdef CCITT_SUPPORT
@@ -6533,27 +6502,25 @@ tsize_t t2p_write_pdf_xobject_cs(T2P *t2p, TIFF *output)
     }
     if ((t2p->pdf_colorspace & T2P_CS_PALETTE) != 0)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "[ /Indexed ", 11, mod,
-                               written);
+        add_t2pWriteFile_check(output, "[ /Indexed ", 11, mod, written);
         t2p->pdf_colorspace = (t2p_cs_t)(t2p->pdf_colorspace ^ T2P_CS_PALETTE);
         written += t2p_write_pdf_xobject_cs(t2p, output);
         t2p->pdf_colorspace = (t2p_cs_t)(t2p->pdf_colorspace | T2P_CS_PALETTE);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                           (uint32_t)(0x1u << t2p->tiff_bitspersample) - 1u);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " ", 1, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " ", 1, mod, written);
         buflen =
             snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_palettecs);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ]\n", 7, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ]\n", 7, mod, written);
         return (written);
     }
     if (t2p->pdf_colorspace & T2P_CS_BILEVEL)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/DeviceGray \n", 13, mod,
-                               written);
+        add_t2pWriteFile_check(output, "/DeviceGray \n", 13, mod, written);
     }
     if (t2p->pdf_colorspace & T2P_CS_GRAY)
     {
@@ -6563,8 +6530,7 @@ tsize_t t2p_write_pdf_xobject_cs(T2P *t2p, TIFF *output)
         }
         else
         {
-            add_t2pWriteFile_check(output, (tdata_t) "/DeviceGray \n", 13, mod,
-                                   written);
+            add_t2pWriteFile_check(output, "/DeviceGray \n", 13, mod, written);
         }
     }
     if (t2p->pdf_colorspace & T2P_CS_RGB)
@@ -6575,21 +6541,17 @@ tsize_t t2p_write_pdf_xobject_cs(T2P *t2p, TIFF *output)
         }
         else
         {
-            add_t2pWriteFile_check(output, (tdata_t) "/DeviceRGB \n", 12, mod,
-                                   written);
+            add_t2pWriteFile_check(output, "/DeviceRGB \n", 12, mod, written);
         }
     }
     if (t2p->pdf_colorspace & T2P_CS_CMYK)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/DeviceCMYK \n", 13, mod,
-                               written);
+        add_t2pWriteFile_check(output, "/DeviceCMYK \n", 13, mod, written);
     }
     if (t2p->pdf_colorspace & T2P_CS_LAB)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "[/Lab << \n", 10, mod,
-                               written);
-        add_t2pWriteFile_check(output, (tdata_t) "/WhitePoint ", 12, mod,
-                               written);
+        add_t2pWriteFile_check(output, "[/Lab << \n", 10, mod, written);
+        add_t2pWriteFile_check(output, "/WhitePoint ", 12, mod, written);
         X_W = t2p->tiff_whitechromaticities[0];
         Y_W = t2p->tiff_whitechromaticities[1];
         Z_W = 1.0f - (X_W + Y_W);
@@ -6597,14 +6559,14 @@ tsize_t t2p_write_pdf_xobject_cs(T2P *t2p, TIFF *output)
         buflen = snprintf(buffer, sizeof(buffer), "[%.4f %.4f %.4f] \n",
                           (double)X_W, (double)Y_W, (double)Z_W);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) "/Range ", 7, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, "/Range ", 7, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "[%d %d %d %d] \n",
                           t2p->pdf_labrange[0], t2p->pdf_labrange[1],
                           t2p->pdf_labrange[2], t2p->pdf_labrange[3]);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) ">>] \n", 5, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, ">>] \n", 5, mod, written);
     }
 
     return (written);
@@ -6618,39 +6580,38 @@ tsize_t t2p_write_pdf_transfer(T2P *t2p, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_transfer()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "<< /Type /ExtGState \n/TR ", 25,
-                           mod, written);
+    add_t2pWriteFile_check(output, "<< /Type /ExtGState \n/TR ", 25, mod,
+                           written);
     if (t2p->tiff_transferfunctioncount == 1)
     {
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                           t2p->pdf_xrefcount + 1u);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
     }
     else
     {
-        add_t2pWriteFile_check(output, (tdata_t) "[ ", 2, mod, written);
+        add_t2pWriteFile_check(output, "[ ", 2, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                           t2p->pdf_xrefcount + 1u);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                           t2p->pdf_xrefcount + 2u);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                           t2p->pdf_xrefcount + 3u);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) " 0 R ", 5, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) "/Identity ] ", 12, mod,
-                               written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, " 0 R ", 5, mod, written);
+        add_t2pWriteFile_check(output, "/Identity ] ", 12, mod, written);
     }
 
-    add_t2pWriteFile_check(output, (tdata_t) " >> \n", 5, mod, written);
+    add_t2pWriteFile_check(output, " >> \n", 5, mod, written);
 
     return (written);
 }
@@ -6671,18 +6632,14 @@ tsize_t t2p_write_pdf_transfer_dict(T2P *t2p, TIFF *output, uint16_t i)
         return 0;
     }
 
-    add_t2pWriteFile_check(output, (tdata_t) "/FunctionType 0 \n", 17, mod,
-                           written);
-    add_t2pWriteFile_check(output, (tdata_t) "/Domain [0.0 1.0] \n", 19, mod,
-                           written);
-    add_t2pWriteFile_check(output, (tdata_t) "/Range [0.0 1.0] \n", 18, mod,
-                           written);
+    add_t2pWriteFile_check(output, "/FunctionType 0 \n", 17, mod, written);
+    add_t2pWriteFile_check(output, "/Domain [0.0 1.0] \n", 19, mod, written);
+    add_t2pWriteFile_check(output, "/Range [0.0 1.0] \n", 18, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "/Size [%" PRIu32 "] \n", entry_count);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "/BitsPerSample 16 \n", 19, mod,
-                           written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "/BitsPerSample 16 \n", 19, mod, written);
     written += t2p_write_pdf_stream_dict(stream_size, 0, output);
 
     return (written);
@@ -6744,10 +6701,10 @@ tsize_t t2p_write_pdf_xobject_calcs(T2P *t2p, TIFF *output)
     float G = 1.0f;
     float B = 1.0f;
 
-    add_t2pWriteFile_check(output, (tdata_t) "[", 1, mod, written);
+    add_t2pWriteFile_check(output, "[", 1, mod, written);
     if (t2p->pdf_colorspace & T2P_CS_CALGRAY)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/CalGray ", 9, mod, written);
+        add_t2pWriteFile_check(output, "/CalGray ", 9, mod, written);
         X_W = t2p->tiff_whitechromaticities[0];
         Y_W = t2p->tiff_whitechromaticities[1];
         Z_W = 1.0f - (X_W + Y_W);
@@ -6755,7 +6712,7 @@ tsize_t t2p_write_pdf_xobject_calcs(T2P *t2p, TIFF *output)
     }
     if (t2p->pdf_colorspace & T2P_CS_CALRGB)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/CalRGB ", 8, mod, written);
+        add_t2pWriteFile_check(output, "/CalRGB ", 8, mod, written);
         x_w = t2p->tiff_whitechromaticities[0];
         y_w = t2p->tiff_whitechromaticities[1];
         x_r = t2p->tiff_primarychromaticities[0];
@@ -6782,38 +6739,35 @@ tsize_t t2p_write_pdf_xobject_calcs(T2P *t2p, TIFF *output)
         Z_W = (Z_R * R) + (Z_G * G) + (Z_B * B);
         normalizePoint(X_W, Y_W, Z_W);
     }
-    add_t2pWriteFile_check(output, (tdata_t) "<< \n", 4, mod, written);
+    add_t2pWriteFile_check(output, "<< \n", 4, mod, written);
     if (t2p->pdf_colorspace & T2P_CS_CALGRAY)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/WhitePoint ", 12, mod,
-                               written);
+        add_t2pWriteFile_check(output, "/WhitePoint ", 12, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "[%.4f %.4f %.4f] \n",
                           (double)X_W, (double)Y_W, (double)Z_W);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) "/Gamma 2.2 \n", 12, mod,
-                               written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, "/Gamma 2.2 \n", 12, mod, written);
     }
     if (t2p->pdf_colorspace & T2P_CS_CALRGB)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "/WhitePoint ", 12, mod,
-                               written);
+        add_t2pWriteFile_check(output, "/WhitePoint ", 12, mod, written);
         buflen = snprintf(buffer, sizeof(buffer), "[%.4f %.4f %.4f] \n",
                           (double)X_W, (double)Y_W, (double)Z_W);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) "/Matrix ", 8, mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, "/Matrix ", 8, mod, written);
         buflen = snprintf(buffer, sizeof(buffer),
                           "[%.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f] \n",
                           (double)X_R, (double)Y_R, (double)Z_R, (double)X_G,
                           (double)Y_G, (double)Z_G, (double)X_B, (double)Y_B,
                           (double)Z_B);
         check_snprintf_ret(t2p, buflen, buffer);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-        add_t2pWriteFile_check(output, (tdata_t) "/Gamma [2.2 2.2 2.2] \n", 22,
-                               mod, written);
+        add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+        add_t2pWriteFile_check(output, "/Gamma [2.2 2.2 2.2] \n", 22, mod,
+                               written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) ">>] \n", 5, mod, written);
+    add_t2pWriteFile_check(output, ">>] \n", 5, mod, written);
 
     return (written);
 }
@@ -6830,11 +6784,11 @@ tsize_t t2p_write_pdf_xobject_icccs(T2P *t2p, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_xobject_icccs()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "[/ICCBased ", 11, mod, written);
+    add_t2pWriteFile_check(output, "[/ICCBased ", 11, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_icccs);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " 0 R] \n", 7, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " 0 R] \n", 7, mod, written);
 
     return (written);
 }
@@ -6847,12 +6801,12 @@ tsize_t t2p_write_pdf_xobject_icccs_dict(T2P *t2p, TIFF *output)
     int buflen = 0;
     const char mod[] = "t2p_write_pdf_xobject_icccs_dict()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "/N ", 3, mod, written);
+    add_t2pWriteFile_check(output, "/N ", 3, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu16 " \n",
                       t2p->tiff_samplesperpixel);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "/Alternate ", 11, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "/Alternate ", 11, mod, written);
     t2p->pdf_colorspace = (t2p_cs_t)(t2p->pdf_colorspace ^ T2P_CS_ICCBASED);
     written += t2p_write_pdf_xobject_cs(t2p, output);
     t2p->pdf_colorspace = (t2p_cs_t)(t2p->pdf_colorspace | T2P_CS_ICCBASED);
@@ -6900,12 +6854,12 @@ tsize_t t2p_write_pdf_xobject_decode(T2P *t2p, TIFF *output)
     int i = 0;
     const char mod[] = "t2p_write_pdf_xobject_decode()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "/Decode [ ", 10, mod, written);
+    add_t2pWriteFile_check(output, "/Decode [ ", 10, mod, written);
     for (i = 0; i < t2p->tiff_samplesperpixel; i++)
     {
-        add_t2pWriteFile_check(output, (tdata_t) "1 0 ", 4, mod, written);
+        add_t2pWriteFile_check(output, "1 0 ", 4, mod, written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) "]\n", 2, mod, written);
+    add_t2pWriteFile_check(output, "]\n", 2, mod, written);
 
     return (written);
 }
@@ -6933,147 +6887,129 @@ tsize_t t2p_write_pdf_xobject_stream_filter(ttile_t tile, T2P *t2p,
     {
         return (written);
     }
-    add_t2pWriteFile_check(output, (tdata_t) "/Filter ", 8, mod, written);
+    add_t2pWriteFile_check(output, "/Filter ", 8, mod, written);
     switch (t2p->pdf_compression)
     {
         case T2P_COMPRESS_NONE:
             break;
 #ifdef CCITT_SUPPORT
         case T2P_COMPRESS_G4:
-            add_t2pWriteFile_check(output, (tdata_t) "/CCITTFaxDecode ", 16,
-                                   mod, written);
-            add_t2pWriteFile_check(output, (tdata_t) "/DecodeParms ", 13, mod,
+            add_t2pWriteFile_check(output, "/CCITTFaxDecode ", 16, mod,
                                    written);
-            add_t2pWriteFile_check(output, (tdata_t) "<< /K -1 ", 9, mod,
-                                   written);
+            add_t2pWriteFile_check(output, "/DecodeParms ", 13, mod, written);
+            add_t2pWriteFile_check(output, "<< /K -1 ", 9, mod, written);
             if (tile == 0)
             {
-                add_t2pWriteFile_check(output, (tdata_t) "/Columns ", 9, mod,
-                                       written);
+                add_t2pWriteFile_check(output, "/Columns ", 9, mod, written);
                 buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                                   t2p->tiff_width);
                 check_snprintf_ret(t2p, buflen, buffer);
-                add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                       written);
-                add_t2pWriteFile_check(output, (tdata_t) " /Rows ", 7, mod,
-                                       written);
+                add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+                add_t2pWriteFile_check(output, " /Rows ", 7, mod, written);
                 buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                                   t2p->tiff_length);
                 check_snprintf_ret(t2p, buflen, buffer);
-                add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                       written);
+                add_t2pWriteFile_check(output, buffer, buflen, mod, written);
             }
             else
             {
                 if (t2p_tile_is_right_edge(t2p->tiff_tiles[t2p->pdf_page],
                                            tile - 1) == 0)
                 {
-                    add_t2pWriteFile_check(output, (tdata_t) "/Columns ", 9,
-                                           mod, written);
+                    add_t2pWriteFile_check(output, "/Columns ", 9, mod,
+                                           written);
                     buflen = snprintf(
                         buffer, sizeof(buffer), "%" PRIu32,
                         t2p->tiff_tiles[t2p->pdf_page].tiles_tilewidth);
                     check_snprintf_ret(t2p, buflen, buffer);
-                    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
+                    add_t2pWriteFile_check(output, buffer, buflen, mod,
                                            written);
                 }
                 else
                 {
-                    add_t2pWriteFile_check(output, (tdata_t) "/Columns ", 9,
-                                           mod, written);
+                    add_t2pWriteFile_check(output, "/Columns ", 9, mod,
+                                           written);
                     buflen = snprintf(
                         buffer, sizeof(buffer), "%" PRIu32,
                         t2p->tiff_tiles[t2p->pdf_page].tiles_edgetilewidth);
                     check_snprintf_ret(t2p, buflen, buffer);
-                    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
+                    add_t2pWriteFile_check(output, buffer, buflen, mod,
                                            written);
                 }
                 if (t2p_tile_is_bottom_edge(t2p->tiff_tiles[t2p->pdf_page],
                                             tile - 1) == 0)
                 {
-                    add_t2pWriteFile_check(output, (tdata_t) " /Rows ", 7, mod,
-                                           written);
+                    add_t2pWriteFile_check(output, " /Rows ", 7, mod, written);
                     buflen = snprintf(
                         buffer, sizeof(buffer), "%" PRIu32,
                         t2p->tiff_tiles[t2p->pdf_page].tiles_tilelength);
                     check_snprintf_ret(t2p, buflen, buffer);
-                    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
+                    add_t2pWriteFile_check(output, buffer, buflen, mod,
                                            written);
                 }
                 else
                 {
-                    add_t2pWriteFile_check(output, (tdata_t) " /Rows ", 7, mod,
-                                           written);
+                    add_t2pWriteFile_check(output, " /Rows ", 7, mod, written);
                     buflen = snprintf(
                         buffer, sizeof(buffer), "%" PRIu32,
                         t2p->tiff_tiles[t2p->pdf_page].tiles_edgetilelength);
                     check_snprintf_ret(t2p, buflen, buffer);
-                    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
+                    add_t2pWriteFile_check(output, buffer, buflen, mod,
                                            written);
                 }
             }
             if (t2p->pdf_switchdecode == 0)
             {
-                add_t2pWriteFile_check(output, (tdata_t) " /BlackIs1 true ", 16,
-                                       mod, written);
+                add_t2pWriteFile_check(output, " /BlackIs1 true ", 16, mod,
+                                       written);
             }
-            add_t2pWriteFile_check(output, (tdata_t) ">>\n", 3, mod, written);
+            add_t2pWriteFile_check(output, ">>\n", 3, mod, written);
             break;
 #endif
 #ifdef JPEG_SUPPORT
         case T2P_COMPRESS_JPEG:
-            add_t2pWriteFile_check(output, (tdata_t) "/DCTDecode ", 11, mod,
-                                   written);
+            add_t2pWriteFile_check(output, "/DCTDecode ", 11, mod, written);
 
             if (t2p->tiff_photometric != PHOTOMETRIC_YCBCR)
             {
-                add_t2pWriteFile_check(output, (tdata_t) "/DecodeParms ", 13,
+                add_t2pWriteFile_check(output, "/DecodeParms ", 13, mod,
+                                       written);
+                add_t2pWriteFile_check(output, "<< /ColorTransform 1 >>\n", 24,
                                        mod, written);
-                add_t2pWriteFile_check(output,
-                                       (tdata_t) "<< /ColorTransform 1 >>\n",
-                                       24, mod, written);
             }
             break;
 #endif
 #ifdef ZIP_SUPPORT
         case T2P_COMPRESS_ZIP:
-            add_t2pWriteFile_check(output, (tdata_t) "/FlateDecode ", 13, mod,
-                                   written);
+            add_t2pWriteFile_check(output, "/FlateDecode ", 13, mod, written);
             if (t2p->pdf_compressionquality % 100)
             {
-                add_t2pWriteFile_check(output, (tdata_t) "/DecodeParms ", 13,
-                                       mod, written);
-                add_t2pWriteFile_check(output, (tdata_t) "<< /Predictor ", 14,
-                                       mod, written);
+                add_t2pWriteFile_check(output, "/DecodeParms ", 13, mod,
+                                       written);
+                add_t2pWriteFile_check(output, "<< /Predictor ", 14, mod,
+                                       written);
                 buflen =
                     snprintf(buffer, sizeof(buffer), "%" PRIu16,
                              (uint16_t)(t2p->pdf_compressionquality % 100u));
                 check_snprintf_ret(t2p, buflen, buffer);
-                add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                       written);
-                add_t2pWriteFile_check(output, (tdata_t) " /Columns ", 10, mod,
-                                       written);
+                add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+                add_t2pWriteFile_check(output, " /Columns ", 10, mod, written);
                 buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32,
                                   t2p->tiff_width);
                 check_snprintf_ret(t2p, buflen, buffer);
-                add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                       written);
-                add_t2pWriteFile_check(output, (tdata_t) " /Colors ", 9, mod,
-                                       written);
+                add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+                add_t2pWriteFile_check(output, " /Colors ", 9, mod, written);
                 buflen = snprintf(buffer, sizeof(buffer), "%" PRIu16,
                                   t2p->tiff_samplesperpixel);
                 check_snprintf_ret(t2p, buflen, buffer);
-                add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
+                add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+                add_t2pWriteFile_check(output, " /BitsPerComponent ", 19, mod,
                                        written);
-                add_t2pWriteFile_check(output, (tdata_t) " /BitsPerComponent ",
-                                       19, mod, written);
                 buflen = snprintf(buffer, sizeof(buffer), "%" PRIu16,
                                   t2p->tiff_bitspersample);
                 check_snprintf_ret(t2p, buflen, buffer);
-                add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod,
-                                       written);
-                add_t2pWriteFile_check(output, (tdata_t) ">>\n", 3, mod,
-                                       written);
+                add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+                add_t2pWriteFile_check(output, ">>\n", 3, mod, written);
             }
             break;
 #endif
@@ -7097,18 +7033,18 @@ tsize_t t2p_write_pdf_xreftable(T2P *t2p, TIFF *output)
     uint32_t i = 0;
     const char mod[] = "t2p_write_pdf_xreftable()";
 
-    add_t2pWriteFile_check(output, (tdata_t) "xref\n0 ", 7, mod, written);
+    add_t2pWriteFile_check(output, "xref\n0 ", 7, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_xrefcount + 1u);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " \n0000000000 65535 f \n", 22,
-                           mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " \n0000000000 65535 f \n", 22, mod,
+                           written);
     for (i = 0; i < t2p->pdf_xrefcount; i++)
     {
         snprintf(buffer, sizeof(buffer), "%.10lu 00000 n \n",
                  (unsigned long)t2p->pdf_xrefoffsets[i]);
-        add_t2pWriteFile_check(output, (tdata_t)buffer, 20, mod, written);
+        add_t2pWriteFile_check(output, buffer, 20, mod, written);
     }
 
     return (written);
@@ -7136,32 +7072,30 @@ tsize_t t2p_write_pdf_trailer(T2P *t2p, TIFF *output)
         snprintf(t2p->pdf_fileid + i, 9, "%.8X", (unsigned int)rand());
     }
 
-    add_t2pWriteFile_check(output, (tdata_t) "trailer\n<<\n/Size ", 17, mod,
-                           written);
+    add_t2pWriteFile_check(output, "trailer\n<<\n/Size ", 17, mod, written);
     buflen =
         snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_xrefcount + 1u);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "\n/Root ", 7, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "\n/Root ", 7, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_catalog);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " 0 R \n/Info ", 12, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " 0 R \n/Info ", 12, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_info);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) " 0 R \n/ID[<", 11, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t)t2p->pdf_fileid,
-                           sizeof(t2p->pdf_fileid) - 1, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "><", 2, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t)t2p->pdf_fileid,
-                           sizeof(t2p->pdf_fileid) - 1, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) ">]\n>>\nstartxref\n", 16, mod,
-                           written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, " 0 R \n/ID[<", 11, mod, written);
+    add_t2pWriteFile_check(output, t2p->pdf_fileid, sizeof(t2p->pdf_fileid) - 1,
+                           mod, written);
+    add_t2pWriteFile_check(output, "><", 2, mod, written);
+    add_t2pWriteFile_check(output, t2p->pdf_fileid, sizeof(t2p->pdf_fileid) - 1,
+                           mod, written);
+    add_t2pWriteFile_check(output, ">]\n>>\nstartxref\n", 16, mod, written);
     buflen = snprintf(buffer, sizeof(buffer), "%" PRIu32, t2p->pdf_startxref);
     check_snprintf_ret(t2p, buflen, buffer);
-    add_t2pWriteFile_check(output, (tdata_t)buffer, buflen, mod, written);
-    add_t2pWriteFile_check(output, (tdata_t) "\n%%EOF\n", 7, mod, written);
+    add_t2pWriteFile_check(output, buffer, buflen, mod, written);
+    add_t2pWriteFile_check(output, "\n%%EOF\n", 7, mod, written);
 
     return (written);
 }

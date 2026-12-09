@@ -2895,7 +2895,7 @@ static int JPEGPreDecode(TIFF *tif, uint16_t s)
         return (0);
     }
 
-    tif->tif_rawcp = (uint8_t *)sp->src.next_input_byte;
+    tif->tif_rawcp = TIFF_CONST_CAST(uint8_t *, sp->src.next_input_byte);
     tif->tif_rawcc = (tmsize_t)sp->src.bytes_in_buffer;
 
     if (!JPEGComputeStrileWidthHeightBytesPerLine(tif, s))
@@ -3315,7 +3315,7 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
     }
 
     /* Update information on consumed data */
-    tif->tif_rawcp = (uint8_t *)sp->src.next_input_byte;
+    tif->tif_rawcp = TIFF_CONST_CAST(uint8_t *, sp->src.next_input_byte);
     tif->tif_rawcc = (tmsize_t)sp->src.bytes_in_buffer;
 
     /* Close down the decompressor if we've finished the strip or tile. */
@@ -3503,7 +3503,7 @@ static int JPEGDecode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
     }
 
     /* Update information on consumed data */
-    tif->tif_rawcp = (uint8_t *)sp->src.next_input_byte;
+    tif->tif_rawcp = TIFF_CONST_CAST(uint8_t *, sp->src.next_input_byte);
     tif->tif_rawcc = (tmsize_t)sp->src.bytes_in_buffer;
 
     /* Close down the decompressor if we've finished the strip or tile. */
