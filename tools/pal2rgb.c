@@ -437,7 +437,8 @@ static void cpTag(TIFF *in, TIFF *out, uint16_t tag, uint16_t count,
             }
             else if (count == 4)
             {
-                uint16_t *tr, *tg, *tb, *ta;
+                /* TIFFGetField() sets one or three of these. */
+                uint16_t *tr = NULL, *tg = NULL, *tb = NULL, *ta = NULL;
                 CopyField4(tag, tr, tg, tb, ta);
             }
             else if (count == (uint16_t)-1)

@@ -185,6 +185,21 @@ linux-sanitizers:
   script:
     - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release sanitize
 
+# Run the test suite under MemorySanitizer, which reports reads of
+# uninitialised memory.  Any report fails the job (see the "msan" variant
+# in build/gitlab-ci).  The CI image provides libc++ and GoogleTest built
+# with MSan in /opt/msan.  Only RelWithDebInfo is built: at -O0, MSan makes
+# the tiffcrop tests take over 15 minutes.
+linux-msan:
+  stage: build
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  variables:
+    CC: clang
+    CXX: clang++
+  script:
+    - sh build/gitlab-ci cmake "Ninja Multi-Config" RelWithDebInfo msan
+
 # Build the library with GCC's static analyser (-fanalyzer), in the Debug
 # and Release builds, which find different paths.  Any finding fails the job
 # (see the "analyzer" variant in build/gitlab-ci).

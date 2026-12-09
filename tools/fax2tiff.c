@@ -313,6 +313,8 @@ int main(int argc, char *argv[])
 #if defined(_WIN32) && defined(USE_WIN32_FILEIO)
         client_data.fh = (thandle_t)_get_osfhandle(fileno(in));
 #else
+        /* Clear the bytes of the handle that the descriptor does not use. */
+        client_data.fh = NULL;
         client_data.fd = fileno(in);
 #endif
         TIFFSetClientdata(faxTIFF, client_data.fh);

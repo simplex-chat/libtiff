@@ -375,6 +375,8 @@ TIFF *TIFFFdOpenExt(int fd, const char *name, const char *mode,
     TIFF *tif;
 
     fd_as_handle_union_t fdh;
+    /* Clear the bytes of the handle that the descriptor does not use. */
+    fdh.h = NULL;
     fdh.fd = fd;
     tif = TIFFClientOpenExt(name, mode, fdh.h, _tiffReadProc, _tiffWriteProc,
                             _tiffSeekProc, _tiffCloseProc, _tiffSizeProc,

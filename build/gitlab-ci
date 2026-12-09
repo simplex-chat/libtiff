@@ -95,7 +95,7 @@ cmake_test_projects()
 #     cmake-install and tested one after another, each install replacing
 #     the last, and the downstream test projects are built against each.
 # $3: optional variant: static, conly, cxxcompat, doxygen, tidy, sanitize,
-#     analyzer or coverage.
+#     msan, analyzer or coverage.
 cmake_build()
 {
     PATH="$(pwd)/tools/bin:$PATH"
@@ -126,6 +126,9 @@ cmake_build()
     # running a reduced test suite.
     unit_tests=ON
     unity=ON
+    # Initialise automatic variables with a pattern rather than zero, so
+    # that a missed initialisation is more likely to fail a test.
+    auto_var_init="-Dhardening-auto-var-init=pattern"
     para3=`echo "$3" | tr '[:upper:]' '[:lower:]'`
     if [ "$para3" = "static" ]; then
         opts2="-DBUILD_SHARED_LIBS:BOOL=OFF"
@@ -167,6 +170,26 @@ cmake_build()
         ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1"
         UBSAN_OPTIONS="print_stacktrace=1"
         export CFLAGS CXXFLAGS LDFLAGS ASAN_OPTIONS UBSAN_OPTIONS
+    elif [ "$para3" = "msan" ]; then
+        # Build with MemorySanitizer (Clang, Linux), and run the test suite.
+        # Any read of uninitialised memory fails the test that made it.
+        # MSan needs every library a program uses to be instrumented, so
+        # the codecs that need external libraries are turned off, and the
+        # C++ code is built against the instrumented libc++ and GoogleTest
+        # in MSAN_PREFIX (default /opt/msan, as in the CI image).
+        # The run-time hardening flags are turned off: initialising
+        # automatic variables would hide the reads MSan checks for, and
+        # with _FORTIFY_SOURCE, glibc's checking functions (such as
+        # __memcpy_chk and __read_chk), which MSan does not intercept,
+        # write memory that MSan then sees as uninitialised.
+        msan_prefix=${MSAN_PREFIX:-/opt/msan}
+        opts2="-Dhardening=OFF -DCMAKE_PREFIX_PATH=$msan_prefix -Djpeg=OFF -Dold-jpeg=OFF -Dzlib=OFF -Dlibdeflate=OFF -Dpixarlog=OFF -Dlzma=OFF -Dzstd=OFF -Dwebp=OFF -Djbig=OFF -Dlerc=OFF"
+        auto_var_init=""
+        msan="-fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -U_FORTIFY_SOURCE"
+        CFLAGS="$msan ${CFLAGS:-}"
+        CXXFLAGS="$msan -nostdinc++ -isystem $msan_prefix/include/c++/v1 ${CXXFLAGS:-}"
+        LDFLAGS="-fsanitize=memory -stdlib=libc++ -L$msan_prefix/lib -Wl,-rpath,$msan_prefix/lib -lc++abi ${LDFLAGS:-}"
+        export CFLAGS CXXFLAGS LDFLAGS
     elif [ "$para3" = "analyzer" ]; then
         # Build only the library with GCC's static analyser; any finding
         # fails the build.  The analyser only supports C.  Unity builds are
@@ -186,9 +209,7 @@ cmake_build()
     else
         opts2=""
     fi
-    # Initialise automatic variables with a pattern rather than zero, so
-    # that a missed initialisation is more likely to fail a test.
-    opts="-Dfatal-warnings=ON -Dextra-warnings=ON -Dcxx-compat-warnings=ON -Dhardening-auto-var-init=pattern -Dunit-tests:BOOL=${unit_tests}"
+    opts="-Dfatal-warnings=ON -Dextra-warnings=ON -Dcxx-compat-warnings=ON ${auto_var_init} -Dunit-tests:BOOL=${unit_tests}"
     echo "Running cmake -G "$generator" -DCMAKE_UNITY_BUILD=${unity} ${config_opts} -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} .."
     cmake -G "$generator" -DCMAKE_UNITY_BUILD=${unity} "${config_opts}" -DCMAKE_INSTALL_PREFIX=../cmake-install ${opts} ${opts2} ..
     for config in $configs; do
@@ -206,7 +227,7 @@ cmake_build()
             echo No test project build for COVERAGE CI/CD build - skipped -.
             continue
         fi
-        if [ "$para3" = "sanitize" ]; then
+        if [ "$para3" = "sanitize" ] || [ "$para3" = "msan" ]; then
             # The downstream test programs are not built with the
             # sanitizers, so cannot link against the instrumented library.
             echo No test project build for SANITIZE CI/CD build - skipped -.
