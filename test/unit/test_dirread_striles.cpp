@@ -422,14 +422,31 @@ TEST(ByteCountEstimation, OversizedByteCountSingleStripReestimated)
  * Strip chopping (ChopUpSingleUncompressedStrip)
  * =================================================================== */
 
-/* A 1 MiB single-strip image: large enough to be chopped with any
- * plausible STRIP_SIZE_DEFAULT.  The expectations are derived from the
- * reported RowsPerStrip, not from the configured default strip size. */
+/* The default strip size target (STRIP_SIZE_DEFAULT).  The build systems
+ * pass the configured value in TIFFTEST_STRIP_SIZE_DEFAULT; the fallback
+ * is the library's own default, used when strip chopping is disabled. */
+#ifndef TIFFTEST_STRIP_SIZE_DEFAULT
+#define TIFFTEST_STRIP_SIZE_DEFAULT 8192
+#endif
+
+/* A single-strip image of twice the strip size target (at least two
+ * rows), so that reading with chopping splits it.  The expectations are
+ * derived from the reported RowsPerStrip.  A strip size target too large
+ * for an in-memory image skips the tests that need it. */
 constexpr uint32_t kChopWidth = 128;
-constexpr uint32_t kChopLength = 8192;
+constexpr uint64_t kChopRows = std::max<uint64_t>(
+    2, 2 * uint64_t{TIFFTEST_STRIP_SIZE_DEFAULT} / kChopWidth);
+constexpr uint64_t kChopMaxBytes = 64 * 1024 * 1024;
+constexpr bool kChopTooLarge = kChopRows * kChopWidth > kChopMaxBytes;
+constexpr uint32_t kChopLength =
+    kChopTooLarge ? 2 : static_cast<uint32_t>(kChopRows);
 
 TEST(StripChopping, SingleUncompressedStripIsChopped)
 {
+    if (kChopTooLarge)
+    {
+        GTEST_SKIP() << "the configured strip size is too large for this test";
+    }
     MemoryTiff mem;
     const std::vector<uint8_t> pixels = writeGreyFile(
         mem, kChopWidth, kChopLength, kChopLength, COMPRESSION_NONE);
@@ -467,6 +484,10 @@ TEST(StripChopping, SingleUncompressedStripIsChopped)
 
 TEST(StripChopping, ChoppingDisabledKeepsSingleStrip)
 {
+    if (kChopTooLarge)
+    {
+        GTEST_SKIP() << "the configured strip size is too large for this test";
+    }
     MemoryTiff mem;
     const std::vector<uint8_t> pixels = writeGreyFile(
         mem, kChopWidth, kChopLength, kChopLength, COMPRESSION_NONE);
@@ -488,6 +509,10 @@ TEST(StripChopping, ChoppingDisabledKeepsSingleStrip)
 
 TEST(StripChopping, CompressedStripIsNotChopped)
 {
+    if (kChopTooLarge)
+    {
+        GTEST_SKIP() << "the configured strip size is too large for this test";
+    }
     /* Chopping requires uncompressed data: a PackBits strip of the same
      * size stays a single strip even with chopping requested. */
     if (!TIFFIsCODECConfigured(COMPRESSION_PACKBITS))

@@ -211,6 +211,8 @@ unit_dirread_malformed_LDADD = libtifftestsupport.la \
 	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
 
 unit_dirread_striles_SOURCES = test_dirread_striles.cpp
+unit_dirread_striles_CPPFLAGS = $(AM_CPPFLAGS) \
+	-DTIFFTEST_STRIP_SIZE_DEFAULT=$(TIFF_TEST_STRIP_SIZE_DEFAULT)
 unit_dirread_striles_LDADD = libtifftestsupport.la \
 	$(top_builddir)/libtiff/libtiff.la $(GTEST_LIBS)
 

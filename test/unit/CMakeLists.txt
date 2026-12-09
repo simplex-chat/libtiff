@@ -159,6 +159,11 @@ tiff_public_test(custom_directory)
 tiff_public_test(dirread_types)
 tiff_public_test(dirread_malformed)
 tiff_public_test(dirread_striles)
+# The strip chopping tests size their images from the configured strip size.
+if(STRIP_SIZE_DEFAULT)
+  target_compile_definitions(unit_dirread_striles PRIVATE
+                             TIFFTEST_STRIP_SIZE_DEFAULT=${STRIP_SIZE_DEFAULT})
+endif()
 tiff_public_test(dirwrite_robustness)
 tiff_public_test(rgba)
 tiff_public_test(getimage_formats)
