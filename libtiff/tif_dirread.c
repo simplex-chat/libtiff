@@ -6394,17 +6394,18 @@ static int ByteCountLooksBad(TIFF *tif)
  * @brief Record the external byte range of one IFD entry.
  * @ingroup libtiff_private_ifd_reading
  *
- * Checks multiplication and accumulation overflow and diagnoses rejection.
- * Caller must supply sufficient td_dirdatasize_offsets capacity. Records
- * only data exceeding inline width; normalises its raw offset and advances
- * range/count bookkeeping. Does not allocate/read the payload or change the
- * input entry. Failure has no general rollback of existing bookkeeping.
+ * Checks multiplication and accumulation overflow, and that
+ * td_dirdatasize_offsets has room for another range, and diagnoses
+ * rejection. Records only data exceeding inline width; normalises its raw
+ * offset and advances range/count bookkeeping. Does not allocate/read the
+ * payload or change the input entry. Failure has no general rollback of
+ * existing bookkeeping.
  *
  * @param[in,out] tif Non-NULL live handle with matching schema/state;
  * serialise access externally.
  * @param[in] dp Non-NULL parsed borrowed entry.
  * @return True after accounting or no external payload, false on size
- * overflow.
+ * overflow or a full range array.
  */
 static bool EvaluateIFDdatasizeReading(TIFF *tif, TIFFDirEntry *dp)
 {
@@ -6425,34 +6426,37 @@ static bool EvaluateIFDdatasizeReading(TIFF *tif, TIFFDirEntry *dp)
                           "Too large IFD data size");
             return false;
         }
-        tif->tif_dir.td_dirdatasize_read += datalength;
+        uint64_t offset;
         if (!(tif->tif_flags & TIFF_BIGTIFF))
         {
             /* The offset of TIFFDirEntry are not swapped when read in. That has
              * to be done when used. */
-            uint32_t offset = dp->tdir_offset.toff_long;
+            uint32_t offset32 = dp->tdir_offset.toff_long;
             if (tif->tif_flags & TIFF_SWAB)
             {
-                TIFFSwabLong(&offset);
+                TIFFSwabLong(&offset32);
             }
-            tif->tif_dir
-                .td_dirdatasize_offsets[tif->tif_dir.td_dirdatasize_Noffsets]
-                .offset = (uint64_t)offset;
+            offset = offset32;
         }
         else
         {
-            tif->tif_dir
-                .td_dirdatasize_offsets[tif->tif_dir.td_dirdatasize_Noffsets]
-                .offset = dp->tdir_offset.toff_long8;
+            offset = dp->tdir_offset.toff_long8;
             if (tif->tif_flags & TIFF_SWAB)
             {
-                TIFFSwabLong8(
-                    &tif->tif_dir
-                         .td_dirdatasize_offsets[tif->tif_dir
-                                                     .td_dirdatasize_Noffsets]
-                         .offset);
+                TIFFSwabLong8(&offset);
             }
         }
+        if (tif->tif_dir.td_dirdatasize_Noffsets >=
+            tif->tif_dir.td_dirdatasize_Nalloc)
+        {
+            TIFFErrorExtR(tif, "EvaluateIFDdatasizeReading",
+                          "Too many IFD entries with external data");
+            return false;
+        }
+        tif->tif_dir.td_dirdatasize_read += datalength;
+        tif->tif_dir
+            .td_dirdatasize_offsets[tif->tif_dir.td_dirdatasize_Noffsets]
+            .offset = offset;
         tif->tif_dir
             .td_dirdatasize_offsets[tif->tif_dir.td_dirdatasize_Noffsets]
             .length = datalength;
@@ -6714,6 +6718,8 @@ int TIFFReadDirectory(TIFF *tif)
         (TIFFEntryOffsetAndLength *)_TIFFmallocExt(
             tif,
             (tmsize_t)dircount * (tmsize_t)sizeof(TIFFEntryOffsetAndLength));
+    tif->tif_dir.td_dirdatasize_Nalloc =
+        tif->tif_dir.td_dirdatasize_offsets != NULL ? dircount : 0;
     if (tif->tif_dir.td_dirdatasize_offsets == NULL)
     {
         TIFFErrorExtR(
@@ -7386,6 +7392,9 @@ int TIFFReadDirectory(TIFF *tif)
             {
                 goto bad;
             }
+            _TIFFSetStrileArrayCapacity(&tif->tif_dir,
+                                        tif->tif_dir.td_stripbytecount_p,
+                                        tif->tif_dir.td_nstrips);
         }
         if (tif->tif_dir.td_stripbytecount_entry.tdir_tag != 0)
         {
@@ -7395,6 +7404,9 @@ int TIFFReadDirectory(TIFF *tif)
             {
                 goto bad;
             }
+            _TIFFSetStrileArrayCapacity(&tif->tif_dir,
+                                        tif->tif_dir.td_stripoffset_p,
+                                        tif->tif_dir.td_nstrips);
         }
     }
 
@@ -7440,6 +7452,7 @@ int TIFFReadDirectory(TIFF *tif)
             color_channels)
     {
         uint16_t old_extrasamples;
+        uint16_t new_extrasamples;
         uint16_t *new_sampleinfo;
 
         TIFFWarningExtR(
@@ -7449,19 +7462,20 @@ int TIFFReadDirectory(TIFF *tif)
             "Defining non-color channels as ExtraSamples.");
 
         old_extrasamples = tif->tif_dir.td_extrasamples;
-        tif->tif_dir.td_extrasamples =
+        new_extrasamples =
             (uint16_t)(tif->tif_dir.td_samplesperpixel - color_channels);
 
         // sampleinfo should contain information relative to these new extra
-        // samples
-        new_sampleinfo = (uint16_t *)_TIFFcallocExt(
-            tif, tif->tif_dir.td_extrasamples, sizeof(uint16_t));
+        // samples.  The count is changed with the array, so that it never
+        // exceeds the array's length.
+        new_sampleinfo =
+            (uint16_t *)_TIFFcallocExt(tif, new_extrasamples, sizeof(uint16_t));
         if (!new_sampleinfo)
         {
             TIFFErrorExtR(tif, module,
                           "Failed to allocate memory for new sampleinfo array "
                           "(%" PRIu16 " 16 bit elements)",
-                          tif->tif_dir.td_extrasamples);
+                          new_extrasamples);
             goto bad;
         }
         if (old_extrasamples > 0 && tif->tif_dir.td_sampleinfo)
@@ -7472,13 +7486,14 @@ int TIFFReadDirectory(TIFF *tif)
         /* Fill additional extra sample info with allowed values
          * (EXTRASAMPLE_UNSPECIFIED=0). */
         memset(new_sampleinfo + old_extrasamples, 0,
-               ((size_t)tif->tif_dir.td_extrasamples - old_extrasamples) *
+               ((size_t)new_extrasamples - old_extrasamples) *
                    sizeof(uint16_t));
         if (tif->tif_dir.td_sampleinfo)
         {
             _TIFFfreeExt(tif, tif->tif_dir.td_sampleinfo);
         }
         tif->tif_dir.td_sampleinfo = new_sampleinfo;
+        tif->tif_dir.td_extrasamples = new_extrasamples;
     }
     /*
      * OJPEG hack:
@@ -7866,6 +7881,8 @@ int TIFFReadCustomDirectory(TIFF *tif, toff_t diroff,
         (TIFFEntryOffsetAndLength *)_TIFFmallocExt(
             tif,
             (tmsize_t)dircount * (tmsize_t)sizeof(TIFFEntryOffsetAndLength));
+    tif->tif_dir.td_dirdatasize_Nalloc =
+        tif->tif_dir.td_dirdatasize_offsets != NULL ? dircount : 0;
     if (tif->tif_dir.td_dirdatasize_offsets == NULL)
     {
         TIFFErrorExtR(
@@ -8169,6 +8186,7 @@ static int EstimateStripByteCounts(TIFF *tif, TIFFDirEntry *dir,
     {
         return -1;
     }
+    _TIFFSetStrileArrayCapacity(td, td->td_stripoffset_p, td->td_nstrips);
 
     if (td->td_compression != COMPRESSION_NONE)
     {
@@ -11133,6 +11151,7 @@ static void allocChoppedUpStripArrays(TIFF *tif, uint32_t nstrips,
     _TIFFfreeExt(tif, td->td_stripoffset_p);
     td->td_stripbytecount_p = newcounts;
     td->td_stripoffset_p = newoffsets;
+    td->td_stripoffsetbyteallocsize = nstrips;
 #ifdef STRIPBYTECOUNTSORTED_UNUSED
     td->td_stripbytecountsorted = 1;
 #endif
@@ -11965,12 +11984,24 @@ static int _TIFFFillStrilesInternal(TIFF *tif, int loadStripByteCount)
     {
         return_value = 0;
     }
-
-    if (loadStripByteCount &&
-        !TIFFFetchStripThing(tif, &(td->td_stripbytecount_entry),
-                             td->td_nstrips, &td->td_stripbytecount_p))
+    else
     {
-        return_value = 0;
+        _TIFFSetStrileArrayCapacity(td, td->td_stripbytecount_p,
+                                    td->td_nstrips);
+    }
+
+    if (loadStripByteCount)
+    {
+        if (!TIFFFetchStripThing(tif, &(td->td_stripbytecount_entry),
+                                 td->td_nstrips, &td->td_stripbytecount_p))
+        {
+            return_value = 0;
+        }
+        else
+        {
+            _TIFFSetStrileArrayCapacity(td, td->td_stripoffset_p,
+                                        td->td_nstrips);
+        }
     }
 
     _TIFFmemset(&(td->td_stripoffset_entry), 0, sizeof(TIFFDirEntry));

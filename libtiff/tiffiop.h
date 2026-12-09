@@ -707,7 +707,7 @@ struct tiff
      * tif_unmapproc by TIFFCleanup() only while TIFF_MAPPED is set, so clearing
      * that flag (as TIFFInitJBIG() does) leaves the view unreleased.
      */
-    uint8_t *tif_base;
+    uint8_t *tif_base TIFF_COUNTED_BY_OR_NULL(tif_size);
     /** @brief Mapped-file region length in bytes. */
     tmsize_t tif_size;
     /** @brief Client callback providing a mapped-file view. */
@@ -737,7 +737,7 @@ struct tiff
      * @brief Owned sorted array of field pointers; descriptors have mixed
      * ownership.
      */
-    TIFFField **tif_fields;
+    TIFFField **tif_fields TIFF_COUNTED_BY_OR_NULL(tif_nfields);
     /** @brief Number of entries in tif_fields. */
     size_t tif_nfields;
     /**
@@ -755,7 +755,7 @@ struct tiff
     /* Backward compatibility stuff. We need these two fields for
      * setting up an old tag extension scheme. */
     /** @brief Owned array of legacy field-registration batches. */
-    TIFFFieldArray *tif_fieldscompat;
+    TIFFFieldArray *tif_fieldscompat TIFF_COUNTED_BY_OR_NULL(tif_nfieldscompat);
     /** @brief Number of entries in tif_fieldscompat. */
     size_t tif_nfieldscompat;
     /* Error handler support */

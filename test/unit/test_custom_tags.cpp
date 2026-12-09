@@ -1471,6 +1471,36 @@ TEST_F(SignedTags, BigTiffRoundTrip)
     EXPECT_TRUE(cap_.warnings().empty());
 }
 
+TEST_F(SignedTags, RejectedReplacementRemovesOnlyThatTag)
+{
+    /* Replacing a stored IFD8 tag, which is not the last custom value, with
+     * a value that ClassicTIFF cannot hold removes that tag and keeps the
+     * later ones, for a single value and for an array. */
+    ExtenderGuard guard(signedTagsExtender, &g_signedParent);
+    TiffPtr tif = adopt(mem_.open("w", cap_.options()));
+    ASSERT_NE(tif, nullptr);
+    TIFF *t = tif.get();
+
+    ASSERT_EQ(TIFFSetField(t, IFD8_Max64, (uint64_t)UINT32_MAX), 1);
+    ASSERT_EQ(TIFFSetField(t, C16_IFD8_Max64, countOf(kU64_32), &kU64_32), 1);
+    ASSERT_EQ(TIFFSetField(t, UINT64_Max32, (uint64_t)5), 1);
+    ASSERT_EQ(TIFFSetField(t, SINT32, kS32[0]), 1);
+
+    EXPECT_EQ(TIFFSetField(t, IFD8_Max64, kU64MaxIfdTest), 0);
+    EXPECT_EQ(TIFFSetField(t, C16_IFD8_Max64, countOf(kU64), &kU64), 0);
+
+    uint64_t u64 = 0;
+    EXPECT_EQ(TIFFGetField(t, IFD8_Max64, &u64), 0);
+    uint16_t count = 0;
+    const uint64_t *u64p = nullptr;
+    EXPECT_EQ(TIFFGetField(t, C16_IFD8_Max64, &count, &u64p), 0);
+    ASSERT_EQ(TIFFGetField(t, UINT64_Max32, &u64), 1);
+    EXPECT_EQ(u64, 5u);
+    int32_t s32 = 0;
+    ASSERT_EQ(TIFFGetField(t, SINT32, &s32), 1);
+    EXPECT_EQ(s32, kS32[0]);
+}
+
 TEST_F(SignedTags, IgnoredTagsAreNotRead)
 {
     /* LibTIFF can be prevented from reading unknown tags present in the

@@ -772,7 +772,9 @@ int _TIFFMergeFields(TIFF *tif, const TIFFField info[], uint32_t n)
         /* only add definitions that aren't already present */
         if (!fip)
         {
-            tif->tif_fields[tif->tif_nfields] = (TIFFField *)(info + i);
+            /* Append through tif_newfields, which has room for n more
+             * entries: tif_fields is bounded by tif_nfields. */
+            tif_newfields[tif->tif_nfields] = (TIFFField *)(info + i);
             tif->tif_nfields++;
         }
     }

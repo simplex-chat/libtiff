@@ -1686,7 +1686,7 @@ badvalueifd8long8:
 {
     /* Error message issued already above. */
     TIFFTagValue *tv2 = NULL;
-    int iCustom2, iC2;
+    int iCustom2;
     /* Find the existing entry for this custom value. */
     for (iCustom2 = 0; iCustom2 < td->td_customValueCount; iCustom2++)
     {
@@ -1706,11 +1706,7 @@ badvalueifd8long8:
         }
         /* Shorten list and close gap in customValues list.
          * Re-allocation of td_customValues not necessary here. */
-        td->td_customValueCount--;
-        for (iC2 = iCustom2; iC2 < td->td_customValueCount; iC2++)
-        {
-            td->td_customValues[iC2] = td->td_customValues[iC2 + 1];
-        }
+        removeCustomValue(td, iCustom2);
     }
     else
     {
@@ -2372,6 +2368,15 @@ void _TIFFResetTifDirAndInitStrileCounters(TIFFDirectory *td)
     td->td_tilesize = (tmsize_t)-1; /* invalidate tilezize */
 }
 
+void _TIFFSetStrileArrayCapacity(TIFFDirectory *td, const uint64_t *other,
+                                 uint32_t n)
+{
+    if (other == NULL || td->td_stripoffsetbyteallocsize > n)
+    {
+        td->td_stripoffsetbyteallocsize = n;
+    }
+}
+
 /*
  * Release storage associated with a directory.
  */
@@ -2426,6 +2431,7 @@ void TIFFFreeDirectory(TIFF *tif)
         _TIFFfreeExt(tif, tif->tif_dir.td_dirdatasize_offsets);
         tif->tif_dir.td_dirdatasize_offsets = NULL;
         tif->tif_dir.td_dirdatasize_Noffsets = 0;
+        tif->tif_dir.td_dirdatasize_Nalloc = 0;
     }
     tif->tif_dir.td_iswrittentofile = FALSE;
     /* Note: tif->tif_dir structure is set to zero in TIFFDefaultDirectory() */

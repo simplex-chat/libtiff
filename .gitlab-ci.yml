@@ -173,8 +173,9 @@ linux-fuzzers:
     - sh build/gitlab-ci-fuzz
 
 # Run the whole test suite under AddressSanitizer and
-# UndefinedBehaviorSanitizer, in the Debug and Release builds.  Any report
-# fails the job (see the "sanitize" variant in build/gitlab-ci).
+# UndefinedBehaviorSanitizer, in the Debug and Release builds, with the
+# counted_by annotations enabled for bounds checking.  Any report fails the
+# job (see the "sanitize" variant in build/gitlab-ci).
 linux-sanitizers:
   stage: build
   rules:

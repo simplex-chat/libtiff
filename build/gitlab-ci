@@ -161,8 +161,9 @@ cmake_build()
         # The C code is also checked for unsigned wrap-around, which is
         # defined but usually a bug in sizes and offsets.  The C++ tests
         # are not: the C++ standard library headers do not pass these
-        # checks.
-        opts2=""
+        # checks.  The counted_by annotations are enabled, so that
+        # -fsanitize=bounds also checks indexing of the annotated arrays.
+        opts2="-Dtiff-counted-by=ON"
         sanitize="-fsanitize=address,undefined,float-divide-by-zero -fno-sanitize-recover=all -fno-omit-frame-pointer"
         CFLAGS="$sanitize -fsanitize=unsigned-integer-overflow,unsigned-shift-base ${CFLAGS:-}"
         CXXFLAGS="$sanitize ${CXXFLAGS:-}"

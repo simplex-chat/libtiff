@@ -879,8 +879,14 @@ int TIFFSetupStrips(TIFF *tif)
         tif, td->td_nstrips, sizeof(uint64_t), "for \"StripByteCounts\" array");
     if (td->td_stripoffset_p == NULL || td->td_stripbytecount_p == NULL)
     {
+        /* The capacity of the array that was allocated, if any. */
+        td->td_stripoffsetbyteallocsize =
+            td->td_stripoffset_p == NULL && td->td_stripbytecount_p == NULL
+                ? 0
+                : td->td_nstrips;
         return (0);
     }
+    td->td_stripoffsetbyteallocsize = td->td_nstrips;
     /*
      * Place data at the end-of-file
      * (by setting offsets to zero).
@@ -1114,6 +1120,7 @@ static int TIFFGrowStrips(TIFF *tif, uint32_t delta, const char *module)
     }
     if (new_stripoffset == NULL || new_stripbytecount == NULL)
     {
+        /* td_stripoffsetbyteallocsize still bounds the array not grown. */
         td->td_nstrips = 0;
         TIFFErrorExtR(tif, module, "No space to expand strip arrays");
         return (0);
@@ -1123,6 +1130,7 @@ static int TIFFGrowStrips(TIFF *tif, uint32_t delta, const char *module)
     _TIFFmemset(td->td_stripbytecount_p + td->td_nstrips, 0,
                 (tmsize_t)delta * (tmsize_t)sizeof(uint64_t));
     td->td_nstrips += delta;
+    td->td_stripoffsetbyteallocsize = td->td_nstrips;
     tif->tif_flags |= TIFF_DIRTYDIRECT;
 
     return (1);
