@@ -537,9 +537,13 @@ typedef struct jpeg_error_mgr tiff_jpeg_error_mgr;
  * @ingroup libtiff_private_jpeg
  *
  * The dependency context union must be first so callbacks can cast it to
- * JPEGState. Outer state and table storage use Ext allocation; dependency
- * pool storage belongs to libjpeg. Keep the handle and all installed
- * callbacks live until cleanup; longjmp frames are strictly synchronous.
+ * JPEGState. The structure is allocated, so a pointer to its first member
+ * is aligned for JPEGState, which can need more alignment than the
+ * dependency contexts: on 64-bit Windows, jmp_buf is 16-byte aligned. The
+ * callbacks therefore convert with TIFF_ALIGNED_CAST(). Outer state and table
+ * storage use Ext allocation; dependency pool storage belongs to libjpeg. Keep
+ * the handle and all installed callbacks live until cleanup; longjmp frames are
+ * strictly synchronous.
  */
 typedef struct
 {
@@ -694,7 +698,8 @@ static const TIFFField jpegFields[] = {
  */
 static void TIFFjpeg_error_exit(j_common_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo; /* NB: cinfo assumed first */
+    JPEGState *sp =
+        TIFF_ALIGNED_CAST(JPEGState *, cinfo); /* NB: cinfo assumed first */
     char buffer[JMSG_LENGTH_MAX];
 
     (*cinfo->err->format_message)(cinfo, buffer);
@@ -725,7 +730,8 @@ static void TIFFjpeg_output_message(j_common_ptr cinfo)
     char buffer[JMSG_LENGTH_MAX];
 
     (*cinfo->err->format_message)(cinfo, buffer);
-    TIFFWarningExtR(((JPEGState *)cinfo)->tif, "JPEGLib", "%s", buffer);
+    TIFFWarningExtR((TIFF_ALIGNED_CAST(JPEGState *, cinfo))->tif, "JPEGLib",
+                    "%s", buffer);
 }
 
 /* Avoid the risk of denial-of-service on crafted JPEGs with an insane */
@@ -748,14 +754,16 @@ static void TIFFjpeg_output_message(j_common_ptr cinfo)
  */
 static void TIFFjpeg_progress_monitor(j_common_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo; /* NB: cinfo assumed first */
+    JPEGState *sp =
+        TIFF_ALIGNED_CAST(JPEGState *, cinfo); /* NB: cinfo assumed first */
     if (cinfo->is_decompressor)
     {
         const int scan_no = ((j_decompress_ptr)cinfo)->input_scan_number;
         if (scan_no >= sp->otherSettings.max_allowed_scan_number)
         {
             TIFFErrorExtR(
-                ((JPEGState *)cinfo)->tif, "TIFFjpeg_progress_monitor",
+                (TIFF_ALIGNED_CAST(JPEGState *, cinfo))->tif,
+                "TIFFjpeg_progress_monitor",
                 "Scan number %d exceeds maximum scans (%d). This limit "
                 "can be raised through the "
                 "LIBTIFF_JPEG_MAX_ALLOWED_SCAN_NUMBER "
@@ -1517,7 +1525,7 @@ static JSAMPARRAY TIFFjpeg_alloc_sarray(JPEGState *sp, int pool_id,
  */
 static void std_init_destination(j_compress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
     TIFF *tif = sp->tif;
 
     sp->dest.next_output_byte = (JOCTET *)tif->tif_rawdata;
@@ -1539,7 +1547,7 @@ static void std_init_destination(j_compress_ptr cinfo)
  */
 static boolean std_empty_output_buffer(j_compress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
     TIFF *tif = sp->tif;
 
     /* the entire buffer has been filled */
@@ -1581,7 +1589,7 @@ static boolean std_empty_output_buffer(j_compress_ptr cinfo)
  */
 static void std_term_destination(j_compress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
     TIFF *tif = sp->tif;
 
     tif->tif_rawcp = (uint8_t *)sp->dest.next_output_byte;
@@ -1629,7 +1637,7 @@ static void TIFFjpeg_data_dest(JPEGState *sp, TIFF *tif)
  */
 static void tables_init_destination(j_compress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
 
     /* while building, otherSettings.jpegtables_length is allocated buffer size
      */
@@ -1654,7 +1662,7 @@ static void tables_init_destination(j_compress_ptr cinfo)
  */
 static boolean tables_empty_output_buffer(j_compress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
     void *newbuf;
 
     /* the entire buffer has been filled; enlarge it by 1000 bytes */
@@ -1687,7 +1695,7 @@ static boolean tables_empty_output_buffer(j_compress_ptr cinfo)
  */
 static void tables_term_destination(j_compress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
 
     /* set tables length to number of bytes actually emitted */
     sp->otherSettings.jpegtables_length -= (uint32_t)sp->dest.free_in_buffer;
@@ -1755,7 +1763,7 @@ static int TIFFjpeg_tables_dest(JPEGState *sp, TIFF *tif)
  */
 static void std_init_source(j_decompress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
     TIFF *tif = sp->tif;
 
     sp->src.next_input_byte = (const JOCTET *)tif->tif_rawdata;
@@ -1778,7 +1786,7 @@ static void std_init_source(j_decompress_ptr cinfo)
  */
 static boolean std_fill_input_buffer(j_decompress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
     static const JOCTET dummy_EOI[2] = {0xFF, JPEG_EOI};
 
 #ifdef IPPJ_HUFF
@@ -1828,7 +1836,7 @@ static boolean std_fill_input_buffer(j_decompress_ptr cinfo)
  */
 static void std_skip_input_data(j_decompress_ptr cinfo, long num_bytes)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
 
     if (num_bytes > 0)
     {
@@ -1901,7 +1909,7 @@ static void TIFFjpeg_data_src(JPEGState *sp)
  */
 static void tables_init_source(j_decompress_ptr cinfo)
 {
-    JPEGState *sp = (JPEGState *)cinfo;
+    JPEGState *sp = TIFF_ALIGNED_CAST(JPEGState *, cinfo);
 
     sp->src.next_input_byte = (const JOCTET *)sp->otherSettings.jpegtables;
     sp->src.bytes_in_buffer = (size_t)sp->otherSettings.jpegtables_length;
@@ -4714,7 +4722,9 @@ static int JPEGEncode(TIFF *tif, uint8_t *buf, tmsize_t cc, uint16_t s)
                 bufptr[0] = (TIFF_JSAMPROW)(void *)buf;
             }
 #else
-            bufptr[0] = (TIFF_JSAMPROW)buf;
+            /* Only 8-bit data reaches here: 12-bit data is unpacked into
+             * line16 above. */
+            bufptr[0] = (TIFF_JSAMPROW)(void *)buf;
 #endif
         }
         if (TIFFjpeg_write_scanlines(sp, bufptr, 1) != 1)
@@ -5540,7 +5550,7 @@ int TIFFInitJPEG(TIFF *tif, int scheme)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(JPEGState));
+    tif->tif_data = _TIFFmallocExt(tif, sizeof(JPEGState));
 
     if (tif->tif_data == NULL)
     {

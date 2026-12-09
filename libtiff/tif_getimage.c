@@ -2718,7 +2718,9 @@ DECLAREContigPutFunc(put16bitbwtile)
     (void)y;
     for (; h > 0; --h)
     {
-        uint16_t *wp = (uint16_t *)pp;
+        /* The strip or tile buffer is allocated, and holds whole 16-bit
+         * samples, so the sample pointers are aligned. */
+        uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, pp);
 
         for (x = w; x > 0; --x)
         {
@@ -3064,7 +3066,9 @@ DECLAREContigPutFunc(putRGBUAcontig8bittile)
 DECLAREContigPutFunc(putRGBcontig16bittile)
 {
     int samplesperpixel = img->samplesperpixel;
-    uint16_t *wp = (uint16_t *)pp;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, pp);
     (void)y;
     const tmsize_t fromskewLocal =
         (tmsize_t)fromskew * (tmsize_t)samplesperpixel;
@@ -3117,7 +3121,9 @@ DECLAREContigPutFunc(putRGBcontig16bittile)
 DECLAREContigPutFunc(putRGBAAcontig16bittile)
 {
     int samplesperpixel = img->samplesperpixel;
-    uint16_t *wp = (uint16_t *)pp;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, pp);
     (void)y;
     const tmsize_t fromskewLocal =
         (tmsize_t)fromskew * (tmsize_t)samplesperpixel;
@@ -3170,7 +3176,9 @@ DECLAREContigPutFunc(putRGBAAcontig16bittile)
 DECLAREContigPutFunc(putRGBUAcontig16bittile)
 {
     int samplesperpixel = img->samplesperpixel;
-    uint16_t *wp = (uint16_t *)pp;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, pp);
     (void)y;
     const tmsize_t fromskewLocal =
         (tmsize_t)fromskew * (tmsize_t)samplesperpixel;
@@ -3570,9 +3578,11 @@ DECLARESepPutFunc(putRGBUAseparate8bittile)
  */
 DECLARESepPutFunc(putRGBseparate16bittile)
 {
-    uint16_t *wr = (uint16_t *)r;
-    uint16_t *wg = (uint16_t *)g;
-    uint16_t *wb = (uint16_t *)b;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wr = TIFF_ALIGNED_CAST(uint16_t *, r);
+    uint16_t *wg = TIFF_ALIGNED_CAST(uint16_t *, g);
+    uint16_t *wb = TIFF_ALIGNED_CAST(uint16_t *, b);
     (void)img;
     (void)y;
     (void)a;
@@ -3626,10 +3636,12 @@ DECLARESepPutFunc(putRGBseparate16bittile)
  */
 DECLARESepPutFunc(putRGBAAseparate16bittile)
 {
-    uint16_t *wr = (uint16_t *)r;
-    uint16_t *wg = (uint16_t *)g;
-    uint16_t *wb = (uint16_t *)b;
-    uint16_t *wa = (uint16_t *)a;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wr = TIFF_ALIGNED_CAST(uint16_t *, r);
+    uint16_t *wg = TIFF_ALIGNED_CAST(uint16_t *, g);
+    uint16_t *wb = TIFF_ALIGNED_CAST(uint16_t *, b);
+    uint16_t *wa = TIFF_ALIGNED_CAST(uint16_t *, a);
     (void)img;
     (void)y;
     for (; h > 0; --h)
@@ -3683,10 +3695,12 @@ DECLARESepPutFunc(putRGBAAseparate16bittile)
  */
 DECLARESepPutFunc(putRGBUAseparate16bittile)
 {
-    uint16_t *wr = (uint16_t *)r;
-    uint16_t *wg = (uint16_t *)g;
-    uint16_t *wb = (uint16_t *)b;
-    uint16_t *wa = (uint16_t *)a;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wr = TIFF_ALIGNED_CAST(uint16_t *, r);
+    uint16_t *wg = TIFF_ALIGNED_CAST(uint16_t *, g);
+    uint16_t *wb = TIFF_ALIGNED_CAST(uint16_t *, b);
+    uint16_t *wa = TIFF_ALIGNED_CAST(uint16_t *, a);
     (void)img;
     (void)y;
     for (; h > 0; --h)
@@ -3794,7 +3808,9 @@ DECLAREContigPutFunc(putcontig8bitCIELab16)
 {
     float X, Y, Z;
     uint32_t r, g, b;
-    uint16_t *wp = (uint16_t *)pp;
+    /* The strip or tile buffer is allocated, and holds whole 16-bit
+     * samples, so the sample pointers are aligned. */
+    uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, pp);
     (void)y;
     const tmsize_t fromskewLocal = (tmsize_t)fromskew * (tmsize_t)3;
     for (; h > 0; --h)

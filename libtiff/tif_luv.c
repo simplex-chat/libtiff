@@ -196,7 +196,7 @@ struct logLuvState
     /**
      * @brief Owned Ext aligned translation storage, released during cleanup.
      */
-    uint8_t *tbuf;
+    void *tbuf;
     /** @brief Translation capacity in pixels, not bytes. */
     tmsize_t tbuflen;
     /**
@@ -2559,8 +2559,8 @@ static int LogL16InitState(TIFF *tif)
     _TIFFfreeExt(tif, sp->tbuf);
     sp->tbuf = NULL;
     if (multiply_ms(tif, module, sp->tbuflen, (tmsize_t)sizeof(int16_t)) == 0 ||
-        (sp->tbuf = (uint8_t *)_TIFFmallocExt(
-             tif, sp->tbuflen * (tmsize_t)sizeof(int16_t))) == NULL)
+        (sp->tbuf = _TIFFmallocExt(tif, sp->tbuflen *
+                                            (tmsize_t)sizeof(int16_t))) == NULL)
     {
         TIFFErrorExtR(tif, module, "No space for SGILog translation buffer");
         return (0);
@@ -2717,7 +2717,7 @@ static int LogLuvInitState(TIFF *tif)
     sp->tbuf = NULL;
     if (multiply_ms(tif, module, sp->tbuflen, (tmsize_t)sizeof(uint32_t)) ==
             0 ||
-        (sp->tbuf = (uint8_t *)_TIFFmallocExt(
+        (sp->tbuf = _TIFFmallocExt(
              tif, sp->tbuflen * (tmsize_t)sizeof(uint32_t))) == NULL)
     {
         TIFFErrorExtR(tif, module, "No space for SGILog translation buffer");
@@ -3243,7 +3243,7 @@ int TIFFInitSGILog(TIFF *tif, int scheme)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(LogLuvState));
+    tif->tif_data = _TIFFmallocExt(tif, sizeof(LogLuvState));
     if (tif->tif_data == NULL)
     {
         goto bad;

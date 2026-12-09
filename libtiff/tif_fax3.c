@@ -839,7 +839,7 @@ void _TIFFFax3fillruns(unsigned char *buf, uint32_t *runs, uint32_t *erun,
                         {
                             *cp++ = 0x00;
                         }
-                        lp = (int64_t *)cp;
+                        lp = TIFF_ALIGNED_CAST(int64_t *, cp);
                         nw = (int32_t)((size_t)n / sizeof(int64_t));
                         n -= (int32_t)((size_t)nw * sizeof(int64_t));
                         do
@@ -889,7 +889,7 @@ void _TIFFFax3fillruns(unsigned char *buf, uint32_t *runs, uint32_t *erun,
                         {
                             *cp++ = 0xff;
                         }
-                        lp = (int64_t *)cp;
+                        lp = TIFF_ALIGNED_CAST(int64_t *, cp);
                         nw = (int32_t)((size_t)n / sizeof(int64_t));
                         n -= (int32_t)((size_t)nw * sizeof(int64_t));
                         do
@@ -1548,7 +1548,7 @@ static inline int32_t find0span(unsigned char *bp, int32_t bs, int32_t be)
             bits -= 8;
             bp++;
         }
-        lp = (int64_t *)bp;
+        lp = TIFF_ALIGNED_CAST(int64_t *, bp);
         while ((bits >= (int32_t)(size_t)(8 * sizeof(int64_t))) && (0 == *lp))
         {
             span += (int32_t)(size_t)(8 * sizeof(int64_t));
@@ -1642,7 +1642,7 @@ static inline int32_t find1span(unsigned char *bp, int32_t bs, int32_t be)
             bits -= 8;
             bp++;
         }
-        lp = (int64_t *)bp;
+        lp = TIFF_ALIGNED_CAST(int64_t *, bp);
         while ((bits >= (int32_t)(size_t)(8 * sizeof(int64_t))) &&
                (~((uint64_t)0) == (uint64_t)*lp))
         {
@@ -2415,7 +2415,7 @@ static int InitCCITTFax3(TIFF *tif)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(Fax3CodecState));
+    tif->tif_data = _TIFFmallocExt(tif, sizeof(Fax3CodecState));
 
     if (tif->tif_data == NULL)
     {

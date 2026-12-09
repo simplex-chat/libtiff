@@ -2184,29 +2184,31 @@ static int _TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
                     }
                     else
                     {
-                        char *val = (char *)tv->value;
+                        const void *val = tv->value;
                         assert(tv->count == 1);
                         switch (fip->field_type)
                         {
                             case TIFF_BYTE:
                             case TIFF_UNDEFINED:
-                                *va_arg(ap, uint8_t *) = *(uint8_t *)val;
+                                *va_arg(ap, uint8_t *) = *(const uint8_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_SBYTE:
-                                *va_arg(ap, int8_t *) = *(int8_t *)val;
+                                *va_arg(ap, int8_t *) = *(const int8_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_SHORT:
-                                *va_arg(ap, uint16_t *) = *(uint16_t *)val;
+                                *va_arg(ap, uint16_t *) =
+                                    *(const uint16_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_SSHORT:
-                                *va_arg(ap, int16_t *) = *(int16_t *)val;
+                                *va_arg(ap, int16_t *) = *(const int16_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_LONG:
-                                *va_arg(ap, uint32_t *) = *(uint32_t *)val;
+                                *va_arg(ap, uint32_t *) =
+                                    *(const uint32_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_IFD:
@@ -2214,25 +2216,28 @@ static int _TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
                                  * set_field_type. */
                                 if (TIFFFieldSetGetSize(fip) == 8)
                                 {
-                                    *va_arg(ap, uint64_t *) = *(uint64_t *)val;
+                                    *va_arg(ap, uint64_t *) =
+                                        *(const uint64_t *)val;
                                 }
                                 else
                                 {
-                                    *va_arg(ap, uint32_t *) = *(uint32_t *)val;
+                                    *va_arg(ap, uint32_t *) =
+                                        *(const uint32_t *)val;
                                 }
                                 ret_val = 1;
                                 break;
                             case TIFF_SLONG:
-                                *va_arg(ap, int32_t *) = *(int32_t *)val;
+                                *va_arg(ap, int32_t *) = *(const int32_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_LONG8:
                             case TIFF_IFD8:
-                                *va_arg(ap, uint64_t *) = *(uint64_t *)val;
+                                *va_arg(ap, uint64_t *) =
+                                    *(const uint64_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_SLONG8:
-                                *va_arg(ap, int64_t *) = *(int64_t *)val;
+                                *va_arg(ap, int64_t *) = *(const int64_t *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_RATIONAL:
@@ -2244,13 +2249,14 @@ static int _TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
                                 int tv_size = TIFFFieldSetGetSize(fip);
                                 if (tv_size == 8)
                                 {
-                                    *va_arg(ap, double *) = *(double *)val;
+                                    *va_arg(ap, double *) =
+                                        *(const double *)val;
                                     ret_val = 1;
                                 }
                                 else
                                 {
                                     /*-- default should be tv_size == 4  */
-                                    *va_arg(ap, float *) = *(float *)val;
+                                    *va_arg(ap, float *) = *(const float *)val;
                                     ret_val = 1;
                                     /*-- ToDo: After Testing, this should be
                                      * removed and tv_size==4 should be set as
@@ -2267,11 +2273,11 @@ static int _TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
                             }
                             break;
                             case TIFF_FLOAT:
-                                *va_arg(ap, float *) = *(float *)val;
+                                *va_arg(ap, float *) = *(const float *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_DOUBLE:
-                                *va_arg(ap, double *) = *(double *)val;
+                                *va_arg(ap, double *) = *(const double *)val;
                                 ret_val = 1;
                                 break;
                             case TIFF_NOTYPE:

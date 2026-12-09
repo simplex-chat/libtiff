@@ -498,13 +498,13 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
         int datatruncated;
         int datasizeoverflow;
 
-        tag = *(uint16_t *)dp;
+        memcpy(&tag, dp, sizeof(uint16_t));
         if (swabflag)
         {
             TIFFSwabShort(&tag);
         }
         dp += sizeof(uint16_t);
-        type = *(uint16_t *)dp;
+        memcpy(&type, dp, sizeof(uint16_t));
         dp += sizeof(uint16_t);
         if (swabflag)
         {
@@ -517,7 +517,7 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
         if (!bigtiff)
         {
             uint32_t count32;
-            count32 = *(uint32_t *)dp;
+            memcpy(&count32, dp, sizeof(uint32_t));
             if (swabflag)
             {
                 TIFFSwabLong(&count32);
@@ -555,7 +555,7 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
             {
                 uint32_t dataoffset32;
                 datafits = 0;
-                dataoffset32 = *(uint32_t *)dp;
+                memcpy(&dataoffset32, dp, sizeof(uint32_t));
                 if (swabflag)
                 {
                     TIFFSwabLong(&dataoffset32);
@@ -882,6 +882,9 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
 {
     const char *sep = "";
 
+    /* data is always an allocated copy of the values, so it is aligned:
+     * ReadDirectory() copies values stored in the entry into it too. */
+
     switch (type)
     {
         case TIFF_BYTE:
@@ -910,7 +913,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
             break;
         case TIFF_SHORT:
         {
-            uint16_t *wp = (uint16_t *)data;
+            uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, data);
             while (count > 0)
             {
                 count--;
@@ -921,7 +924,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_SSHORT:
         {
-            int16_t *wp = (int16_t *)data;
+            int16_t *wp = TIFF_ALIGNED_CAST(int16_t *, data);
             while (count > 0)
             {
                 count--;
@@ -940,7 +943,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_LONG:
         {
-            uint32_t *lp = (uint32_t *)data;
+            uint32_t *lp = TIFF_ALIGNED_CAST(uint32_t *, data);
             while (count > 0)
             {
                 count--;
@@ -951,7 +954,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_SLONG:
         {
-            int32_t *lp = (int32_t *)data;
+            int32_t *lp = TIFF_ALIGNED_CAST(int32_t *, data);
             while (count > 0)
             {
                 count--;
@@ -970,7 +973,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_LONG8:
         {
-            uint64_t *llp = (uint64_t *)data;
+            uint64_t *llp = TIFF_ALIGNED_CAST(uint64_t *, data);
             while (count > 0)
             {
                 count--;
@@ -984,7 +987,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_SLONG8:
         {
-            int64_t *llp = (int64_t *)data;
+            int64_t *llp = TIFF_ALIGNED_CAST(int64_t *, data);
             while (count > 0)
             {
                 count--;
@@ -998,7 +1001,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_RATIONAL:
         {
-            uint32_t *lp = (uint32_t *)data;
+            uint32_t *lp = TIFF_ALIGNED_CAST(uint32_t *, data);
             while (count > 0)
             {
                 count--;
@@ -1027,7 +1030,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_SRATIONAL:
         {
-            int32_t *lp = (int32_t *)data;
+            int32_t *lp = TIFF_ALIGNED_CAST(int32_t *, data);
             while (count > 0)
             {
                 count--;
@@ -1048,7 +1051,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_FLOAT:
         {
-            float *fp = (float *)data;
+            float *fp = TIFF_ALIGNED_CAST(float *, data);
             while (count > 0)
             {
                 count--;
@@ -1058,7 +1061,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_DOUBLE:
         {
-            double *dp = (double *)data;
+            double *dp = TIFF_ALIGNED_CAST(double *, data);
             while (count > 0)
             {
                 count--;
@@ -1068,7 +1071,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_IFD:
         {
-            uint32_t *lp = (uint32_t *)data;
+            uint32_t *lp = TIFF_ALIGNED_CAST(uint32_t *, data);
             while (count > 0)
             {
                 count--;
@@ -1079,7 +1082,7 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
         }
         case TIFF_IFD8:
         {
-            uint64_t *llp = (uint64_t *)data;
+            uint64_t *llp = TIFF_ALIGNED_CAST(uint64_t *, data);
             while (count > 0)
             {
                 count--;

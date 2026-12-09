@@ -2450,6 +2450,77 @@ void _TIFFNoPostDecode(TIFF *tif, uint8_t *buf, tmsize_t cc)
     (void)cc;
 }
 
+/*
+ * The post-decode byte swaps below receive the caller's buffer, whose
+ * alignment is not known, so they reverse the bytes of each sample directly
+ * instead of passing the buffer to TIFFSwabArrayOfShort() and the like as a
+ * typed array. Each sample width has its own loop, so that the compiler
+ * can vectorise it.
+ */
+
+/**
+ * @brief Reverse the byte order of each 16-bit sample of a byte buffer.
+ * @ingroup libtiff_private_image_transfers
+ *
+ * @param[in,out] buf Buffer of @p n samples; need not be aligned.
+ * @param[in] n Number of samples.
+ */
+static void TIFFSwabBytes16(uint8_t *buf, tmsize_t n)
+{
+    for (; n > 0; n--, buf += 2)
+    {
+        uint8_t t = buf[0];
+        buf[0] = buf[1];
+        buf[1] = t;
+    }
+}
+
+/**
+ * @brief Reverse the byte order of each 32-bit sample of a byte buffer.
+ * @ingroup libtiff_private_image_transfers
+ *
+ * @param[in,out] buf Buffer of @p n samples; need not be aligned.
+ * @param[in] n Number of samples.
+ */
+static void TIFFSwabBytes32(uint8_t *buf, tmsize_t n)
+{
+    for (; n > 0; n--, buf += 4)
+    {
+        uint8_t t = buf[0];
+        buf[0] = buf[3];
+        buf[3] = t;
+        t = buf[1];
+        buf[1] = buf[2];
+        buf[2] = t;
+    }
+}
+
+/**
+ * @brief Reverse the byte order of each 64-bit sample of a byte buffer.
+ * @ingroup libtiff_private_image_transfers
+ *
+ * @param[in,out] buf Buffer of @p n samples; need not be aligned.
+ * @param[in] n Number of samples.
+ */
+static void TIFFSwabBytes64(uint8_t *buf, tmsize_t n)
+{
+    for (; n > 0; n--, buf += 8)
+    {
+        uint8_t t = buf[0];
+        buf[0] = buf[7];
+        buf[7] = t;
+        t = buf[1];
+        buf[1] = buf[6];
+        buf[6] = t;
+        t = buf[2];
+        buf[2] = buf[5];
+        buf[5] = t;
+        t = buf[3];
+        buf[3] = buf[4];
+        buf[4] = t;
+    }
+}
+
 void _TIFFSwab16BitData(TIFF *tif, uint8_t *buf, tmsize_t cc)
 {
     if ((cc & 1) != 0)
@@ -2459,7 +2530,7 @@ void _TIFFSwab16BitData(TIFF *tif, uint8_t *buf, tmsize_t cc)
                         " is odd. Result might be incorrect",
                         cc);
     }
-    TIFFSwabArrayOfShort((uint16_t *)buf, cc / 2);
+    TIFFSwabBytes16(buf, cc / 2);
 }
 
 void _TIFFSwab24BitData(TIFF *tif, uint8_t *buf, tmsize_t cc)
@@ -2483,7 +2554,7 @@ void _TIFFSwab32BitData(TIFF *tif, uint8_t *buf, tmsize_t cc)
                         " is not a multiple of 4. Result might be incorrect",
                         cc);
     }
-    TIFFSwabArrayOfLong((uint32_t *)buf, cc / 4);
+    TIFFSwabBytes32(buf, cc / 4);
 }
 
 void _TIFFSwab64BitData(TIFF *tif, uint8_t *buf, tmsize_t cc)
@@ -2495,7 +2566,7 @@ void _TIFFSwab64BitData(TIFF *tif, uint8_t *buf, tmsize_t cc)
                         " is not a multiple of 8. Result might be incorrect",
                         cc);
     }
-    TIFFSwabArrayOfDouble((double *)buf, cc / 8);
+    TIFFSwabBytes64(buf, cc / 8);
 }
 
 /* Checks that the byte count passed to a byte-swapping postdecode function

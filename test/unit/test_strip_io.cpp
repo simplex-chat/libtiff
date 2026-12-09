@@ -2779,6 +2779,66 @@ TEST(PostdecodeLength, OddReadSizesFailCleanlyOn16BitData)
     EXPECT_EQ(memcmp(outbuf, kRow0, 8), 0);
 }
 
+/* The byte-swapping postdecode routines work on the caller's buffer, which
+ * need not be aligned for the sample type: read swapped 16-, 32- and 64-bit
+ * samples into a buffer at an odd address. */
+TEST(PostdecodeSwap, UnalignedCallerBufferIsSwapped)
+{
+    constexpr tmsize_t kBytes = 16;
+    for (const uint16_t bitspersample : {16, 32, 64})
+    {
+        SCOPED_TRACE(bitspersample);
+        const size_t sampleBytes = bitspersample / 8U;
+        uint8_t native[kBytes];
+        for (size_t i = 0; i < sizeof(native); i++)
+        {
+            native[i] = (uint8_t)(i + 1);
+        }
+        MemoryTiff mem;
+        ErrorCapture cap;
+        {
+            TiffPtr tif = adopt(mem.open(swappedWriteMode(), cap.options()));
+            ASSERT_NE(tif, nullptr);
+            TIFF *t = tif.get();
+            ASSERT_NO_FATAL_FAILURE(setPostdecodeFields(
+                t, (uint32_t)(kBytes / (tmsize_t)sampleBytes), 1,
+                bitspersample));
+            /* TIFFWriteEncodedStrip() byte-swaps the source in place. */
+            uint8_t strip[kBytes];
+            memcpy(strip, native, sizeof(strip));
+            ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, strip, kBytes), kBytes);
+        }
+
+        /* "r" maps the file; "rm" reads into the caller's buffer and then
+         * swaps it there. */
+        for (const char *mode : {"r", "rm"})
+        {
+            SCOPED_TRACE(mode);
+            TiffPtr tif = adopt(mem.open(mode, cap.options()));
+            ASSERT_NE(tif, nullptr);
+            TIFF *t = tif.get();
+
+            uint8_t raw[kBytes];
+            ASSERT_EQ(TIFFReadRawStrip(t, 0, raw, kBytes), kBytes);
+            ASSERT_EQ(raw[0], native[sampleBytes - 1])
+                << "the file is not in the opposite byte order";
+
+            uint64_t storage[(kBytes / 8) + 1];
+            uint8_t *odd = reinterpret_cast<uint8_t *>(storage) + 1;
+            memset(storage, 0, sizeof(storage));
+            ASSERT_EQ(TIFFReadEncodedStrip(t, 0, odd, kBytes), kBytes);
+            EXPECT_EQ(memcmp(odd, native, sizeof(native)), 0);
+
+            uint8_t input[kBytes];
+            memcpy(input, raw, sizeof(input));
+            memset(storage, 0, sizeof(storage));
+            ASSERT_EQ(TIFFReadFromUserBuffer(t, 0, input, kBytes, odd, kBytes),
+                      1);
+            EXPECT_EQ(memcmp(odd, native, sizeof(native)), 0);
+        }
+    }
+}
+
 TEST(PostdecodeLength, EveryPartialSampleLengthIsRejected)
 {
     /* Every nonzero remainder for the 24-, 32- and 64-bit swap widths,

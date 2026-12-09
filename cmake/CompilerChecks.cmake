@@ -140,12 +140,14 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
                 -Wframe-larger-than=65536
                 -Wflex-array-member-not-at-end
                 -Wimplicit-fallthrough
+                # GCC warns only for strict-alignment targets unless =strict.
+                -Wcast-align
+                -Wcast-align=strict
         )
     endif()
     if(broken-warnings)
         list(APPEND test_flags
                 -Wcast-qual
-                -Wcast-align
                 -Wpadded
                 -Wstack-usage=N
                 -Wunsafe-loop-optimizations)

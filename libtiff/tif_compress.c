@@ -304,8 +304,10 @@ typedef struct _codec
 {
     /** @brief Next older registered node, borrowed within the global list. */
     struct _codec *next;
-    /** @brief Descriptor stored inside this node allocation. */
+    /** @brief Descriptor returned to callers; points to @c storage. */
     TIFFCodec *info;
+    /** @brief Storage for the descriptor, followed by the copied name. */
+    TIFFCodec storage;
 } codec_t;
 /**
  * @brief Head the newest-first registered codec list.
@@ -341,15 +343,14 @@ TIFFCodec *TIFFRegisterCODEC(uint16_t scheme, const char *name,
                              TIFFInitMethod init)
 {
     size_t name_len = strlen(name) + 1;
-    codec_t *cd = (codec_t *)_TIFFmallocExt(
-        NULL,
-        (tmsize_t)(sizeof(codec_t) + sizeof(TIFFCodec)) + (tmsize_t)name_len);
+    codec_t *cd = (codec_t *)_TIFFmallocExt(NULL, (tmsize_t)sizeof(codec_t) +
+                                                      (tmsize_t)name_len);
 
     if (cd != NULL)
     {
         char *codec_name;
-        cd->info = (TIFFCodec *)((uint8_t *)cd + sizeof(codec_t));
-        codec_name = (char *)((uint8_t *)cd->info + sizeof(TIFFCodec));
+        cd->info = &cd->storage;
+        codec_name = (char *)(cd + 1);
         _TIFFmemcpy(codec_name, name, (tmsize_t)name_len);
         cd->info->name = codec_name;
         cd->info->scheme = scheme;

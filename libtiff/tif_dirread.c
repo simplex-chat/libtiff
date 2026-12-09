@@ -9079,40 +9079,50 @@ static uint16_t TIFFFetchDirectory(TIFF *tif, uint64_t diroff,
     }
     ma = (uint8_t *)origdir;
     mb = dir;
+    /* The entries are packed, so their fields are not aligned in origdir:
+     * copy each one into a local before swapping it. */
     for (n = 0; n < dircount16; n++)
     {
+        uint16_t value16;
         mb->tdir_ignore = FALSE;
+        memcpy(&value16, ma, sizeof(uint16_t));
         if (tif->tif_flags & TIFF_SWAB)
         {
-            TIFFSwabShort((uint16_t *)ma);
+            TIFFSwabShort(&value16);
         }
-        mb->tdir_tag = *(uint16_t *)ma;
+        mb->tdir_tag = value16;
         ma += sizeof(uint16_t);
+        memcpy(&value16, ma, sizeof(uint16_t));
         if (tif->tif_flags & TIFF_SWAB)
         {
-            TIFFSwabShort((uint16_t *)ma);
+            TIFFSwabShort(&value16);
         }
-        mb->tdir_type = *(uint16_t *)ma;
+        mb->tdir_type = value16;
         ma += sizeof(uint16_t);
         if (!(tif->tif_flags & TIFF_BIGTIFF))
         {
+            uint32_t value32;
+            memcpy(&value32, ma, sizeof(uint32_t));
             if (tif->tif_flags & TIFF_SWAB)
             {
-                TIFFSwabLong((uint32_t *)ma);
+                TIFFSwabLong(&value32);
             }
-            mb->tdir_count = (uint64_t)(*(uint32_t *)ma);
+            mb->tdir_count = (uint64_t)value32;
             ma += sizeof(uint32_t);
+            /* The offset is kept in file byte order. */
             mb->tdir_offset.toff_long8 = 0;
-            *(uint32_t *)(&mb->tdir_offset) = *(uint32_t *)ma;
+            memcpy(&mb->tdir_offset, ma, sizeof(uint32_t));
             ma += sizeof(uint32_t);
         }
         else
         {
+            uint64_t value64;
+            memcpy(&value64, ma, sizeof(uint64_t));
             if (tif->tif_flags & TIFF_SWAB)
             {
-                TIFFSwabLong8((uint64_t *)ma);
+                TIFFSwabLong8(&value64);
             }
-            mb->tdir_count = TIFFReadUInt64(ma);
+            mb->tdir_count = value64;
             ma += sizeof(uint64_t);
             mb->tdir_offset.toff_long8 = TIFFReadUInt64(ma);
             ma += sizeof(uint64_t);

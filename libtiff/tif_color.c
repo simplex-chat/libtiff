@@ -373,7 +373,10 @@ int TIFFYCbCrToRGBInit(TIFFYCbCrToRGB *ycbcr, float *luma, float *refBlackWhite)
         clamptab[i] = (TIFFRGBValue)i;
     }
     _TIFFmemset(clamptab + 256, 255, 2 * 256); /* v > 255 => 255 */
-    ycbcr->Cr_r_tab = (int *)(clamptab + (ptrdiff_t)(3 * 256));
+    /* The clamping table starts at a multiple of sizeof(long) from the
+     * start of the caller's allocation, and the int tables start 1024
+     * bytes after it, so they are aligned. */
+    ycbcr->Cr_r_tab = TIFF_ALIGNED_CAST(int *, clamptab + (ptrdiff_t)(3 * 256));
     ycbcr->Cb_b_tab = ycbcr->Cr_r_tab + 256;
     ycbcr->Cr_g_tab = (int32_t *)(ycbcr->Cb_b_tab + 256);
     ycbcr->Cb_g_tab = ycbcr->Cr_g_tab + 256;

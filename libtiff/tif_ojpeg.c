@@ -1078,7 +1078,7 @@ int TIFFInitOJPEG(TIFF *tif, int scheme)
     tif->tif_encodestrip = OJPEGEncode;
     tif->tif_encodetile = OJPEGEncode;
     tif->tif_cleanup = OJPEGCleanup;
-    tif->tif_data = (uint8_t *)sp;
+    tif->tif_data = sp;
     /* tif tag methods */
     sp->vgetparent = tif->tif_tagmethods.vgetfield;
     tif->tif_tagmethods.vgetfield = OJPEGVGetField;
@@ -2976,7 +2976,7 @@ static int OJPEGReadHeaderInfoSecStreamDqt(TIFF *tif)
                 TIFFErrorExtR(tif, module, "Out of memory");
                 return (0);
             }
-            *(uint32_t *)nb = na;
+            *TIFF_ALIGNED_CAST(uint32_t *, nb) = na;
             nb[sizeof(uint32_t)] = 255;
             nb[sizeof(uint32_t) + 1] = JPEG_MARKER_DQT;
             nb[sizeof(uint32_t) + 2] = 0;
@@ -3057,7 +3057,7 @@ static int OJPEGReadHeaderInfoSecStreamDht(TIFF *tif)
             TIFFErrorExtR(tif, module, "Out of memory");
             return (0);
         }
-        *(uint32_t *)nb = na;
+        *TIFF_ALIGNED_CAST(uint32_t *, nb) = na;
         nb[sizeof(uint32_t)] = 255;
         nb[sizeof(uint32_t) + 1] = JPEG_MARKER_DHT;
         nb[sizeof(uint32_t) + 2] = (uint8_t)(m >> 8);
@@ -3457,7 +3457,7 @@ static int OJPEGReadHeaderInfoSecTablesQTable(TIFF *tif)
                 TIFFErrorExtR(tif, module, "Out of memory");
                 return (0);
             }
-            *(uint32_t *)ob = oa;
+            *TIFF_ALIGNED_CAST(uint32_t *, ob) = oa;
             ob[sizeof(uint32_t)] = 255;
             ob[sizeof(uint32_t) + 1] = JPEG_MARKER_DQT;
             ob[sizeof(uint32_t) + 2] = 0;
@@ -3551,7 +3551,7 @@ static int OJPEGReadHeaderInfoSecTablesDcTable(TIFF *tif)
                 TIFFErrorExtR(tif, module, "Out of memory");
                 return (0);
             }
-            *(uint32_t *)rb = ra;
+            *TIFF_ALIGNED_CAST(uint32_t *, rb) = ra;
             rb[sizeof(uint32_t)] = 255;
             rb[sizeof(uint32_t) + 1] = JPEG_MARKER_DHT;
             rb[sizeof(uint32_t) + 2] = (uint8_t)((19 + q) >> 8);
@@ -3648,7 +3648,7 @@ static int OJPEGReadHeaderInfoSecTablesAcTable(TIFF *tif)
                 TIFFErrorExtR(tif, module, "Out of memory");
                 return (0);
             }
-            *(uint32_t *)rb = ra;
+            *TIFF_ALIGNED_CAST(uint32_t *, rb) = ra;
             rb[sizeof(uint32_t)] = 255;
             rb[sizeof(uint32_t) + 1] = JPEG_MARKER_DHT;
             rb[sizeof(uint32_t) + 2] = (uint8_t)((19 + q) >> 8);
@@ -4152,8 +4152,9 @@ static void OJPEGWriteStreamQTable(TIFF *tif, uint8_t table_index, void **mem,
     if (sp->qtable[table_index] != 0)
     {
         *mem = (void *)(sp->qtable[table_index] + sizeof(uint32_t));
-        *len = (uint32_t)(*((uint32_t *)sp->qtable[table_index]) -
-                          sizeof(uint32_t));
+        *len =
+            (uint32_t)(*TIFF_ALIGNED_CAST(uint32_t *, sp->qtable[table_index]) -
+                       sizeof(uint32_t));
     }
     sp->out_state = (OJPEGStateOutState)(sp->out_state + 1);
 }
@@ -4182,7 +4183,8 @@ static void OJPEGWriteStreamDcTable(TIFF *tif, uint8_t table_index, void **mem,
     if (sp->dctable[table_index] != 0)
     {
         *mem = (void *)(sp->dctable[table_index] + sizeof(uint32_t));
-        *len = (uint32_t)(*((uint32_t *)sp->dctable[table_index]) -
+        *len = (uint32_t)(*TIFF_ALIGNED_CAST(uint32_t *,
+                                             sp->dctable[table_index]) -
                           sizeof(uint32_t));
     }
     sp->out_state = (OJPEGStateOutState)(sp->out_state + 1);
@@ -4212,7 +4214,8 @@ static void OJPEGWriteStreamAcTable(TIFF *tif, uint8_t table_index, void **mem,
     if (sp->actable[table_index] != 0)
     {
         *mem = (void *)(sp->actable[table_index] + sizeof(uint32_t));
-        *len = (uint32_t)(*((uint32_t *)sp->actable[table_index]) -
+        *len = (uint32_t)(*TIFF_ALIGNED_CAST(uint32_t *,
+                                             sp->actable[table_index]) -
                           sizeof(uint32_t));
     }
     sp->out_state = (OJPEGStateOutState)(sp->out_state + 1);

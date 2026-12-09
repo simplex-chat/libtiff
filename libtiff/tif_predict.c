@@ -982,19 +982,22 @@ static int fpAcc(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 #if defined(__x86_64__) || (defined(_M_X64) && !defined(_M_ARM64EC))
     if (bps == 4)
     {
-        /* Optimization of general case */
+        /* Optimization of general case.  _mm_loadu_si128() and
+         * _mm_storeu_si128() accept unaligned addresses, but take __m128i
+         * pointers, so the byte pointers are converted through void *
+         * rather than with TIFF_ALIGNED_CAST(). */
         for (; count + 15 < wc; count += 16)
         {
             /* Interlace 4*16 byte values */
 
-            __m128i xmm0 =
-                _mm_loadu_si128((const __m128i *)(tmp + count + 3 * wc));
-            __m128i xmm1 =
-                _mm_loadu_si128((const __m128i *)(tmp + count + 2 * wc));
-            __m128i xmm2 =
-                _mm_loadu_si128((const __m128i *)(tmp + count + 1 * wc));
-            __m128i xmm3 =
-                _mm_loadu_si128((const __m128i *)(tmp + count + 0 * wc));
+            __m128i xmm0 = _mm_loadu_si128(
+                (const __m128i *)(const void *)(tmp + count + 3 * wc));
+            __m128i xmm1 = _mm_loadu_si128(
+                (const __m128i *)(const void *)(tmp + count + 2 * wc));
+            __m128i xmm2 = _mm_loadu_si128(
+                (const __m128i *)(const void *)(tmp + count + 1 * wc));
+            __m128i xmm3 = _mm_loadu_si128(
+                (const __m128i *)(const void *)(tmp + count + 0 * wc));
             /* (xmm0_0, xmm1_0, xmm0_1, xmm1_1, xmm0_2, xmm1_2, ...) */
             __m128i tmp0 = _mm_unpacklo_epi8(xmm0, xmm1);
             /* (xmm0_8, xmm1_8, xmm0_9, xmm1_9, xmm0_10, xmm1_10, ...) */
@@ -1009,10 +1012,10 @@ static int fpAcc(TIFF *tif, uint8_t *cp0, tmsize_t cc)
             __m128i tmp2_1 = _mm_unpackhi_epi16(tmp0, tmp2);
             __m128i tmp2_2 = _mm_unpacklo_epi16(tmp1, tmp3);
             __m128i tmp2_3 = _mm_unpackhi_epi16(tmp1, tmp3);
-            _mm_storeu_si128((__m128i *)(cp + 4 * count), tmp2_0);
-            _mm_storeu_si128((__m128i *)(cp + 4 * count + 16), tmp2_1);
-            _mm_storeu_si128((__m128i *)(cp + 4 * count + 32), tmp2_2);
-            _mm_storeu_si128((__m128i *)(cp + 4 * count + 48), tmp2_3);
+            _mm_storeu_si128((__m128i *)(void *)(cp + 4 * count), tmp2_0);
+            _mm_storeu_si128((__m128i *)(void *)(cp + 4 * count + 16), tmp2_1);
+            _mm_storeu_si128((__m128i *)(void *)(cp + 4 * count + 32), tmp2_2);
+            _mm_storeu_si128((__m128i *)(void *)(cp + 4 * count + 48), tmp2_3);
         }
     }
 #endif
@@ -1249,7 +1252,9 @@ static int horDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     TIFFPredictorState *sp = PredictorState(tif);
     tmsize_t stride = sp->stride;
-    uint16_t *wp = (uint16_t *)cp0;
+    /* cp0 is a row of the working copy that PredictorEncodeRow() or
+     * PredictorEncodeTile() allocates, and rows are whole samples. */
+    uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, cp0);
     tmsize_t wc = cc / 2;
 
     if ((cc % (2 * stride)) != 0)
@@ -1293,7 +1298,7 @@ static int horDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  */
 static int swabHorDiff16(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
-    uint16_t *wp = (uint16_t *)cp0;
+    uint16_t *wp = TIFF_ALIGNED_CAST(uint16_t *, cp0);
     tmsize_t wc = cc / 2;
 
     if (!horDiff16(tif, cp0, cc))
@@ -1327,7 +1332,9 @@ static int horDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     TIFFPredictorState *sp = PredictorState(tif);
     tmsize_t stride = sp->stride;
-    uint32_t *wp = (uint32_t *)cp0;
+    /* cp0 is a row of the working copy that PredictorEncodeRow() or
+     * PredictorEncodeTile() allocates, and rows are whole samples. */
+    uint32_t *wp = TIFF_ALIGNED_CAST(uint32_t *, cp0);
     tmsize_t wc = cc / 4;
 
     if ((cc % (4 * stride)) != 0)
@@ -1368,7 +1375,7 @@ static int horDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  */
 static int swabHorDiff32(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
-    uint32_t *wp = (uint32_t *)cp0;
+    uint32_t *wp = TIFF_ALIGNED_CAST(uint32_t *, cp0);
     tmsize_t wc = cc / 4;
 
     if (!horDiff32(tif, cp0, cc))
@@ -1402,7 +1409,9 @@ static int horDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
     TIFFPredictorState *sp = PredictorState(tif);
     tmsize_t stride = sp->stride;
-    uint64_t *wp = (uint64_t *)cp0;
+    /* cp0 is a row of the working copy that PredictorEncodeRow() or
+     * PredictorEncodeTile() allocates, and rows are whole samples. */
+    uint64_t *wp = TIFF_ALIGNED_CAST(uint64_t *, cp0);
     tmsize_t wc = cc / 8;
 
     if ((cc % (8 * stride)) != 0)
@@ -1443,7 +1452,7 @@ static int horDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
  */
 static int swabHorDiff64(TIFF *tif, uint8_t *cp0, tmsize_t cc)
 {
-    uint64_t *wp = (uint64_t *)cp0;
+    uint64_t *wp = TIFF_ALIGNED_CAST(uint64_t *, cp0);
     tmsize_t wc = cc / 8;
 
     if (!horDiff64(tif, cp0, cc))

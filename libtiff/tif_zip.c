@@ -1104,7 +1104,7 @@ int TIFFInitZIP(TIFF *tif, int scheme)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFcallocExt(tif, 1, sizeof(ZIPState));
+    tif->tif_data = _TIFFcallocExt(tif, 1, sizeof(ZIPState));
     if (tif->tif_data == NULL)
     {
         goto bad;

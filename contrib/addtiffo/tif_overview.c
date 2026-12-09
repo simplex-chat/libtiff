@@ -387,17 +387,23 @@ static void TIFF_GetSourceSamples(double *padfSamples, unsigned char *pabySrc,
             pabyData = pabySrc + (size_t)iYOff * (uint32_t)nLineOffset +
                        (size_t)iXOff * (uint32_t)nPixelOffset;
 
+            /* Samples are copied, as the offsets need not keep pabyData
+             * aligned for the sample type. */
             if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 1)
             {
                 padfSamples[iSample++] = *pabyData;
             }
             else if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 2)
             {
-                padfSamples[iSample++] = ((uint16_t *)pabyData)[0];
+                uint16_t v;
+                memcpy(&v, pabyData, sizeof(v));
+                padfSamples[iSample++] = v;
             }
             else if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 4)
             {
-                padfSamples[iSample++] = ((uint32_t *)pabyData)[0];
+                uint32_t v;
+                memcpy(&v, pabyData, sizeof(v));
+                padfSamples[iSample++] = v;
             }
             else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 1)
             {
@@ -405,19 +411,27 @@ static void TIFF_GetSourceSamples(double *padfSamples, unsigned char *pabySrc,
             }
             else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 2)
             {
-                padfSamples[iSample++] = ((int16_t *)pabyData)[0];
+                int16_t v;
+                memcpy(&v, pabyData, sizeof(v));
+                padfSamples[iSample++] = v;
             }
             else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 4)
             {
-                padfSamples[iSample++] = ((int32_t *)pabyData)[0];
+                int32_t v;
+                memcpy(&v, pabyData, sizeof(v));
+                padfSamples[iSample++] = v;
             }
             else if (nSampleFormat == SAMPLEFORMAT_IEEEFP && nPixelBytes == 4)
             {
-                padfSamples[iSample++] = (double)((float *)pabyData)[0];
+                float v;
+                memcpy(&v, pabyData, sizeof(v));
+                padfSamples[iSample++] = (double)v;
             }
             else if (nSampleFormat == SAMPLEFORMAT_IEEEFP && nPixelBytes == 8)
             {
-                padfSamples[iSample++] = ((double *)pabyData)[0];
+                double v;
+                memcpy(&v, pabyData, sizeof(v));
+                padfSamples[iSample++] = v;
             }
             else
             {
@@ -437,17 +451,21 @@ static void TIFF_SetSample(unsigned char *pabyData, int nPixelBytes,
                            int nSampleFormat, double dfValue)
 
 {
+    /* Samples are copied, as pabyData need not be aligned for the sample
+     * type. */
     if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 1)
     {
         *pabyData = (unsigned char)MAX(0, MIN(255, dfValue));
     }
     else if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 2)
     {
-        *((uint16_t *)pabyData) = (uint16_t)MAX(0, MIN(65535, dfValue));
+        uint16_t v = (uint16_t)MAX(0, MIN(65535, dfValue));
+        memcpy(pabyData, &v, sizeof(v));
     }
     else if (nSampleFormat == SAMPLEFORMAT_UINT && nPixelBytes == 4)
     {
-        *((uint32_t *)pabyData) = (uint32_t)dfValue;
+        uint32_t v = (uint32_t)dfValue;
+        memcpy(pabyData, &v, sizeof(v));
     }
     else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 1)
     {
@@ -455,19 +473,23 @@ static void TIFF_SetSample(unsigned char *pabyData, int nPixelBytes,
     }
     else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 2)
     {
-        *((int16_t *)pabyData) = (int16_t)MAX(-32768, MIN(32767, dfValue));
+        int16_t v = (int16_t)MAX(-32768, MIN(32767, dfValue));
+        memcpy(pabyData, &v, sizeof(v));
     }
     else if (nSampleFormat == SAMPLEFORMAT_INT && nPixelBytes == 4)
     {
-        *((int32_t *)pabyData) = (int32_t)dfValue;
+        int32_t v = (int32_t)dfValue;
+        memcpy(pabyData, &v, sizeof(v));
     }
     else if (nSampleFormat == SAMPLEFORMAT_IEEEFP && nPixelBytes == 4)
     {
-        *((float *)pabyData) = (float)dfValue;
+        float v = (float)dfValue;
+        memcpy(pabyData, &v, sizeof(v));
     }
     else if (nSampleFormat == SAMPLEFORMAT_IEEEFP && nPixelBytes == 8)
     {
-        *((double *)pabyData) = dfValue;
+        double v = dfValue;
+        memcpy(pabyData, &v, sizeof(v));
     }
 }
 

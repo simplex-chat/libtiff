@@ -58,7 +58,7 @@ static int PackBitsPreEncode(TIFF *tif, uint16_t s)
 {
     (void)s;
 
-    tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(tmsize_t));
+    tif->tif_data = _TIFFmallocExt(tif, sizeof(tmsize_t));
     if (tif->tif_data == NULL)
     {
         return (0);

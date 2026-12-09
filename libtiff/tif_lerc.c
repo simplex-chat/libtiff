@@ -829,7 +829,8 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
                 {
                     if (sp->mask_buffer[i] == 0)
                     {
-                        ((float *)sp->uncompressed_buffer)[i] = nan_float32;
+                        TIFF_ALIGNED_CAST(float *, sp->uncompressed_buffer)
+                        [i] = nan_float32;
                     }
                 }
             }
@@ -840,7 +841,8 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
                 {
                     if (sp->mask_buffer[i] == 0)
                     {
-                        ((double *)sp->uncompressed_buffer)[i] = nan_float64;
+                        TIFF_ALIGNED_CAST(double *, sp->uncompressed_buffer)
+                        [i] = nan_float64;
                     }
                 }
             }
@@ -859,7 +861,8 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
                     {
                         if (sp->mask_buffer[i] == 0)
                         {
-                            ((float *)sp->uncompressed_buffer)[k] = nan_float32;
+                            TIFF_ALIGNED_CAST(float *, sp->uncompressed_buffer)
+                            [k] = nan_float32;
                         }
                         ++k;
                     }
@@ -874,8 +877,8 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
                     {
                         if (sp->mask_buffer[i] == 0)
                         {
-                            ((double *)sp->uncompressed_buffer)[k] =
-                                nan_float64;
+                            TIFF_ALIGNED_CAST(double *, sp->uncompressed_buffer)
+                            [k] = nan_float64;
                         }
                         ++k;
                     }
@@ -899,13 +902,15 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
                         if (sp->mask_buffer[i + (unsigned int)j * nb_pixels] ==
                             0)
                         {
-                            ((float *)sp->uncompressed_buffer)[k] = nan_float32;
+                            TIFF_ALIGNED_CAST(float *, sp->uncompressed_buffer)
+                            [k] = nan_float32;
                         }
                         else
                         {
-                            ((float *)sp->uncompressed_buffer)[k] =
-                                ((float *)sp->uncompressed_buffer_multiband)
-                                    [i + (unsigned int)j * nb_pixels];
+                            TIFF_ALIGNED_CAST(float *, sp->uncompressed_buffer)
+                            [k] = TIFF_ALIGNED_CAST(
+                                float *, sp->uncompressed_buffer_multiband)
+                                [i + (unsigned int)j * nb_pixels];
                         }
                         ++k;
                     }
@@ -921,14 +926,15 @@ static int LERCPreDecode(TIFF *tif, uint16_t s)
                         if (sp->mask_buffer[i + (unsigned int)j * nb_pixels] ==
                             0)
                         {
-                            ((double *)sp->uncompressed_buffer)[k] =
-                                nan_float64;
+                            TIFF_ALIGNED_CAST(double *, sp->uncompressed_buffer)
+                            [k] = nan_float64;
                         }
                         else
                         {
-                            ((double *)sp->uncompressed_buffer)[k] =
-                                ((double *)sp->uncompressed_buffer_multiband)
-                                    [i + (unsigned int)j * nb_pixels];
+                            TIFF_ALIGNED_CAST(double *, sp->uncompressed_buffer)
+                            [k] = TIFF_ALIGNED_CAST(
+                                double *, sp->uncompressed_buffer_multiband)
+                                [i + (unsigned int)j * nb_pixels];
                         }
                         ++k;
                     }
@@ -1243,7 +1249,8 @@ static int LERCPostEncode(TIFF *tif)
                     int count_nan = 0;
                     for (int j = 0; j < td->td_samplesperpixel; ++j)
                     {
-                        const float val = ((float *)sp->uncompressed_buffer)[k];
+                        const float val = TIFF_ALIGNED_CAST(
+                            float *, sp->uncompressed_buffer)[k];
                         ++k;
                         if (isnan(val))
                         {
@@ -1265,7 +1272,8 @@ static int LERCPostEncode(TIFF *tif)
             {
                 for (i = 0; i < nb_pixels; i++)
                 {
-                    const float val = ((float *)sp->uncompressed_buffer)[i];
+                    const float val =
+                        TIFF_ALIGNED_CAST(float *, sp->uncompressed_buffer)[i];
                     if (isnan(val))
                     {
                         use_mask = 1;
@@ -1284,8 +1292,8 @@ static int LERCPostEncode(TIFF *tif)
                     int count_nan = 0;
                     for (int j = 0; j < td->td_samplesperpixel; ++j)
                     {
-                        const double val =
-                            ((double *)sp->uncompressed_buffer)[k];
+                        const double val = TIFF_ALIGNED_CAST(
+                            double *, sp->uncompressed_buffer)[k];
                         ++k;
                         if (isnan(val))
                         {
@@ -1307,7 +1315,8 @@ static int LERCPostEncode(TIFF *tif)
             {
                 for (i = 0; i < nb_pixels; i++)
                 {
-                    const double val = ((double *)sp->uncompressed_buffer)[i];
+                    const double val =
+                        TIFF_ALIGNED_CAST(double *, sp->uncompressed_buffer)[i];
                     if (isnan(val))
                     {
                         use_mask = 1;
@@ -1355,10 +1364,11 @@ static int LERCPostEncode(TIFF *tif)
                     {
                         for (int j = 0; j < td->td_samplesperpixel; ++j)
                         {
-                            const float val =
-                                ((float *)sp->uncompressed_buffer)[k];
-                            ((float *)sp->uncompressed_buffer_multiband)
-                                [i + (unsigned int)j * nb_pixels] = val;
+                            const float val = TIFF_ALIGNED_CAST(
+                                float *, sp->uncompressed_buffer)[k];
+                            TIFF_ALIGNED_CAST(float *,
+                                              sp->uncompressed_buffer_multiband)
+                            [i + (unsigned int)j * nb_pixels] = val;
                             ++k;
                             sp->mask_buffer[i + (unsigned int)j * nb_pixels] =
                                 !isnan(val) ? 255 : 0;
@@ -1371,10 +1381,11 @@ static int LERCPostEncode(TIFF *tif)
                     {
                         for (int j = 0; j < td->td_samplesperpixel; ++j)
                         {
-                            const double val =
-                                ((double *)sp->uncompressed_buffer)[k];
-                            ((double *)sp->uncompressed_buffer_multiband)
-                                [i + (unsigned int)j * nb_pixels] = val;
+                            const double val = TIFF_ALIGNED_CAST(
+                                double *, sp->uncompressed_buffer)[k];
+                            TIFF_ALIGNED_CAST(double *,
+                                              sp->uncompressed_buffer_multiband)
+                            [i + (unsigned int)j * nb_pixels] = val;
                             ++k;
                             sp->mask_buffer[i + (unsigned int)j * nb_pixels] =
                                 !isnan(val) ? 255 : 0;
@@ -1395,9 +1406,9 @@ static int LERCPostEncode(TIFF *tif)
                 {
                     for (i = 0; i < nb_pixels; i++)
                     {
-                        const float val =
-                            ((float *)sp
-                                 ->uncompressed_buffer)[(size_t)i * dst_nbands];
+                        const float val = TIFF_ALIGNED_CAST(
+                            float *,
+                            sp->uncompressed_buffer)[(size_t)i * dst_nbands];
                         sp->mask_buffer[i] = !isnan(val) ? 255 : 0;
                     }
                 }
@@ -1405,9 +1416,9 @@ static int LERCPostEncode(TIFF *tif)
                 {
                     for (i = 0; i < nb_pixels; i++)
                     {
-                        const double val =
-                            ((double *)sp
-                                 ->uncompressed_buffer)[(size_t)i * dst_nbands];
+                        const double val = TIFF_ALIGNED_CAST(
+                            double *,
+                            sp->uncompressed_buffer)[(size_t)i * dst_nbands];
                         sp->mask_buffer[i] = !isnan(val) ? 255 : 0;
                     }
                 }
@@ -1418,7 +1429,8 @@ static int LERCPostEncode(TIFF *tif)
                 {
                     for (i = 0; i < nb_pixels; i++)
                     {
-                        const float val = ((float *)sp->uncompressed_buffer)[i];
+                        const float val = TIFF_ALIGNED_CAST(
+                            float *, sp->uncompressed_buffer)[i];
                         sp->mask_buffer[i] = !isnan(val) ? 255 : 0;
                     }
                 }
@@ -1426,8 +1438,8 @@ static int LERCPostEncode(TIFF *tif)
                 {
                     for (i = 0; i < nb_pixels; i++)
                     {
-                        const double val =
-                            ((double *)sp->uncompressed_buffer)[i];
+                        const double val = TIFF_ALIGNED_CAST(
+                            double *, sp->uncompressed_buffer)[i];
                         sp->mask_buffer[i] = !isnan(val) ? 255 : 0;
                     }
                 }
@@ -1944,7 +1956,7 @@ int TIFFInitLERC(TIFF *tif, int scheme)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFcallocExt(tif, 1, sizeof(LERCState));
+    tif->tif_data = _TIFFcallocExt(tif, 1, sizeof(LERCState));
     if (tif->tif_data == NULL)
     {
         goto bad;

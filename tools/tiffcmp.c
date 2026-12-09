@@ -528,7 +528,9 @@ static int ContigCompare(int sample, uint32_t row, unsigned char *p1,
         }
         case 16:
         {
-            uint16_t *pix1 = (uint16_t *)p1, *pix2 = (uint16_t *)p2;
+            /* p1 and p2 are the allocated scanline buffers. */
+            uint16_t *pix1 = TIFF_ALIGNED_CAST(uint16_t *, p1);
+            uint16_t *pix2 = TIFF_ALIGNED_CAST(uint16_t *, p2);
 
             for (pix = 0; pix < imagewidth; pix++)
             {
@@ -551,7 +553,9 @@ static int ContigCompare(int sample, uint32_t row, unsigned char *p1,
             if (sampleformat == SAMPLEFORMAT_UINT ||
                 sampleformat == SAMPLEFORMAT_INT)
             {
-                uint32_t *pix1 = (uint32_t *)p1, *pix2 = (uint32_t *)p2;
+                /* p1 and p2 are the allocated scanline buffers. */
+                uint32_t *pix1 = TIFF_ALIGNED_CAST(uint32_t *, p1);
+                uint32_t *pix2 = TIFF_ALIGNED_CAST(uint32_t *, p2);
 
                 for (pix = 0; pix < imagewidth; pix++)
                 {
@@ -573,8 +577,10 @@ static int ContigCompare(int sample, uint32_t row, unsigned char *p1,
             {
                 /* Compare the bit patterns, so that identical NaNs are
                  * equal and +0 and -0 differ, as the stored data do. */
-                const uint32_t *pix1 = (const uint32_t *)p1;
-                const uint32_t *pix2 = (const uint32_t *)p2;
+                const uint32_t *pix1 =
+                    TIFF_ALIGNED_CONST_CAST(const uint32_t *, p1);
+                const uint32_t *pix2 =
+                    TIFF_ALIGNED_CONST_CAST(const uint32_t *, p2);
 
                 for (pix = 0; pix < imagewidth; pix++)
                 {

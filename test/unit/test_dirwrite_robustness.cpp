@@ -1764,7 +1764,16 @@ TEST(DeferStrileWriting, AllConfigurations)
             const char *mode;
             int height;
         };
-        for (const Run &r : {Run{"w", 1}, {"w", 10}, {"w8", 1}, {"wD", 1}})
+        /* Both byte orders, so that one of them is swapped and
+         * _TIFFRewriteField() byte-swaps the entries it rewrites. */
+        for (const Run &r : {Run{"w", 1},
+                             {"w", 10},
+                             {"w8", 1},
+                             {"wD", 1},
+                             {"wl", 1},
+                             {"wb", 1},
+                             {"w8l", 1},
+                             {"w8b", 1}})
         {
             SCOPED_TRACE(std::string(r.mode) + " height " +
                          std::to_string(r.height));

@@ -2600,7 +2600,7 @@ int TIFFInitPixarLog(TIFF *tif, int scheme)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(PixarLogState));
+    tif->tif_data = _TIFFmallocExt(tif, sizeof(PixarLogState));
     if (tif->tif_data == NULL)
     {
         goto bad;

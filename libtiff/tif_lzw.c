@@ -311,7 +311,7 @@ static int LZWSetupDecode(TIFF *tif)
          * Allocate state block so tag methods have storage to record
          * values.
          */
-        tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(LZWCodecState));
+        tif->tif_data = _TIFFmallocExt(tif, sizeof(LZWCodecState));
         if (tif->tif_data == NULL)
         {
             TIFFErrorExtR(tif, module, "No space for LZW state block");
@@ -476,7 +476,10 @@ static int LZWPreDecode(TIFF *tif, uint16_t s)
 #define GetNextData(nextdata, bp) memcpy(&nextdata, bp, sizeof(nextdata))
 #elif SIZEOF_WORDTYPE == 8
 #if defined(_M_X64)
-#define GetNextData(nextdata, bp) nextdata = _byteswap_uint64(*(uint64_t *)(bp))
+/* bp can be at any byte of the input, so copy rather than dereference. */
+#define GetNextData(nextdata, bp)                                              \
+    memcpy(&(nextdata), bp, sizeof(nextdata));                                 \
+    (nextdata) = _byteswap_uint64(nextdata)
 #elif defined(__GNUC__)
 #define GetNextData(nextdata, bp)                                              \
     memcpy(&(nextdata), bp, sizeof(nextdata));                                 \
@@ -490,8 +493,10 @@ static int LZWPreDecode(TIFF *tif, uint16_t s)
 #endif
 #elif SIZEOF_WORDTYPE == 4
 #if defined(_M_X86)
+/* bp can be at any byte of the input, so copy rather than dereference. */
 #define GetNextData(nextdata, bp)                                              \
-    nextdata = _byteswap_ulong(*(unsigned long *)(bp))
+    memcpy(&(nextdata), bp, sizeof(nextdata));                                 \
+    (nextdata) = _byteswap_ulong(nextdata)
 #elif defined(__GNUC__)
 #define GetNextData(nextdata, bp)                                              \
     memcpy(&nextdata, bp, sizeof(nextdata));                                   \
@@ -1810,7 +1815,7 @@ int TIFFInitLZW(TIFF *tif, int scheme)
     /*
      * Allocate state block so tag methods have storage to record values.
      */
-    tif->tif_data = (uint8_t *)_TIFFmallocExt(tif, sizeof(LZWCodecState));
+    tif->tif_data = _TIFFmallocExt(tif, sizeof(LZWCodecState));
     if (tif->tif_data == NULL)
     {
         goto bad;
@@ -2044,8 +2049,8 @@ bad:
  * without a bounds check; does not advance bp. The portable variants
  * evaluate bp once per byte, and the memcpy/bswap variants expand to two
  * statements, so bp must be free of side effects and the macro must be used
- * inside braces. The _M_X64/_M_X86 variants dereference bp through a
- * wider pointer type, i.e. an unaligned load.
+ * inside braces. bp need not be aligned: every variant reads it one byte at
+ * a time or with memcpy(), never through a wider pointer.
  *
  * @param[in,out] nextdata Unsigned WordType lvalue that receives the word.
  * @param[in] bp Byte pointer to at least SIZEOF_WORDTYPE readable bytes.

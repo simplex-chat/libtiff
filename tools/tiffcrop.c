@@ -13091,7 +13091,8 @@ static int invertImage(uint16_t photometric, uint16_t spp, uint16_t bps,
     switch (bps)
     {
         case 32:
-            src_uint32 = (uint32_t *)src;
+            /* src is the allocated crop buffer. */
+            src_uint32 = TIFF_ALIGNED_CAST(uint32_t *, src);
             for (row = 0; row < length; row++)
             {
                 for (col = 0; col < width; col++)
@@ -13102,7 +13103,8 @@ static int invertImage(uint16_t photometric, uint16_t spp, uint16_t bps,
             }
             break;
         case 16:
-            src_uint16 = (uint16_t *)src;
+            /* src is the allocated crop buffer. */
+            src_uint16 = TIFF_ALIGNED_CAST(uint16_t *, src);
             for (row = 0; row < length; row++)
             {
                 for (col = 0; col < width; col++)
