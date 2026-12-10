@@ -140,6 +140,22 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
                 -Wframe-larger-than=65536
                 -Wflex-array-member-not-at-end
                 -Wimplicit-fallthrough
+                -Wpacked
+                -Winvalid-utf8
+                # GCC only: stricter levels of the warnings above, and of
+                # -Wuse-after-free from -Wall.  Level 5 of
+                # -Wimplicit-fallthrough accepts only the attribute
+                # (TIFF_FALLTHROUGH), not a comment.  -Wformat-truncation=2
+                # is not used: it assumes a float printed with %f can need
+                # over 300 characters, even when snprintf()'s result is
+                # checked.
+                -Wimplicit-fallthrough=5
+                -Wformat-overflow=2
+                -Wuse-after-free=3
+                -Wunused-const-variable=2
+                # GCC only: the same limit as -Wframe-larger-than, but also
+                # counting alloca() and variable-length arrays.
+                -Wstack-usage=65536
                 # GCC warns only for strict-alignment targets unless =strict.
                 -Wcast-align
                 -Wcast-align=strict
@@ -149,7 +165,6 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
     if(broken-warnings)
         list(APPEND test_flags
                 -Wpadded
-                -Wstack-usage=N
                 -Wunsafe-loop-optimizations)
     endif()
     if(fatal-warnings)
