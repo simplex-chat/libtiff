@@ -52,18 +52,18 @@
 #define EXIT_FAILURE 1
 #endif
 
-float defxres = 204.0f; /* default x resolution (pixels/inch) */
-float defyres = 98.0f;  /* default y resolution (lines/inch) */
-const float half = 0.5f;
-const float points = 72.0f;
-float pageWidth = 0;              /* image page width (inches) */
-float pageHeight = 0;             /* image page length (inches) */
-int scaleToPage = 0;              /* if true, scale raster to page dimensions */
-int totalPages = 0;               /* total # pages printed */
+static float defxres = 204.0f; /* default x resolution (pixels/inch) */
+static float defyres = 98.0f;  /* default y resolution (lines/inch) */
+static const float half = 0.5f;
+static const float points = 72.0f;
+static float pageWidth = 0;       /* image page width (inches) */
+static float pageHeight = 0;      /* image page length (inches) */
+static int scaleToPage = 0;       /* if true, scale raster to page dimensions */
+static int totalPages = 0;        /* total # pages printed */
 static int headerDone = 0;        /* the document header is written */
 static int status = EXIT_SUCCESS; /* the exit status */
-int row;                          /* current output row */
-int maxline = 512;                /* max output line of PostScript */
+static int row;                   /* current output row */
+static int maxline = 512;         /* max output line of PostScript */
 
 /*
  * Turn a bit-mapped scanline into the appropriate sequence
@@ -130,7 +130,8 @@ static void printruns(unsigned char *buf, uint32_t *runs, uint32_t *erun,
                     putchar('\n');
                     n = maxline;
                 }
-                putchar(colormode ? WBarr[l].black : WBarr[l].white), n--;
+                putchar(colormode ? WBarr[l].black : WBarr[l].white);
+                n--;
                 runlength -= WBarr[l].width;
             }
             else
@@ -182,7 +183,8 @@ static void printruns(unsigned char *buf, uint32_t *runs, uint32_t *erun,
                 putchar('\n');
                 n = maxline;
             }
-            putchar(svalue[t]), n--;
+            putchar(svalue[t]);
+            n--;
         }
     }
     printf(")s\n");
@@ -399,7 +401,7 @@ static int pcompar(const void *va, const void *vb)
     return ((int32_t)*pa - (int32_t)*pb);
 }
 
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 
 int main(int argc, char **argv)
 {
@@ -454,11 +456,9 @@ int main(int argc, char **argv)
             case 'h':
                 free(pages);
                 usage(EXIT_SUCCESS);
-                break;
             case '?':
                 free(pages);
                 usage(EXIT_FAILURE);
-                break;
             default:
                 break;
         }

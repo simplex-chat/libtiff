@@ -71,7 +71,7 @@ static uint8_t *thumbnail;
 static int cpIFD(TIFF *, TIFF *);
 static int generateThumbnail(TIFF *, TIFF *);
 static void initScale(void);
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 
 #if !HAVE_DECL_OPTARG
 extern char *optarg;
@@ -968,7 +968,7 @@ static int generateThumbnail(TIFF *in, TIFF *out)
     }
 }
 
-const char *usage_info[] = {
+static const char *usage_info[] = {
     /* NOLINTNEXTLINE(bugprone-suspicious-missing-comma): one entry */
     "Create a TIFF file with thumbnail images\n\n"
     "usage: thumbnail [options] input.tif output.tif",

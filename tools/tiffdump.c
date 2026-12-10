@@ -95,7 +95,7 @@ static const char srationalfmt[] = "%s%g";     /* SRATIONAL */
 static const char floatfmt[] = "%s%g";         /* FLOAT */
 static const char doublefmt[] = "%s%g";        /* DOUBLE */
 
-unsigned int hex_mode;
+static unsigned int hex_mode;
 
 static void dump(int, uint64_t);
 
@@ -103,6 +103,8 @@ static void dump(int, uint64_t);
 extern int optind;
 extern char *optarg;
 #endif
+
+static void usage(void) TIFF_ATTRIBUTE((__noreturn__));
 
 static void usage(void)
 {
@@ -177,9 +179,11 @@ int main(int argc, char *argv[])
 }
 
 static uint64_t ReadDirectory(int, unsigned, uint64_t);
-static void ReadError(const char *);
-static void Error(const char *, ...);
-static void Fatal(const char *, ...) TIFF_ATTRIBUTE((__noreturn__));
+static void ReadError(const char *) TIFF_ATTRIBUTE((__noreturn__));
+static void Error(const char *, ...)
+    TIFF_ATTRIBUTE((__format__(__printf__, 1, 2)));
+static void Fatal(const char *, ...) TIFF_ATTRIBUTE((__noreturn__))
+    TIFF_ATTRIBUTE((__format__(__printf__, 1, 2)));
 
 static void dump(int fd, uint64_t diroff)
 {
@@ -381,7 +385,6 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
         if (read(fd, (char *)&dircount, sizeof(uint16_t)) != sizeof(uint16_t))
         {
             ReadError("directory count");
-            goto done;
         }
         if (swabflag)
         {
@@ -395,7 +398,6 @@ static uint64_t ReadDirectory(int fd, unsigned int ix, uint64_t off)
         if (read(fd, (char *)&dircount64, sizeof(uint64_t)) != sizeof(uint64_t))
         {
             ReadError("directory count");
-            goto done;
         }
         if (swabflag)
         {
@@ -891,21 +893,24 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
             while (count > 0)
             {
                 count--;
-                fprintf(fd, bytefmt, sep, *data++), sep = " ";
+                fprintf(fd, bytefmt, sep, *data++);
+                sep = " ";
             }
             break;
         case TIFF_SBYTE:
             while (count > 0)
             {
                 count--;
-                fprintf(fd, sbytefmt, sep, *(char *)data++), sep = " ";
+                fprintf(fd, sbytefmt, sep, *(char *)data++);
+                sep = " ";
             }
             break;
         case TIFF_UNDEFINED:
             while (count > 0)
             {
                 count--;
-                fprintf(fd, bytefmt, sep, *data++), sep = " ";
+                fprintf(fd, bytefmt, sep, *data++);
+                sep = " ";
             }
             break;
         case TIFF_ASCII:
@@ -917,8 +922,8 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
             while (count > 0)
             {
                 count--;
-                fprintf(fd, hex_mode ? shortfmth : shortfmtd, sep, *wp++),
-                    sep = " ";
+                fprintf(fd, hex_mode ? shortfmth : shortfmtd, sep, *wp++);
+                sep = " ";
             }
             break;
         }
@@ -1055,7 +1060,8 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
             while (count > 0)
             {
                 count--;
-                fprintf(fd, floatfmt, sep, (double)*fp++), sep = " ";
+                fprintf(fd, floatfmt, sep, (double)*fp++);
+                sep = " ";
             }
             break;
         }
@@ -1065,7 +1071,8 @@ static void PrintData(FILE *fd, uint16_t type, uint32_t count,
             while (count > 0)
             {
                 count--;
-                fprintf(fd, doublefmt, sep, *dp++), sep = " ";
+                fprintf(fd, doublefmt, sep, *dp++);
+                sep = " ";
             }
             break;
         }
@@ -1104,21 +1111,12 @@ static void ReadError(const char *what)
 #include <stdarg.h>
 
 static void vError(FILE *fd, const char *fmt, va_list ap)
+    TIFF_ATTRIBUTE((__format__(__printf__, 2, 0)));
+
+static void vError(FILE *fd, const char *fmt, va_list ap)
 {
     fprintf(fd, "%s: ", curfile);
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#elif defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wformat-nonliteral"
-#endif
     vfprintf(fd, fmt, ap);
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#elif defined(__clang__)
-#pragma clang diagnostic pop
-#endif
     fprintf(fd, ".\n");
 }
 

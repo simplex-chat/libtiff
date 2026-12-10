@@ -47,7 +47,7 @@
 #define streq(a, b) (strcmp(a, b) == 0)
 #define strneq(a, b, n) (strncmp(a, b, n) == 0)
 
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 static void cpTags(TIFF *in, TIFF *out);
 
 static int checkcmap(int n, uint16_t *r, uint16_t *g, uint16_t *b)
@@ -120,11 +120,8 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }

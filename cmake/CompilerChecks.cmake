@@ -142,6 +142,13 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
                 -Wimplicit-fallthrough
                 -Wpacked
                 -Winvalid-utf8
+                -Wmissing-noreturn
+                -Wmissing-variable-declarations
+                # Clang only.
+                -Wcomma
+                -Wunreachable-code-break
+                -Wused-but-marked-unused
+                -Wextra-semi-stmt
                 # GCC only: stricter levels of the warnings above, and of
                 # -Wuse-after-free from -Wall.  Level 5 of
                 # -Wimplicit-fallthrough accepts only the attribute

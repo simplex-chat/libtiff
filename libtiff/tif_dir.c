@@ -2340,7 +2340,8 @@ int TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
  * @brief Release and clear one directory-owned allocation.
  * @ingroup libtiff_private_directory_navigation
  *
- * Source-local block macro capturing live tif and td variables. A NULL
+ * Source-local statement macro, expanding to a single do { } while (0)
+ * statement, that captures live tif and td variables. A NULL
  * member is ignored; otherwise uses _TIFFfreeExt() with tif and clears the
  * slot. The member selector is substituted three times; supply no side
  * effects and only a compatible owned pointer. Does not alter scalar
@@ -2351,13 +2352,14 @@ int TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
  * td_colormap[0].
  */
 #define CleanupField(member)                                                   \
+    do                                                                         \
     {                                                                          \
         if (td->member)                                                        \
         {                                                                      \
             _TIFFfreeExt(tif, td->member);                                     \
             td->member = 0;                                                    \
         }                                                                      \
-    }
+    } while (0)
 
 /*
  * Reset tif->tif_dir structure to zero and

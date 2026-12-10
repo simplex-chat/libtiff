@@ -53,11 +53,11 @@
     if (TIFFGetField(in, tag, &(v)))                                           \
     TIFFSetField(out, tag, (double)(v))
 
-uint32_t imagewidth;
-uint32_t imagelength;
-int threshold = 128;
+static uint32_t imagewidth;
+static uint32_t imagelength;
+static int threshold = 128;
 
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 
 /*
  * Floyd-Steinberg error propragation with threshold.
@@ -319,12 +319,8 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                /*NOTREACHED*/
-                break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }

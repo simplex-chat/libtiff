@@ -4039,7 +4039,7 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * @return An owned options object, or NULL if allocation fails. Release it
      * with TIFFOpenOptionsFree().
      */
-    extern TIFFOpenOptions *TIFFOpenOptionsAlloc(void);
+    extern TIFFOpenOptions *TIFFOpenOptionsAlloc(void) TIFF_ATTRIBUTE_MALLOC;
 
     /**
      * @brief Release an open-options object.

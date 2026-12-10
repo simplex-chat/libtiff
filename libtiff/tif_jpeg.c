@@ -697,6 +697,9 @@ static const TIFFField jpegFields[] = {
  * live JPEGState; callbacks are synchronous under its wrapper frame.
  */
 static void TIFFjpeg_error_exit(j_common_ptr cinfo)
+    TIFF_ATTRIBUTE((__noreturn__));
+
+static void TIFFjpeg_error_exit(j_common_ptr cinfo)
 {
     JPEGState *sp =
         TIFF_ALIGNED_CAST(JPEGState *, cinfo); /* NB: cinfo assumed first */
@@ -1380,6 +1383,7 @@ static TIFF_JSAMPLE JPEGReadPacked12Sample(const uint8_t *buf,
     return (TIFF_JSAMPLE)((p[0] << 4) | ((p[1] & 0xf0) >> 4));
 }
 
+#if defined(JPEG_LIB_MK1_OR_12BIT)
 /**
  * @brief Write one sample to TIFF packed twelve-bit bytes.
  * @ingroup libtiff_private_jpeg
@@ -1396,9 +1400,8 @@ static TIFF_JSAMPLE JPEGReadPacked12Sample(const uint8_t *buf,
  * paired-byte offset.
  * @param[in] sample Sample value; low twelve bits are stored.
  */
-static void TIFF_ATTRIBUTE((unused))
-    JPEGWritePacked12Sample(uint8_t *buf, tmsize_t sample_index,
-                            TIFF_JSAMPLE sample)
+static void JPEGWritePacked12Sample(uint8_t *buf, tmsize_t sample_index,
+                                    TIFF_JSAMPLE sample)
 {
     uint16_t v = (uint16_t)sample & 0x0fff;
     uint8_t *p = buf + (sample_index / 2) * 3;
@@ -1413,6 +1416,7 @@ static void TIFF_ATTRIBUTE((unused))
         p[1] = (uint8_t)((v & 0x0f) << 4);
     }
 }
+#endif /* defined(JPEG_LIB_MK1_OR_12BIT) */
 
 /**
  * @brief Finish dependency decompression after output rows.

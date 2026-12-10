@@ -856,10 +856,10 @@ int main(int argc, char *argv[])
 #define IN_QUOTE 2
 #define IN_OZONE 3
 
-int _p_state;     /* current state	 */
-unsigned _p_flag; /* option flag	 */
-char _p_curquote; /* current quote char */
-int _p_tokpos;    /* current token pos  */
+static int _p_state;     /* current state	 */
+static unsigned _p_flag; /* option flag	 */
+static char _p_curquote; /* current quote char */
+static int _p_tokpos;    /* current token pos  */
 
 /* routine to find character in string ... used only by "tokenizer" */
 

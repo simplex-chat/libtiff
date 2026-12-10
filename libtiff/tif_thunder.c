@@ -129,6 +129,7 @@ static const int threebitdeltas[8] = {0, 1, 2, 3, 0, -3, -2, -1};
  * @param[in] v Pixel value; only the low 4 bits are used.
  */
 #define SETPIXEL(op, v)                                                        \
+    do                                                                         \
     {                                                                          \
         lastpixel = (v) & 0xf;                                                 \
         if (npixels < maxpixels)                                               \
@@ -138,7 +139,7 @@ static const int threebitdeltas[8] = {0, 1, 2, 3, 0, -3, -2, -1};
             else                                                               \
                 (op)[0] = (uint8_t)(lastpixel << 4);                           \
         }                                                                      \
-    }
+    } while (0)
 
 /**
  * @brief Validate four-bit single-plane ThunderScan decoding.

@@ -185,13 +185,14 @@ static int _XTIFFVGetField(TIFF *tif, ttag_t tag, va_list ap)
 }
 
 #define CleanupField(member)                                                   \
+    do                                                                         \
     {                                                                          \
         if (xd->member)                                                        \
         {                                                                      \
             _TIFFfree(xd->member);                                             \
             xd->member = 0;                                                    \
         }                                                                      \
-    }
+    } while (0)
 /*
  * Release storage associated with a directory.
  */

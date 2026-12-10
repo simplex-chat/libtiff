@@ -894,7 +894,7 @@ extern int jpeg_read_raw_data_encap(OJPEGState *sp,
  * @param[in] tif Handle whose codec state identifies the active wrapper
  * frame.
  */
-extern void jpeg_encap_unwind(TIFF *tif);
+extern void jpeg_encap_unwind(TIFF *tif) TIFF_ATTRIBUTE((__noreturn__));
 #else
 /**
  * @brief Trap dependency fatal errors while attempting to create a
@@ -1013,19 +1013,21 @@ static int jpeg_read_raw_data_encap(OJPEGState *sp,
  * @param[in] tif Handle whose codec state identifies the active wrapper
  * frame.
  */
-static void jpeg_encap_unwind(TIFF *tif);
+static void jpeg_encap_unwind(TIFF *tif) TIFF_ATTRIBUTE((__noreturn__));
 #endif
 
 static void
 OJPEGLibjpegJpegErrorMgrOutputMessage(tiff_ojpeg_common_struct *cinfo);
-static void OJPEGLibjpegJpegErrorMgrErrorExit(tiff_ojpeg_common_struct *cinfo);
+static void OJPEGLibjpegJpegErrorMgrErrorExit(tiff_ojpeg_common_struct *cinfo)
+    TIFF_ATTRIBUTE((__noreturn__));
 static void
 OJPEGLibjpegJpegSourceMgrInitSource(tiff_ojpeg_decompress_struct *cinfo);
 static boolean
 OJPEGLibjpegJpegSourceMgrFillInputBuffer(tiff_ojpeg_decompress_struct *cinfo);
 static void
 OJPEGLibjpegJpegSourceMgrSkipInputData(tiff_ojpeg_decompress_struct *cinfo,
-                                       long num_bytes);
+                                       long num_bytes)
+    TIFF_ATTRIBUTE((__noreturn__));
 static boolean
 OJPEGLibjpegJpegSourceMgrResyncToRestart(tiff_ojpeg_decompress_struct *cinfo,
                                          int desired);

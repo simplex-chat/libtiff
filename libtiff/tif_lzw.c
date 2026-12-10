@@ -973,6 +973,7 @@ error_code:
  * strip is suppose to be terminated with CODE_EOI.
  */
 #define NextCode(_tif, _sp, _bp, _code, _get, dec_bitsleft)                    \
+    do                                                                         \
     {                                                                          \
         if ((dec_bitsleft) < (uint64_t)nbits)                                  \
         {                                                                      \
@@ -987,7 +988,7 @@ error_code:
             _get(_sp, _bp, _code);                                             \
             (dec_bitsleft) -= (uint64_t)nbits;                                 \
         }                                                                      \
-    }
+    } while (0)
 
 /*
  * Decode a "hunk of data" for old images.
@@ -1386,6 +1387,7 @@ static int LZWPreEncode(TIFF *tif, uint16_t s)
 }
 
 #define CALCRATIO(sp, rat)                                                     \
+    do                                                                         \
     {                                                                          \
         if (incount > 0x007fffff)                                              \
         { /* NB: shift will overflow */                                        \
@@ -1396,10 +1398,11 @@ static int LZWPreEncode(TIFF *tif, uint16_t s)
         {                                                                      \
             (rat) = (incount << 8) / outcount;                                 \
         }                                                                      \
-    }
+    } while (0)
 
 /* Explicit 0xff masking to make icc -check=conversions happy */
 #define PutNextCode(op, c)                                                     \
+    do                                                                         \
     {                                                                          \
         nextdata = (nextdata << nbits) | (c);                                  \
         nextbits += nbits;                                                     \
@@ -1411,7 +1414,7 @@ static int LZWPreEncode(TIFF *tif, uint16_t s)
             nextbits -= 8;                                                     \
         }                                                                      \
         outcount += nbits;                                                     \
-    }
+    } while (0)
 
 /*
  * Encode a chunk of pixels.

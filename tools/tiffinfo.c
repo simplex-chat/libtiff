@@ -54,7 +54,7 @@ static int showwords = 0;         /* show data as bytes/words */
 static int readdata = 0;          /* read data in file */
 static int stoponerr = 1;         /* stop on first read error */
 
-static void usage(int);
+static void usage(int) TIFF_ATTRIBUTE((__noreturn__));
 static void tiffinfo(TIFF *, uint16_t, long, int);
 
 #define DEFAULT_MAX_MALLOC (256 * 1024 * 1024)
@@ -210,15 +210,11 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                /*NOTREACHED*/
-                break;
             case 'W':
                 warn_about_unknown_tags = TRUE;
                 break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }

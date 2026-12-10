@@ -33,8 +33,8 @@
 #define WIDTH 512
 #define HEIGHT WIDTH
 
-char *programName;
-void Usage(void);
+static char *programName;
+void Usage(void) TIFF_ATTRIBUTE((__noreturn__));
 
 int main(int argc, char **argv)
 {

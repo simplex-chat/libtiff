@@ -46,11 +46,11 @@
 
 /* x% weighting -> fraction of full color */
 #define PCT(x) (((x) * 256 + 50) / 100)
-int RED = PCT(30);   /* 30% */
-int GREEN = PCT(59); /* 59% */
-int BLUE = PCT(11);  /* 11% */
+static int RED = PCT(30);   /* 30% */
+static int GREEN = PCT(59); /* 59% */
+static int BLUE = PCT(11);  /* 11% */
 
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 static int processCompressOptions(char *);
 
 static void compresscontig(unsigned char *out, unsigned char *rgb, uint32_t n)
@@ -182,12 +182,8 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                /*NOTREACHED*/
-                break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }

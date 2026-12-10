@@ -56,19 +56,19 @@
 #define TIFFhowmany8(x)                                                        \
     (((x) & 0x07) ? ((uint32_t)(x) >> 3) + 1 : (uint32_t)(x) >> 3)
 
-TIFF *faxTIFF;
-char *rowbuf;
-char *refbuf;
+static TIFF *faxTIFF;
+static char *rowbuf;
+static char *refbuf;
 
-uint32_t xsize = 1728;
-int verbose;
-int stretch;
-uint16_t badfaxrun;
-uint32_t badfaxlines;
-int compression_in;
+static uint32_t xsize = 1728;
+static int verbose;
+static int stretch;
+static uint16_t badfaxrun;
+static uint32_t badfaxlines;
+static int compression_in;
 
 int copyFaxFile(TIFF *tifin, TIFF *tifout);
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 
 /*
   Struct to carry client data.  Note that it does not appear that the client
@@ -223,11 +223,8 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }

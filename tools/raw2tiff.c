@@ -237,10 +237,8 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                break;
             case '?':
                 usage(EXIT_FAILURE);
-                break;
             default:
                 break;
         }
@@ -778,7 +776,8 @@ static int guessSize(int fd, TIFFDataType dtype, _TIFF_off_t hdr_size,
                     }
                     if (0 == memcmp(buf1, buf2, scanlinesize))
                     {
-                        *width = w, *length = h;
+                        *width = w;
+                        *length = h;
                     }
                     else
                     {
@@ -786,7 +785,8 @@ static int guessSize(int fd, TIFFDataType dtype, _TIFF_off_t hdr_size,
                         if (tmp > cor_coef)
                         {
                             cor_coef = tmp;
-                            *width = w, *length = h;
+                            *width = w;
+                            *length = h;
                         }
                     }
                 } while (0);
@@ -852,8 +852,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((unsigned char *)buf1)[i];
                 Y = ((unsigned char *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -862,8 +864,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((signed char *)buf1)[i];
                 Y = ((signed char *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -872,8 +876,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((uint16_t *)buf1)[i];
                 Y = ((uint16_t *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -882,8 +888,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((int16_t *)buf1)[i];
                 Y = ((int16_t *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -892,8 +900,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((uint32_t *)buf1)[i];
                 Y = ((uint32_t *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -902,8 +912,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((int32_t *)buf1)[i];
                 Y = ((int32_t *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -912,8 +924,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = (double)((float *)buf1)[i];
                 Y = (double)((float *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;
@@ -922,8 +936,10 @@ static double correlation(void *buf1, void *buf2, uint32_t n_elem,
             {
                 X = ((double *)buf1)[i];
                 Y = ((double *)buf2)[i];
-                M1 += X, M2 += Y;
-                D1 += X * X, D2 += Y * Y;
+                M1 += X;
+                M2 += Y;
+                D1 += X * X;
+                D2 += Y * Y;
                 K += X * Y;
             }
             break;

@@ -41,9 +41,9 @@
 #include "tif_fax3.h"
 
 /* NB: can't use names in tif_fax3.h 'cuz they are declared const */
-TIFFFaxTabEnt MainTable[128];
-TIFFFaxTabEnt WhiteTable[4096];
-TIFFFaxTabEnt BlackTable[8192];
+static TIFFFaxTabEnt MainTable[128];
+static TIFFFaxTabEnt WhiteTable[4096];
+static TIFFFaxTabEnt BlackTable[8192];
 
 struct proto
 {

@@ -95,6 +95,8 @@ static int IsHelpOption(const char *arg)
     return strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0;
 }
 
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
+
 static void usage(int code)
 {
     FILE *out = (code == EXIT_SUCCESS) ? stdout : stderr;

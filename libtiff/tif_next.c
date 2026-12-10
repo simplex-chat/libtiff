@@ -52,6 +52,7 @@
  * @param[in] v Pixel value 0-3.
  */
 #define SETPIXEL(op, v)                                                        \
+    do                                                                         \
     {                                                                          \
         switch (npixels++ & 3)                                                 \
         {                                                                      \
@@ -71,7 +72,7 @@
             default:                                                           \
                 break;                                                         \
         }                                                                      \
-    }
+    } while (0)
 
 /**
  * @brief NeXT row opcode: the scanline follows as td_scanlinesize literal

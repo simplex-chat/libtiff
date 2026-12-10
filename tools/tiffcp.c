@@ -105,7 +105,7 @@ static int cpExifTagCopyable(TIFF *, uint32_t, int);
 static int cpExifTag(TIFF *, TIFF *, uint32_t);
 static char *cpEncodeByteString(const uint8_t *, uint32_t);
 static int processCompressOptions(char *);
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 
 static char comma = ','; /* (default) comma separator character */
 static TIFF *bias = NULL;
@@ -429,12 +429,8 @@ int main(int argc, char *argv[])
                 break;
             case 'h':
                 usage(EXIT_SUCCESS);
-                /*NOTREACHED*/
-                break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }

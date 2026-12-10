@@ -647,12 +647,13 @@ RUN_OVERFLOW: /* run array overflow, reported by the decoder macros */
 }
 
 #define SWAP(t, a, b)                                                          \
+    do                                                                         \
     {                                                                          \
         t x;                                                                   \
         x = (a);                                                               \
         (a) = (b);                                                             \
         (b) = x;                                                               \
-    }
+    } while (0)
 /*
  * Decode the requested amount of G3 2D-encoded data.
  */
@@ -772,18 +773,24 @@ RUN_OVERFLOW: /* run array overflow, reported by the decoder macros */
 #undef SWAP
 
 #define FILL(n, cp)                                                            \
-    for (int32_t ifill = 0; ifill < (n); ++ifill)                              \
+    do                                                                         \
     {                                                                          \
-        (cp)[ifill] = 0xff;                                                    \
-    }                                                                          \
-    (cp) += (n);
+        for (int32_t ifill = 0; ifill < (n); ++ifill)                          \
+        {                                                                      \
+            (cp)[ifill] = 0xff;                                                \
+        }                                                                      \
+        (cp) += (n);                                                           \
+    } while (0)
 
 #define ZERO(n, cp)                                                            \
-    for (int32_t izero = 0; izero < (n); ++izero)                              \
+    do                                                                         \
     {                                                                          \
-        (cp)[izero] = 0;                                                       \
-    }                                                                          \
-    (cp) += (n);
+        for (int32_t izero = 0; izero < (n); ++izero)                          \
+        {                                                                      \
+            (cp)[izero] = 0;                                                   \
+        }                                                                      \
+        (cp) += (n);                                                           \
+    } while (0)
 
 /*
  * Bit-fill a row according to the white/black
@@ -1108,6 +1115,7 @@ static int Fax3SetupState(TIFF *tif)
  */
 
 #define Fax3FlushBits(tif, sp)                                                 \
+    do                                                                         \
     {                                                                          \
         if ((tif)->tif_rawcc >= (tif)->tif_rawdatasize)                        \
         {                                                                      \
@@ -1117,8 +1125,9 @@ static int Fax3SetupState(TIFF *tif)
         *(tif)->tif_rawcp++ = (uint8_t)(sp)->data;                             \
         (tif)->tif_rawcc++;                                                    \
         (sp)->data = 0, (sp)->bit = 8;                                         \
-    }
+    } while (0)
 #define _FlushBits(tif)                                                        \
+    do                                                                         \
     {                                                                          \
         if ((tif)->tif_rawcc >= (tif)->tif_rawdatasize)                        \
         {                                                                      \
@@ -1128,7 +1137,7 @@ static int Fax3SetupState(TIFF *tif)
         *(tif)->tif_rawcp++ = (uint8_t)data;                                   \
         (tif)->tif_rawcc++;                                                    \
         data = 0, bit = 8;                                                     \
-    }
+    } while (0)
 /**
  * @brief Mask the requested low bit count for encoder code packing.
  * @ingroup libtiff_private_fax
@@ -1138,6 +1147,7 @@ static int Fax3SetupState(TIFF *tif)
 static const int _msbmask[9] = {0x00, 0x01, 0x03, 0x07, 0x0f,
                                 0x1f, 0x3f, 0x7f, 0xff};
 #define _PutBits(tif, bits, length)                                            \
+    do                                                                         \
     {                                                                          \
         while ((length) > bit)                                                 \
         {                                                                      \
@@ -1155,7 +1165,7 @@ static const int _msbmask[9] = {0x00, 0x01, 0x03, 0x07, 0x0f,
         bit -= (length);                                                       \
         if (bit == 0)                                                          \
             _FlushBits(tif);                                                   \
-    }
+    } while (0)
 
 /*
  * Write a variable-length bit-value to
@@ -2500,12 +2510,13 @@ int TIFFInitCCITTFax3(TIFF *tif, int scheme)
  */
 
 #define SWAP(t, a, b)                                                          \
+    do                                                                         \
     {                                                                          \
         t x;                                                                   \
         x = (a);                                                               \
         (a) = (b);                                                             \
         (b) = x;                                                               \
-    }
+    } while (0)
 /*
  * Decode the requested amount of G4-encoded data.
  */
@@ -3187,8 +3198,8 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * @ingroup libtiff_private_fax
  *
  * Exchanges the lvalues @p a and @p b through a temporary of type @p t.
- * Expands to a braced block, not a do/while statement. Defined separately
- * for Fax3Decode2D() and Fax4Decode() and undefined after each.
+ * Expands to a single do { } while (0) statement. Defined separately for
+ * Fax3Decode2D() and Fax4Decode() and undefined after each.
  *
  * @param[in] t Type of @p a and @p b.
  * @param[in,out] a First lvalue.
@@ -3201,8 +3212,7 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * @ingroup libtiff_private_fax
  *
  * Writes @p n bytes of 0xff at @p cp, then advances @p cp by @p n. Expands
- * to two statements without a do/while wrapper, so it must be braced when
- * used as the body of a conditional.
+ * to a single do { } while (0) statement.
  *
  * @param[in] n Number of bytes to set.
  * @param[in,out] cp Output byte pointer.
@@ -3214,8 +3224,7 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * @ingroup libtiff_private_fax
  *
  * Writes @p n zero bytes at @p cp, then advances @p cp by @p n. Expands to
- * two statements without a do/while wrapper, so it must be braced when used
- * as the body of a conditional.
+ * a single do { } while (0) statement.
  *
  * @param[in] n Number of bytes to clear.
  * @param[in,out] cp Output byte pointer.
@@ -3230,7 +3239,7 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * TIFFFlushData1() and executes return 0 from the enclosing function if it
  * fails. Then appends the low byte of sp->data at tif_rawcp, advances
  * tif_rawcp and tif_rawcc, and sets sp->data to 0 and sp->bit to 8.
- * Expands to a braced block, not a do/while statement. Both operands are
+ * Expands to a single do { } while (0) statement. Both operands are
  * evaluated several times.
  *
  * @param[in,out] tif Encoding handle whose raw buffer is written.
@@ -3245,7 +3254,8 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * Same as Fax3FlushBits() but uses the enclosing function's locals data and
  * bit instead of sp->data and sp->bit: appends the low byte of data to the
  * raw buffer and sets data to 0 and bit to 8. Executes return 0 from the
- * enclosing function if TIFFFlushData1() fails. Expands to a braced block.
+ * enclosing function if TIFFFlushData1() fails. Expands to a single
+ * do { } while (0) statement.
  *
  * @param[in,out] tif Encoding handle whose raw buffer is written.
  */
@@ -3264,7 +3274,7 @@ int TIFFInitCCITTRLEW(TIFF *tif, int scheme)
  * an error and the enclosing function returns 0, as it does if a flush
  * fails; either way, it returns before it copies data and bit back to
  * sp->data and sp->bit, while bytes already flushed stay in the raw
- * buffer. Expands to a braced block; @p bits and
+ * buffer. Expands to a single do { } while (0) statement; @p bits and
  * @p length are evaluated several times.
  *
  * @param[in,out] tif Encoding handle whose raw buffer is written.

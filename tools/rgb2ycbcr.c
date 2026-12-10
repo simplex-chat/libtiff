@@ -56,17 +56,17 @@
 #define LumaGreen ycbcrCoeffs[1]
 #define LumaBlue ycbcrCoeffs[2]
 
-uint16_t compression = COMPRESSION_PACKBITS;
-uint32_t rowsperstrip = (uint32_t)-1;
+static uint16_t compression = COMPRESSION_PACKBITS;
+static uint32_t rowsperstrip = (uint32_t)-1;
 
-uint16_t horizSubSampling = 2; /* YCbCr horizontal subsampling */
-uint16_t vertSubSampling = 2;  /* YCbCr vertical subsampling */
-float ycbcrCoeffs[3] = {.299f, .587f, .114f};
+static uint16_t horizSubSampling = 2; /* YCbCr horizontal subsampling */
+static uint16_t vertSubSampling = 2;  /* YCbCr vertical subsampling */
+static float ycbcrCoeffs[3] = {.299f, .587f, .114f};
 /* default coding range is CCIR Rec 601-1 with no headroom/footroom */
-float refBlackWhite[6] = {0.f, 255.f, 128.f, 255.f, 128.f, 255.f};
+static float refBlackWhite[6] = {0.f, 255.f, 128.f, 255.f, 128.f, 255.f};
 
 static int tiffcvt(TIFF *in, TIFF *out);
-static void usage(int code);
+static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 static void setupLumaTables(void);
 
 int main(int argc, char *argv[])
@@ -138,8 +138,6 @@ int main(int argc, char *argv[])
                 break;
             case '?':
                 usage(EXIT_FAILURE);
-                /*NOTREACHED*/
-                break;
             default:
                 break;
         }
@@ -187,11 +185,11 @@ int main(int argc, char *argv[])
     return (EXIT_SUCCESS);
 }
 
-float *lumaRed;
-float *lumaGreen;
-float *lumaBlue;
-float D1, D2;
-int Yzero;
+static float *lumaRed;
+static float *lumaGreen;
+static float *lumaBlue;
+static float D1, D2;
+static int Yzero;
 
 static float *setupLuma(float c)
 {
@@ -537,7 +535,7 @@ static int tiffcvt(TIFF *in, TIFF *out)
     return result;
 }
 
-const char *usage_info[] = {
+static const char *usage_info[] = {
     /* Help information format modified for the sake of consistency with the
        other tiff tools */
     /*    "usage: rgb2ycbcr [-c comp] [-r rows] [-h N] [-v N] input...

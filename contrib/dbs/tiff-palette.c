@@ -32,8 +32,8 @@
 #define HEIGHT WIDTH
 #define SCALE(x) ((x) * 257L)
 
-char *programName;
-void Usage(void);
+static char *programName;
+void Usage(void) TIFF_ATTRIBUTE((__noreturn__));
 
 int main(int argc, char **argv)
 {
