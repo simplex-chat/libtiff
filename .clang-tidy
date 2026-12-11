@@ -28,7 +28,6 @@ Checks: >
   -bugprone-reserved-identifier,
   -bugprone-signed-bitwise,
   -bugprone-unchecked-optional-access,
-  -bugprone-unchecked-string-to-number-conversion,
   performance-*,
   -performance-enum-size,
   -performance-no-int-to-ptr,
@@ -78,10 +77,6 @@ Checks: >
 #   unchecked-optional-access: std::optional is only used by the unit
 #     tests, which check it with ASSERT_TRUE(x.has_value()); the check
 #     does not recognise GoogleTest assertions, so reports every access.
-#
-# bugprone-* deferred (approximate number of findings when deferred):
-#   unchecked-string-to-number-conversion (127): almost all are atoi() and
-#     atof() on tool options (#1131)
 #
 # performance-* not applicable:
 #   enum-size: changing the size of the public C enums would break the ABI.

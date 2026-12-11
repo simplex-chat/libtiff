@@ -1,6 +1,7 @@
 #include "tif_config.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -357,6 +358,7 @@ static int formatIPTC(FILE *ifile, FILE *ofile)
     return (int)tagsfound;
 }
 
+static int ParseByte(const char *str, unsigned char *value);
 static int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
                      const char *white, const char *brkchar, const char *quote,
                      char eschar, char *brkused, int *next, char *quoted);
@@ -554,8 +556,7 @@ int main(int argc, char *argv[])
         if (line == NULL)
         {
             printf("Memory allocation failed");
-            fclose(ifile);
-            fclose(ofile);
+            closeFiles(opened_ifile, opened_ofile);
             return 1;
         }
         while ((line = super_fgets(line, &inputlen, ifile)) != NULL)
@@ -571,8 +572,7 @@ int main(int argc, char *argv[])
                 free(token);
                 free(newstr);
                 free(line);
-                fclose(ifile);
-                fclose(ofile);
+                closeFiles(opened_ifile, opened_ofile);
                 return 1;
             }
             while (tokenizer(0, token, inputlen, line, "", "=", "\"", 0,
@@ -592,13 +592,20 @@ int main(int argc, char *argv[])
                     while (tokenizer(0, newstr, inputlen, token, "", "#", "", 0,
                                      &brkused2, &next2, &quoted2) == 0)
                     {
-                        if (state2 == 0)
+                        /* The first two tokens are the dataset and record
+                         * numbers. */
+                        if ((state2 == 0 || state2 == 1) &&
+                            !ParseByte(newstr,
+                                       state2 == 0 ? &dataset : &recnum))
                         {
-                            dataset = (unsigned char)atoi(newstr);
-                        }
-                        else if (state2 == 1)
-                        {
-                            recnum = (unsigned char)atoi(newstr);
+                            fprintf(stderr,
+                                    "Invalid dataset or record number %s\n",
+                                    newstr);
+                            free(token);
+                            free(newstr);
+                            free(line);
+                            closeFiles(opened_ifile, opened_ofile);
+                            return 1;
                         }
                         state2++;
                     }
@@ -658,11 +665,9 @@ int main(int argc, char *argv[])
             free(newstr);
         }
         free(line);
-
-        fclose(ifile);
-        fclose(ofile);
     }
 
+    closeFiles(opened_ifile, opened_ofile);
     return 0;
 }
 
@@ -862,6 +867,22 @@ static char _p_curquote; /* current quote char */
 static int _p_tokpos;    /* current token pos  */
 
 /* routine to find character in string ... used only by "tokenizer" */
+
+/* Parse a dataset or record number, 0 to 255. */
+static int ParseByte(const char *str, unsigned char *value)
+{
+    char *end = NULL;
+    long v;
+
+    errno = 0;
+    v = strtol(str, &end, 10);
+    if (errno != 0 || end == str || *end != '\0' || v < 0 || v > 255)
+    {
+        return 0;
+    }
+    *value = (unsigned char)v;
+    return 1;
+}
 
 static int sindex(char ch, const char *string)
 {

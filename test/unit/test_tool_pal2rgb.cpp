@@ -405,3 +405,24 @@ TEST(Pal2RgbConvert, CompressionOption)
     EXPECT_EQ(readTag16(out, TIFFTAG_COMPRESSION), COMPRESSION_LZW);
     expectSamePixelsAsSource(out);
 }
+
+/* A numeric option argument that is not a number, has trailing
+ * characters, or does not fit its type, is rejected rather than taken as
+ * a different value. */
+TEST(Pal2RgbCli, InvalidNumbersShowUsageAndFail)
+{
+    const std::vector<std::vector<std::string>> cases = {{"-C", "8x"},
+                                                         {"-r", "abc"},
+                                                         {"-c", "lzw:x2"},
+                                                         {"-c", "zip:65536"},
+                                                         {"-c", "jpeg:9o"}};
+    for (const auto &args : cases)
+    {
+        std::vector<std::string> argv = args;
+        argv.emplace_back("in.tif");
+        argv.emplace_back("out.tif");
+        EXPECT_TRUE(tifftest::showsUsage(runTool("pal2rgb", argv), 1,
+                                         tifftest::Stream::Err, kUsage))
+            << args[0] << " " << args[1];
+    }
+}

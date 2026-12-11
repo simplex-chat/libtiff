@@ -845,7 +845,12 @@ int main(int argc, char **argv)
                 break;
 #endif
             case 'q':
-                t2p->pdf_defaultcompressionquality = (uint16_t)atoi(optarg);
+                if (!TIFFToolsParseUInt16(optarg, NULL, 0, UINT16_MAX,
+                                          &t2p->pdf_defaultcompressionquality))
+                {
+                    usage_info(EXIT_FAILURE);
+                    goto fail;
+                }
                 break;
             case 'n':
                 t2p->pdf_nopassthrough = 1;
@@ -860,25 +865,38 @@ int main(int argc, char **argv)
                 }
                 break;
             case 'x':
-                t2p->pdf_defaultxres =
-                    (float)atof(optarg) / (t2p->pdf_centimeters ? 2.54f : 1.0f);
-                break;
             case 'y':
-                t2p->pdf_defaultyres =
-                    (float)atof(optarg) / (t2p->pdf_centimeters ? 2.54f : 1.0f);
-                break;
             case 'w':
-                t2p->pdf_overridepagesize = 1;
-                t2p->pdf_defaultpagewidth =
-                    ((float)atof(optarg) * PS_UNIT_SIZE) /
-                    (t2p->pdf_centimeters ? 2.54f : 1.0f);
-                break;
             case 'l':
-                t2p->pdf_overridepagesize = 1;
-                t2p->pdf_defaultpagelength =
-                    ((float)atof(optarg) * PS_UNIT_SIZE) /
-                    (t2p->pdf_centimeters ? 2.54f : 1.0f);
+            {
+                float value;
+                if (!TIFFToolsParseFloat(optarg, NULL, -FLT_MAX, FLT_MAX,
+                                         &value))
+                {
+                    usage_info(EXIT_FAILURE);
+                    goto fail;
+                }
+                const float unit = t2p->pdf_centimeters ? 2.54f : 1.0f;
+                if (c == 'x')
+                {
+                    t2p->pdf_defaultxres = value / unit;
+                }
+                else if (c == 'y')
+                {
+                    t2p->pdf_defaultyres = value / unit;
+                }
+                else if (c == 'w')
+                {
+                    t2p->pdf_overridepagesize = 1;
+                    t2p->pdf_defaultpagewidth = (value * PS_UNIT_SIZE) / unit;
+                }
+                else
+                {
+                    t2p->pdf_overridepagesize = 1;
+                    t2p->pdf_defaultpagelength = (value * PS_UNIT_SIZE) / unit;
+                }
                 break;
+            }
             case 'r':
                 if (optarg[0] == 'o')
                 {

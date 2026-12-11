@@ -22,6 +22,7 @@
  * SOFTWARE.
  */
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,7 +60,15 @@ int main(int argc, char **argv)
         case 4:
             if (!strcmp(argv[1], "-gamma"))
             {
-                image_gamma = atof(argv[2]);
+                char *end = NULL;
+
+                errno = 0;
+                image_gamma = strtod(argv[2], &end);
+                if (errno != 0 || end == argv[2] || *end != '\0' ||
+                    !isfinite(image_gamma))
+                {
+                    Usage();
+                }
                 input_file = argv[3];
             }
             else

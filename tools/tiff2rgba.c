@@ -119,11 +119,19 @@ int main(int argc, char *argv[])
 
             case 'r':
             case 't':
-                rowsperstrip = (uint32_t)atoi(optarg);
+                if (!TIFFToolsParseRowsPerStrip(optarg, &rowsperstrip))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
 
             case 'B':
-                background = atoi(optarg) & 0xFF;
+                if (!TIFFToolsParseInt(optarg, NULL, INT_MIN, INT_MAX,
+                                       &background))
+                {
+                    usage(EXIT_FAILURE);
+                }
+                background &= 0xFF;
                 break;
 
             case 'n':

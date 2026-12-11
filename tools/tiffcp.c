@@ -354,7 +354,11 @@ int main(int argc, char *argv[])
                 break;
             case 'l': /* tile length */
                 outtiled = TRUE;
-                deftilelength = (uint32_t)atoi(optarg);
+                if (!TIFFToolsParseUInt32(optarg, NULL, 0, UINT32_MAX,
+                                          &deftilelength))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'o': /* initial directory offset */
                 if (!ParseOffset(optarg, &diroff))
@@ -377,7 +381,10 @@ int main(int argc, char *argv[])
                 }
                 break;
             case 'r': /* rows/strip */
-                defrowsperstrip = (uint32_t)atol(optarg);
+                if (!TIFFToolsParseRowsPerStrip(optarg, &defrowsperstrip))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 's': /* generate stripped output */
                 outtiled = FALSE;
@@ -387,7 +394,11 @@ int main(int argc, char *argv[])
                 break;
             case 'w': /* tile width */
                 outtiled = TRUE;
-                deftilewidth = (uint32_t)atoi(optarg);
+                if (!TIFFToolsParseUInt32(optarg, NULL, 0, UINT32_MAX,
+                                          &deftilewidth))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'B':
                 if (strlen(mode) < (sizeof(mode) - 1))
@@ -519,15 +530,26 @@ static void processZIPOptions(char *cp)
             cp++;
             if (isdigit((int)*cp))
             {
-                defpredictor = (uint16_t)atoi(cp);
+                if (!TIFFToolsParseSuboptUInt16(cp, 0, UINT16_MAX,
+                                                &defpredictor))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else if (*cp == 'p')
             {
-                defpreset = atoi(++cp);
+                if (!TIFFToolsParseSuboptInt(++cp, INT_MIN, INT_MAX,
+                                             &defpreset))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else if (*cp == 's')
             {
-                subcodec = atoi(++cp);
+                if (!TIFFToolsParseSuboptInt(++cp, INT_MIN, INT_MAX, &subcodec))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else
             {
@@ -547,15 +569,25 @@ static void processLERCOptions(char *cp)
             cp++;
             if (isdigit((int)*cp))
             {
-                max_z_error = atof(cp);
+                if (!TIFFToolsParseSuboptDouble(cp, 0, DBL_MAX, &max_z_error))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else if (*cp == 's')
             {
-                subcodec = atoi(++cp);
+                if (!TIFFToolsParseSuboptInt(++cp, INT_MIN, INT_MAX, &subcodec))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else if (*cp == 'p')
             {
-                defpreset = atoi(++cp);
+                if (!TIFFToolsParseSuboptInt(++cp, INT_MIN, INT_MAX,
+                                             &defpreset))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else
             {
@@ -616,7 +648,10 @@ static int processCompressOptions(char *opt)
         {
             if (isdigit((int)cp[1]))
             {
-                quality = atoi(cp + 1);
+                if (!TIFFToolsParseSuboptInt(cp + 1, 0, INT_MAX, &quality))
+                {
+                    usage(EXIT_FAILURE);
+                }
             }
             else if (cp[1] == 'r')
             {
@@ -642,9 +677,10 @@ static int processCompressOptions(char *opt)
     else if (strneq(opt, "lzw", 3))
     {
         char *cp = strchr(opt, ':');
-        if (cp)
+        if (cp &&
+            !TIFFToolsParseSuboptUInt16(cp + 1, 0, UINT16_MAX, &defpredictor))
         {
-            defpredictor = (uint16_t)atoi(cp + 1);
+            usage(EXIT_FAILURE);
         }
         defcompression = COMPRESSION_LZW;
     }

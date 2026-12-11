@@ -310,7 +310,11 @@ int main(int argc, char *argv[])
                 }
                 break;
             case 'b':
-                bottommargin = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &bottommargin))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'c':
                 centered = 1;
@@ -320,13 +324,21 @@ int main(int argc, char *argv[])
                 break;
             case 'd': /* without -a, this only processes one image at this IFD
                        */
-                dirnum = atoi(optarg);
+                if (!TIFFToolsParseInt(optarg, NULL, INT_MIN, INT_MAX, &dirnum))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'D':
                 PSduplex = TRUE;
                 break;
             case 'i':
-                interpolate = atoi(optarg) ? TRUE : FALSE;
+                if (!TIFFToolsParseInt(optarg, NULL, INT_MIN, INT_MAX,
+                                       &interpolate))
+                {
+                    usage(EXIT_FAILURE);
+                }
+                interpolate = interpolate ? TRUE : FALSE;
                 break;
             case 'T':
                 PStumble = TRUE;
@@ -336,16 +348,32 @@ int main(int argc, char *argv[])
                 generateEPSF = TRUE;
                 break;
             case 'h':
-                pageHeight = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &pageHeight))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'H':
-                maxPageHeight = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &maxPageHeight))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'W':
-                maxPageWidth = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &maxPageWidth))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'L':
-                splitOverlap = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &splitOverlap))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'm':
                 useImagemask = TRUE;
@@ -398,7 +426,11 @@ int main(int argc, char *argv[])
                 }
                 break;
             case 'l':
-                leftmargin = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &leftmargin))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'a': /* removed fall through to generate warning below, R Nolde
                          09-01-2010 */
@@ -415,7 +447,13 @@ int main(int argc, char *argv[])
                 }
                 else
                 {
-                    rotation_g = atoi(optarg);
+                    if (!TIFFToolsParseInt(optarg, NULL, INT_MIN, INT_MAX,
+                                           &rotation_g))
+                    {
+                        fprintf(stderr, "Rotation angle must be 90, 180, 270 "
+                                        "(degrees ccw) or auto\n");
+                        exit(EXIT_FAILURE);
+                    }
                     auto_rotate_g = FALSE;
                 }
                 switch (rotation_g)
@@ -438,7 +476,11 @@ int main(int argc, char *argv[])
                 title = optarg;
                 break;
             case 'w':
-                pageWidth = atof(optarg);
+                if (!TIFFToolsParseDouble(optarg, NULL, -DBL_MAX, DBL_MAX,
+                                          &pageWidth))
+                {
+                    usage(EXIT_FAILURE);
+                }
                 break;
             case 'z':
                 PSavoiddeadzone = FALSE;

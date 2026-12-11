@@ -22,6 +22,8 @@
  * SOFTWARE.
  */
 
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,7 +54,17 @@ int main(int argc, char **argv)
 
     if (!strcmp(argv[1], "-depth"))
     {
-        bits_per_pixel = atoi(argv[2]);
+        char *end = NULL;
+        long long depth;
+
+        errno = 0;
+        depth = strtoll(argv[2], &end, 10);
+        if (errno != 0 || end == argv[2] || *end != '\0' || depth < INT_MIN ||
+            depth > INT_MAX)
+        {
+            Usage();
+        }
+        bits_per_pixel = (int)depth;
     }
     else
     {
