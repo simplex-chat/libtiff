@@ -347,7 +347,7 @@ INSTANTIATE_TEST_SUITE_P(Images, TiffcropZones,
 
 void setEnvVar(const char *name, const char *value)
 {
-#if defined(_WIN32)
+#ifdef _WIN32
     _putenv_s(name, value);
 #else
     setenv(name, value, 1);
@@ -356,7 +356,7 @@ void setEnvVar(const char *name, const char *value)
 
 void unsetEnvVar(const char *name)
 {
-#if defined(_WIN32)
+#ifdef _WIN32
     _putenv_s(name, "");
 #else
     unsetenv(name);

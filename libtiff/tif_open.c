@@ -235,14 +235,12 @@ void *_TIFFcallocExt(TIFF *tif, tmsize_t nmemb, tmsize_t siz)
     {
         return NULL;
     }
-    if (tif != NULL && tif->tif_max_single_mem_alloc > 0)
+    if (tif != NULL && tif->tif_max_single_mem_alloc > 0 &&
+        nmemb * siz > tif->tif_max_single_mem_alloc)
     {
-        if (nmemb * siz > tif->tif_max_single_mem_alloc)
-        {
-            _TIFFEmitErrorAboveMaxSingleMemAlloc(tif, "_TIFFcallocExt",
-                                                 nmemb * siz);
-            return NULL;
-        }
+        _TIFFEmitErrorAboveMaxSingleMemAlloc(tif, "_TIFFcallocExt",
+                                             nmemb * siz);
+        return NULL;
     }
     if (tif != NULL && tif->tif_max_cumulated_mem_alloc > 0)
     {

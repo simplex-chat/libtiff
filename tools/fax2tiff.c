@@ -67,7 +67,7 @@ static uint16_t badfaxrun;
 static uint32_t badfaxlines;
 static int compression_in;
 
-int copyFaxFile(TIFF *tifin, TIFF *tifout);
+static int copyFaxFile(TIFF *tifin, TIFF *tifout);
 static void usage(int code) TIFF_ATTRIBUTE((__noreturn__));
 
 /*
@@ -423,7 +423,7 @@ fail:
     return (EXIT_FAILURE);
 }
 
-int copyFaxFile(TIFF *tifin, TIFF *tifout)
+static int copyFaxFile(TIFF *tifin, TIFF *tifout)
 {
     uint32_t row;
     uint32_t linesize = TIFFhowmany8(xsize);

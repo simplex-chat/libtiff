@@ -33,7 +33,7 @@
 #define SCALE(x) ((x) * 257L)
 
 static char *programName;
-void Usage(void) TIFF_ATTRIBUTE((__noreturn__));
+static void Usage(void) TIFF_ATTRIBUTE((__noreturn__));
 
 int main(int argc, char **argv)
 {
@@ -274,7 +274,8 @@ int main(int argc, char **argv)
             break;
     }
 
-    if ((tif = TIFFOpen(argv[3], "w")) == NULL)
+    tif = TIFFOpen(argv[3], "w");
+    if (tif == NULL)
     {
         fprintf(stderr, "can't open %s as a TIFF file\n", argv[3]);
         free(red);
@@ -345,7 +346,7 @@ int main(int argc, char **argv)
     return 0;
 }
 
-void Usage(void)
+static void Usage(void)
 {
     fprintf(stderr, "Usage: %s -depth (8 | 4 | 2 | 1) tiff-image\n",
             programName);

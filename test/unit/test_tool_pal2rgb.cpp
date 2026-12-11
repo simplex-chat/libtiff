@@ -152,7 +152,7 @@ TEST(ToolCliHelpers, FailedToLoadRecognisesOnlyTheLoaderStatus)
     r.exitCode = 1;
     EXPECT_FALSE(tifftest::failedToLoad(r));
     r.exitCode = static_cast<int>(0xC0000135u); /* STATUS_DLL_NOT_FOUND */
-#if defined(_WIN32)
+#ifdef _WIN32
     EXPECT_TRUE(tifftest::failedToLoad(r));
 #else
     EXPECT_FALSE(tifftest::failedToLoad(r));

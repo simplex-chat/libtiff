@@ -543,7 +543,8 @@ int main(int argc, char *argv[])
 static void processG3Options(char *cp)
 {
     g3opts = 0;
-    if ((cp = strchr(cp, ':')))
+    cp = strchr(cp, ':');
+    if (cp)
     {
         do
         {

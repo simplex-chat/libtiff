@@ -738,7 +738,7 @@ static int guessSize(int fd, TIFFDataType dtype, _TIFF_off_t hdr_size,
                 }
                 do
                 {
-                    uint64_t seek_row = (uint32_t)((h - 1) / 2);
+                    uint64_t seek_row = ((h - 1) / 2);
                     uint64_t data_offset64 = _TIFFMultiply64(
                         NULL, seek_row, scanlinesize, "scanline file offset");
                     uint64_t seek_offset64 =

@@ -196,7 +196,8 @@ static uint32_t group3options = 0;
 
 static void processG3Options(char *cp)
 {
-    if ((cp = strchr(cp, ':')))
+    cp = strchr(cp, ':');
+    if (cp)
     {
         do
         {

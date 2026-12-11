@@ -357,9 +357,9 @@ static int formatIPTC(FILE *ifile, FILE *ofile)
     return (int)tagsfound;
 }
 
-int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
-              const char *white, const char *brkchar, const char *quote,
-              char eschar, char *brkused, int *next, char *quoted);
+static int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
+                     const char *white, const char *brkchar, const char *quote,
+                     char eschar, char *brkused, int *next, char *quoted);
 
 /* Close the files opened with -i and -o, if any. */
 static void closeFiles(FILE *ifile, FILE *ofile)
@@ -908,11 +908,11 @@ static void chstore(char *string, int max, char ch)
     }
 }
 
-int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
-              const char *white, const char *brkchar, const char *quote,
-              char eschar, char *brkused, int *next, char *quoted)
+static int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
+                     const char *white, const char *brkchar, const char *quote,
+                     char eschar, char *brkused, int *next, char *quoted)
 {
-    int qp;
+    int bp, qp;
     char c, nc;
 
     *brkused = 0; /* initialize to null */
@@ -929,7 +929,9 @@ int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
 
     for (_p_tokpos = 0; (c = line[*next]); ++(*next)) /* main loop */
     {
-        if ((qp = sindex(c, brkchar)) >= 0) /* break */
+        bp = sindex(c, brkchar);
+        qp = sindex(c, quote);
+        if (bp >= 0) /* break */
         {
             switch (_p_state)
             {
@@ -937,7 +939,7 @@ int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
                 case IN_TOKEN: /* ... just get out		*/
                 case IN_OZONE: /* ditto			*/
                     ++(*next);
-                    *brkused = brkchar[qp];
+                    *brkused = brkchar[bp];
                     goto byebye;
 
                 case IN_QUOTE: /* just keep going */
@@ -947,7 +949,7 @@ int tokenizer(unsigned inflag, char *token, int tokmax, char *line,
                     break;
             }
         }
-        else if ((qp = sindex(c, quote)) >= 0) /* quote */
+        else if (qp >= 0) /* quote */
         {
             switch (_p_state)
             {

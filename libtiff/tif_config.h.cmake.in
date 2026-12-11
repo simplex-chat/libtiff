@@ -273,7 +273,7 @@
  */
 #cmakedefine01 WORDS_BIGENDIAN
 
-#if !defined(__MINGW32__)
+#ifndef __MINGW32__
 /**
  * @brief Provide the printf conversion fragment for size_t, without a percent sign.
  * @ingroup libtiff_private_configuration
@@ -286,7 +286,7 @@
  * @ingroup libtiff_private_configuration
  */
 #  define TIFF_SSIZE_FORMAT PRId64
-#  if defined(__MINGW32__)
+#  ifdef __MINGW32__
 /**
  * @brief Provide the printf conversion fragment for size_t, without a percent sign.
  * @ingroup libtiff_private_configuration
@@ -299,7 +299,7 @@
  * @ingroup libtiff_private_configuration
  */
 #  define TIFF_SSIZE_FORMAT PRId32
-#  if defined(__MINGW32__)
+#  ifdef __MINGW32__
 /**
  * @brief Provide the printf conversion fragment for size_t, without a percent sign.
  * @ingroup libtiff_private_configuration

@@ -511,7 +511,8 @@ int main(int argc, char *argv[])
 
 static void processZIPOptions(char *cp)
 {
-    if ((cp = strchr(cp, ':')))
+    cp = strchr(cp, ':');
+    if (cp)
     {
         do
         {
@@ -538,7 +539,8 @@ static void processZIPOptions(char *cp)
 
 static void processLERCOptions(char *cp)
 {
-    if ((cp = strchr(cp, ':')))
+    cp = strchr(cp, ':');
+    if (cp)
     {
         do
         {
@@ -565,7 +567,8 @@ static void processLERCOptions(char *cp)
 
 static void processG3Options(char *cp)
 {
-    if ((cp = strchr(cp, ':')))
+    cp = strchr(cp, ':');
+    if (cp)
     {
         if (defg3opts == (uint32_t)-1)
         {
@@ -1782,20 +1785,15 @@ static int tiffcp(TIFF *in, TIFF *out)
             CopyTag(TIFFTAG_FAXDCS, 1, TIFF_ASCII);
             break;
         case COMPRESSION_LERC:
-            if (max_z_error > 0)
+            if (max_z_error > 0 &&
+                TIFFSetField(out, TIFFTAG_LERC_MAXZERROR, max_z_error) != 1)
             {
-                if (TIFFSetField(out, TIFFTAG_LERC_MAXZERROR, max_z_error) != 1)
-                {
-                    return FALSE;
-                }
+                return FALSE;
             }
-            if (subcodec != -1)
+            if (subcodec != -1 &&
+                TIFFSetField(out, TIFFTAG_LERC_ADD_COMPRESSION, subcodec) != 1)
             {
-                if (TIFFSetField(out, TIFFTAG_LERC_ADD_COMPRESSION, subcodec) !=
-                    1)
-                {
-                    return FALSE;
-                }
+                return FALSE;
             }
             if (preset != -1)
             {
@@ -1838,13 +1836,10 @@ static int tiffcp(TIFF *in, TIFF *out)
             if (compression == COMPRESSION_ADOBE_DEFLATE ||
                 compression == COMPRESSION_DEFLATE)
             {
-                if (subcodec != -1)
+                if (subcodec != -1 &&
+                    TIFFSetField(out, TIFFTAG_DEFLATE_SUBCODEC, subcodec) != 1)
                 {
-                    if (TIFFSetField(out, TIFFTAG_DEFLATE_SUBCODEC, subcodec) !=
-                        1)
-                    {
-                        return FALSE;
-                    }
+                    return FALSE;
                 }
             }
             if (preset != -1)
@@ -2594,7 +2589,7 @@ DECLAREreadFunc(readSeparateStripsIntoBuffer)
     (void)imagewidth;
     if (scanline)
     {
-        uint8_t *bufp = (uint8_t *)buf;
+        uint8_t *bufp = buf;
         uint32_t row;
         tsample_t s;
         for (row = 0; row < imagelength; row++)
@@ -2670,7 +2665,7 @@ DECLAREreadFunc(readContigTilesIntoBuffer)
     uint32_t tilew = _TIFFCastSSizeToUInt32(TIFFTileRowSize(in),
                                             "readContigTilesIntoBuffer");
     int64_t iskew = (int64_t)imagew - (int64_t)tilew;
-    uint8_t *bufp = (uint8_t *)buf;
+    uint8_t *bufp = buf;
     uint32_t tw, tl;
     uint32_t row;
 
@@ -2750,7 +2745,7 @@ DECLAREreadFunc(readSeparateTilesIntoBuffer)
     int64_t iskew;
     tsize_t tilesize = TIFFTileSize(in);
     tdata_t tilebuf;
-    uint8_t *bufp = (uint8_t *)buf;
+    uint8_t *bufp = buf;
     uint32_t tw, tl;
     uint32_t row;
     uint16_t bps = 0, bytes_per_sample;
@@ -3030,9 +3025,9 @@ DECLAREwriteFunc(writeBufferToSeparateStrips)
                     _TIFFfree(obuf);
                     return 0;
                 }
-                cpContigBufToSeparateBuf(
-                    (uint8_t *)obuf, (uint8_t *)buf + in_offset, nrows,
-                    imagewidth, 0, 0, spp, bytes_per_sample);
+                cpContigBufToSeparateBuf((uint8_t *)obuf, buf + in_offset,
+                                         nrows, imagewidth, 0, 0, spp,
+                                         bytes_per_sample);
             }
             if (TIFFWriteEncodedStrip(out, strip++, obuf, stripsize) < 0)
             {
@@ -3056,7 +3051,7 @@ DECLAREwriteFunc(writeBufferToContigTiles)
     int64_t iskew = (int64_t)imagew - (int64_t)tilew;
     tsize_t tilesize = TIFFTileSize(out);
     tdata_t obuf;
-    uint8_t *bufp = (uint8_t *)buf;
+    uint8_t *bufp = buf;
     uint32_t tl, tw;
     uint32_t row;
 
@@ -3140,7 +3135,7 @@ DECLAREwriteFunc(writeBufferToSeparateTiles)
     int64_t iskew;
     tsize_t tilesize = TIFFTileSize(out);
     tdata_t obuf;
-    uint8_t *bufp = (uint8_t *)buf;
+    uint8_t *bufp = buf;
     uint32_t tl, tw;
     uint32_t row;
     uint16_t bps = 0, bytes_per_sample;

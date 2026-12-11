@@ -94,7 +94,7 @@ static void setByteArray(TIFF *tif, void **vpp, const void *vp, size_t nmemb,
                                             (tmsize_t)elem_size, NULL);
         if (bytes)
         {
-            *vpp = (void *)_TIFFmallocExt(tif, bytes);
+            *vpp = _TIFFmallocExt(tif, bytes);
         }
         if (*vpp)
         {
@@ -229,7 +229,7 @@ static void setDoubleArrayOneValue(TIFF *tif, double **vpp, double value,
         while (nmemb > 0)
         {
             nmemb--;
-            ((double *)*vpp)[nmemb] = value;
+            (*vpp)[nmemb] = value;
         }
     }
 }
@@ -775,7 +775,8 @@ static int _TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
             /*
              * Setup new compression routine state.
              */
-            if ((status = TIFFSetCompressionScheme(tif, (int)v)) != 0)
+            status = TIFFSetCompressionScheme(tif, (int)v);
+            if (status != 0)
             {
                 td->td_compression = (uint16_t)v;
             }

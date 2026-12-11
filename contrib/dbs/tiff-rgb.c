@@ -35,7 +35,7 @@
 #define HEIGHT 512
 #define TIFF_GAMMA 2.2
 
-void Usage(void) TIFF_ATTRIBUTE((__noreturn__));
+static void Usage(void) TIFF_ATTRIBUTE((__noreturn__));
 static char *programName;
 
 int main(int argc, char **argv)
@@ -91,7 +91,8 @@ int main(int argc, char **argv)
     refblackwhite[4] = 0.0f;
     refblackwhite[5] = 255.0f;
 
-    if ((tif = TIFFOpen(input_file, "w")) == NULL)
+    tif = TIFFOpen(input_file, "w");
+    if (tif == NULL)
     {
         fprintf(stderr, "can't open %s as a TIFF file\n", input_file);
         exit(0);
@@ -219,7 +220,7 @@ int main(int argc, char **argv)
     exit(0);
 }
 
-void Usage(void)
+static void Usage(void)
 {
     fprintf(stderr, "Usage: %s -gamma gamma tiff-image\n", programName);
     exit(0);
