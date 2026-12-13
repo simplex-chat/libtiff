@@ -976,7 +976,13 @@ static int LERCDecode(TIFF *tif, uint8_t *op, tmsize_t occ, uint16_t s)
 
     (void)s;
     assert(sp != NULL);
-    assert(sp->state == LSTATE_INIT_DECODE);
+    if (sp->state != LSTATE_INIT_DECODE)
+    {
+        memset(op, 0, (size_t)occ);
+        TIFFErrorExtR(tif, module,
+                      "LERC codec state is not initialized for decoding");
+        return 0;
+    }
 
     if (sp->uncompressed_buffer == NULL)
     {

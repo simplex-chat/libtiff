@@ -45,6 +45,13 @@ Once data are written to a file for the current directory, the values of
 certain tags may not be altered; see :c:func:`TIFFSetField` for more
 information.
 
+:c:func:`TIFFFlushData` in the middle of a strip finishes the codec's work
+on it.  Uncompressed data, PackBits and CCITT Group 3 data can then still be
+continued with the next row.  For other compression schemes the strip can only be
+written again from its first row, which replaces it; writing a later row of it
+fails.  The same applies after :c:func:`TIFFWriteRawStrip`,
+:c:func:`TIFFWriteEncodedStrip` or, in update mode, a read of the strip.
+
 It is not possible to write scanlines to a file that uses a tiled
 organization.  The routine :c:func:`TIFFIsTiled` can be used to
 determine if the file is organized as tiles or strips.

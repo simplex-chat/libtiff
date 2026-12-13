@@ -182,6 +182,41 @@ Bug fixes:
 * TIFFWriteBufferSetup(): refuse raw data buffer sizes of zero or less, and LZW:
   refuse raw data buffers smaller than five bytes
 
+* TIFFWriteBufferSetup(): refuse to replace the raw data buffer while a strip is
+  open, instead of freeing a buffer that the encoder may still use or that holds
+  unwritten data (:issue:`1110`)
+
+* TIFFWriteScanline(): start the strip, setting up the encoder, when another
+  function selected it first: TIFFWriteRawStrip(), TIFFWriteEncodedStrip() or,
+  in update mode, a read.  It encoded into a codec that was not set up or had
+  finished the strip, which was a use-after-free with JPEG, failed assertions
+  or NULL dereferences with LZW, Deflate, LZMA and ZSTD, and a division by zero
+  with CCITT and JPEG (:issue:`955`).  After TIFFFlushData() in the middle of a
+  strip, only uncompressed, PackBits and CCITT Group 3 data can be continued;
+  for other schemes the strip can only be written again from its first row,
+  and a later row fails, instead of being encoded after the end of the stream
+  (a use-after-free with JPEG data written raw)
+
+* TIFFWriteEncodedStrip(), TIFFWriteRawStrip(): finish a strip that
+  TIFFWriteScanline() left pending before writing another strip, instead of
+  discarding it or writing it to the other strip
+
+* TIFFWriteEncodedStrip(), TIFFWriteScanline(): pass sample 0 to the encoder
+  for contiguous data, as for an image grown by strips, which failed an
+  assertion with SGILog (:issue:`955`)
+
+* ZIP, LZMA, ZSTD, WebP, LERC, LZW: report an error instead of asserting on a
+  decode with the wrong codec state, and LZW on such an encode (:issue:`955`)
+
+* TIFFWriteScanline(): grow the strip arrays to hold a row several strips past
+  the end of the image, which was accepted and then lost when flushed
+  (:issue:`925`), and refresh the number of strips per image when
+  ImageLength was extended with TIFFSetField(), and keep the strip count
+  when growing the strip arrays fails
+
+* TIFFWriteDirectory(): in update mode, do not rewrite a directory in place over
+  a strip that was appended after it (:issue:`949`)
+
 * PackBits: refuse encoding into a raw data buffer that is too small
 
 * SGILog: do not overrun a small raw data buffer in the encoders

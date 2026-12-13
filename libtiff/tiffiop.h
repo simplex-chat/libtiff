@@ -557,6 +557,32 @@ struct tiff
  * @ingroup libtiff_private_state
  */
 #define TIFF_LAZYSTRILELOAD_ASKED 0x8000000U
+/**
+ * @brief Record that TIFFWriteScanline() started encoding the current strip.
+ * @ingroup libtiff_private_state
+ *
+ * Set when TIFFWriteScanline() sets up the encoder and runs preencode for
+ * td_curstrip; cleared by every other function that selects a strip
+ * (TIFFWriteRawStrip(), TIFFWriteEncodedStrip(), TIFFStartStrip()) and when
+ * the directory is reset. Without it, a scanline write for the same strip
+ * starts the strip again rather than encoding into a codec that is not set
+ * up or has finished.
+ */
+#define TIFF_SCANLINESTRIP 0x10000000U
+/**
+ * @brief Mark a codec whose post-encode step does not end the strip's
+ * stream.
+ * @ingroup libtiff_private_state
+ *
+ * Rows can then still be encoded into a strip after TIFFFlushData() ran the
+ * post-encode step in the middle of it. Set by TIFFSetCompressionScheme()
+ * for codecs that keep the default post-encode step (which does nothing),
+ * and by PackBits and the CCITT Group 3 and RLE codecs, whose post-encode
+ * step only flushes; cleared by _TIFFSetDefaultCompressionState(), so a
+ * codec with its own post-encode step is assumed to end the stream unless
+ * it sets this flag.
+ */
+#define TIFF_RESUMABLEENCODE 0x20000000U
 
     /**
      * @brief Current directory byte offset, or zero for an unlinked in-memory

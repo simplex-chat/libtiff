@@ -2141,6 +2141,7 @@ static int TIFFStartStrip(TIFF *tif, uint32_t strip)
         return 0;
     }
     tif->tif_dir.td_curstrip = strip;
+    tif->tif_flags &= ~TIFF_SCANLINESTRIP;
     if (TIFFSafeModMul32(tif, module, strip, td->td_stripsperimage,
                          td->td_rowsperstrip, &tif->tif_dir.td_row))
     {

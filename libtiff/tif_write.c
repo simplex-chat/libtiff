@@ -100,8 +100,9 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
 {
     static const char module[] = "TIFFWriteScanline";
     TIFFDirectory *td;
-    int status, imagegrew = 0;
+    int status;
     uint32_t strip;
+    uint32_t newlength = 0; /* the extended ImageLength, or zero */
 
     if (!WRITECHECKSTRIPS(tif, module))
     {
@@ -132,8 +133,13 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
                 "Can not change \"ImageLength\" when using separate planes");
             return (-1);
         }
-        td->td_imagelength = row + 1;
-        imagegrew = 1;
+        if (row == UINT32_MAX)
+        {
+            TIFFErrorExtR(tif, module, "%" PRIu32 ": Row out of range", row);
+            return (-1);
+        }
+        /* Set below, once the strip arrays have grown to hold the row. */
+        newlength = row + 1;
     }
     /*
      * Calculate strip and check for crossings.
@@ -177,6 +183,8 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
     else
     {
         strip = row / td->td_rowsperstrip;
+        /* The sample argument is only meaningful for separate planes. */
+        sample = 0;
     }
     /*
      * Check strip array to make sure there's space. We don't support
@@ -185,12 +193,65 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
      * the imagelength be set properly before the first write (so that the
      * strips array will be fully allocated above).
      */
-    if (strip >= td->td_nstrips && !TIFFGrowStrips(tif, 1, module))
+    if (strip >= td->td_nstrips &&
+        !TIFFGrowStrips(tif, strip - td->td_nstrips + 1, module))
     {
         return (-1);
     }
-    if (strip != tif->tif_dir.td_curstrip)
+    if (newlength != 0)
     {
+        td->td_imagelength = newlength;
+    }
+    /*
+     * Watch out for a growing image.  The value of strips/image will
+     * initially be 1 (since it can't be deduced until the imagelength is
+     * known), and the application may have extended ImageLength itself
+     * with TIFFSetField().  Separate planes cannot grow.
+     */
+    if (td->td_planarconfig == PLANARCONFIG_CONTIG &&
+        strip >= td->td_stripsperimage)
+    {
+        td->td_stripsperimage =
+            TIFFhowmany_32(td->td_imagelength, td->td_rowsperstrip);
+    }
+    /* Checked here, not only when starting a strip: going back to an earlier
+     * row of the current strip below also divides by it. */
+    if (td->td_stripsperimage == 0)
+    {
+        TIFFErrorExtR(tif, module, "Zero strips per image");
+        return (-1);
+    }
+    /*
+     * td_curstrip == strip does not guarantee that the encoder is ready for
+     * tif_encoderow(): TIFFWriteRawStrip(), TIFFWriteEncodedStrip() and the
+     * read functions set td_curstrip too, without tif_setupencode() or after
+     * tif_postencode(), and TIFFFlushData() ends the stream of most codecs.
+     * TIFF_SCANLINESTRIP tells that this function started the strip and its
+     * encoder can take more rows. Uncompressed data has no encoder state,
+     * and keeps being appended to what those functions wrote.
+     */
+    const int encoderready =
+        td->td_compression == COMPRESSION_NONE ||
+        (tif->tif_flags & (TIFF_CODERSETUP | TIFF_SCANLINESTRIP)) ==
+            (TIFF_CODERSETUP | TIFF_SCANLINESTRIP);
+    if (strip == tif->tif_dir.td_curstrip && !encoderready &&
+        row % td->td_rowsperstrip != 0)
+    {
+        /*
+         * Starting the strip again here would discard the rows it already
+         * holds, and the codec cannot seek to this row.  Only its first row
+         * starts it again (rewriting it).
+         */
+        TIFFErrorExtR(tif, module,
+                      "%s: Cannot continue strip %" PRIu32 " at row %" PRIu32
+                      ": its encoder was finished; write the strip again from "
+                      "its first row",
+                      tif->tif_name, strip, row);
+        return (-1);
+    }
+    if (strip != tif->tif_dir.td_curstrip || !encoderready)
+    {
+        tif->tif_flags &= ~TIFF_SCANLINESTRIP;
         /*
          * Changing strips -- flush any data present.
          */
@@ -199,16 +260,6 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
             return (-1);
         }
         tif->tif_dir.td_curstrip = strip;
-        /*
-         * Watch out for a growing image.  The value of strips/image
-         * will initially be 1 (since it can't be deduced until the
-         * imagelength is known).
-         */
-        if (strip >= td->td_stripsperimage && imagegrew)
-        {
-            td->td_stripsperimage =
-                TIFFhowmany_32(td->td_imagelength, td->td_rowsperstrip);
-        }
         if (td->td_stripsperimage == 0)
         {
             TIFFErrorExtR(tif, module, "Zero strips per image");
@@ -238,7 +289,7 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
         {
             return (-1);
         }
-        tif->tif_flags |= TIFF_POSTENCODE;
+        tif->tif_flags |= TIFF_POSTENCODE | TIFF_SCANLINESTRIP;
     }
     /*
      * Ensure the write is either sequential or at the
@@ -284,6 +335,14 @@ int TIFFWriteScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
     }
     tif->tif_postdecode(tif, (uint8_t *)buf, tif->tif_dir.td_scanlinesize);
 
+    /*
+     * The strip has rows whose encoding the codec's post-encode step must
+     * finish.  TIFFFlushData() clears this when it runs the step; a codec
+     * whose step does not end the stream (TIFF_RESUMABLEENCODE) can then
+     * take more rows, and the step must run again for them, or the last
+     * bits (CCITT Group 3) are never written.
+     */
+    tif->tif_flags |= TIFF_POSTENCODE;
     status = (*tif->tif_encoderow)(tif, (uint8_t *)buf,
                                    tif->tif_dir.td_scanlinesize, sample);
 
@@ -370,6 +429,16 @@ tmsize_t TIFFWriteEncodedStrip(TIFF *tif, uint32_t strip, void *data,
         return ((tmsize_t)-1);
     }
     /*
+     * Finish a strip that TIFFWriteScanline() left pending while it is still
+     * the current strip: switching first would drop its encoded data or
+     * write it to the new strip, and a pending strip keeps the raw buffer
+     * from being replaced below.
+     */
+    if (!TIFFFlushData(tif))
+    {
+        return ((tmsize_t)-1);
+    }
+    /*
      * Check strip array to make sure there's space.
      * We don't support dynamically growing files that
      * have data organized in separate bitplanes because
@@ -415,6 +484,7 @@ tmsize_t TIFFWriteEncodedStrip(TIFF *tif, uint32_t strip, void *data,
     tif->tif_flags |= TIFF_BUF4WRITE;
 
     tif->tif_dir.td_curstrip = strip;
+    tif->tif_flags &= ~TIFF_SCANLINESTRIP;
 
     /* this informs TIFFAppendToStrip() we have changed or reset strip */
     tif->tif_curoff = 0;
@@ -472,7 +542,11 @@ tmsize_t TIFFWriteEncodedStrip(TIFF *tif, uint32_t strip, void *data,
         return (cc);
     }
 
-    sample = (uint16_t)(strip / td->td_stripsperimage);
+    /* A contiguous image can grow by strips, so that strip can be beyond */
+    /* td_stripsperimage: the sample is only meaningful for separate planes. */
+    sample = td->td_planarconfig == PLANARCONFIG_SEPARATE
+                 ? (uint16_t)(strip / td->td_stripsperimage)
+                 : 0;
     if (!(*tif->tif_preencode)(tif, sample))
     {
         return ((tmsize_t)-1);
@@ -530,6 +604,16 @@ tmsize_t TIFFWriteRawStrip(TIFF *tif, uint32_t strip, void *data, tmsize_t cc)
         return ((tmsize_t)-1);
     }
     /*
+     * Finish a strip that TIFFWriteScanline() left pending while it is still
+     * the current strip: switching first would drop its encoded data or
+     * write it to the new strip, and a pending strip keeps the raw buffer
+     * from being replaced below.
+     */
+    if (!TIFFFlushData(tif))
+    {
+        return ((tmsize_t)-1);
+    }
+    /*
      * Check strip array to make sure there's space.
      * We don't support dynamically growing files that
      * have data organized in separate bitplanes because
@@ -571,6 +655,7 @@ tmsize_t TIFFWriteRawStrip(TIFF *tif, uint32_t strip, void *data, tmsize_t cc)
         }
     }
 
+    tif->tif_flags &= ~TIFF_SCANLINESTRIP;
     if (tif->tif_dir.td_curstrip != strip)
     {
         tif->tif_dir.td_curstrip = strip;
@@ -997,6 +1082,21 @@ int TIFFWriteBufferSetup(TIFF *tif, void *bp, tmsize_t size)
         return (0);
     }
 
+    /*
+     * While a strip is open, the encoder can hold pointers into the raw
+     * buffer, and some of its bytes may not have reached the file.  Replacing
+     * the buffer then leaves those pointers dangling or loses data.  Refuse
+     * instead and keep the current buffer, so the image is unchanged.
+     */
+    if (tif->tif_rawdata && (tif->tif_flags & TIFF_BUF4WRITE) &&
+        ((tif->tif_flags & TIFF_POSTENCODE) || tif->tif_rawcc > 0))
+    {
+        TIFFErrorExtR(tif, module,
+                      "Cannot replace the raw data buffer while a strip is "
+                      "open");
+        return (0);
+    }
+
     if (tif->tif_rawdata)
     {
         if (tif->tif_flags & TIFF_MYBUFFER)
@@ -1115,8 +1215,12 @@ static int TIFFGrowStrips(TIFF *tif, uint32_t delta, const char *module)
     }
     if (new_stripoffset == NULL || new_stripbytecount == NULL)
     {
-        /* td_stripoffsetbyteallocsize still bounds the array not grown. */
-        td->td_nstrips = 0;
+        /*
+         * A failed reallocation leaves the old array in place, so both
+         * still hold td_nstrips entries: keep that count, so that a strip
+         * already written, or still pending, can be finished.
+         * td_stripoffsetbyteallocsize still bounds the array not grown.
+         */
         TIFFErrorExtR(tif, module, "No space to expand strip arrays");
         return (0);
     }
@@ -1130,6 +1234,29 @@ static int TIFFGrowStrips(TIFF *tif, uint32_t delta, const char *module)
 
     return (1);
 }
+/**
+ * @brief Limit the room for rewriting the directory in place to data
+ * appended after it.
+ * @ingroup libtiff_private_image_transfers
+ *
+ * A directory that ended at the end of the file when it was read may be
+ * rewritten in place at any size (td_dirdatasize_read is UINT64_MAX).
+ * Once data is appended after it, it may only grow up to that data:
+ * otherwise TIFFWriteDirectory() would write over the start of it. No I/O,
+ * allocation or diagnostics.
+ *
+ * @param[in,out] tif Non-NULL live handle; serialise access externally.
+ * @param[in] offset File offset at which data is about to be appended.
+ */
+static void TIFFLimitDirectoryRoomBefore(TIFF *tif, uint64_t offset)
+{
+    TIFFDirectory *td = &tif->tif_dir;
+    if (td->td_dirdatasize_read == UINT64_MAX && offset > tif->tif_diroff)
+    {
+        td->td_dirdatasize_read = offset - tif->tif_diroff;
+    }
+}
+
 /**
  * @brief Append stored bytes or relocate a growing overwritten strile.
  * @ingroup libtiff_private_image_transfers
@@ -1239,6 +1366,7 @@ static int TIFFAppendToStrip(TIFF *tif, uint32_t strip, uint8_t *data,
             }
             td->td_stripoffset_p[strip] = eof;
             tif->tif_flags |= TIFF_DIRTYSTRIP;
+            TIFFLimitDirectoryRoomBefore(tif, eof);
         }
 
         tif->tif_curoff = td->td_stripoffset_p[strip];
@@ -1310,6 +1438,7 @@ static int TIFFAppendToStrip(TIFF *tif, uint32_t strip, uint8_t *data,
             TIFFErrorExtR(tif, module, "Seek error");
             return (0);
         }
+        TIFFLimitDirectoryRoomBefore(tif, offsetWrite);
 
         /* Check each addition separately: if offsetWrite + toCopy wraps,
          * adding cc can take the sum back above offsetWrite. */

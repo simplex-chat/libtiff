@@ -40,7 +40,13 @@ hold a complete tile or strip, or at least 8 kilobytes, whichever is greater. If
 the specified *buffer* is :c:macro:`NULL` (zero), then a buffer of the appropriate
 size is dynamically allocated.
 :c:func:`TIFFWriteBufferSetup` returns a non-zero value if the setup was successful
-and zero otherwise.
+and zero otherwise. While the current strip has output pending, the call returns
+zero and keeps the current buffer, so the image is unchanged. Output is pending
+while the codec has not finished the strip, or while encoded data are held in the
+buffer, which is from the write of the strip's first row until the next strip is
+started, :c:func:`TIFFFlushData` is called or the directory is written. To replace
+the buffer, call TIFFWriteBufferSetup() before the first row of the image, after
+:c:func:`TIFFFlushData`, or after TIFFWriteDirectory() has written the directory.
 
 Diagnostics
 -----------

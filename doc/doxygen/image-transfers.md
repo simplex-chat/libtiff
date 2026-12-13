@@ -37,9 +37,11 @@ A NULL pointer requests handle-owned allocation. Replacement can discard old
 contents, invalidate old views, and fail after releasing old owned storage.
 TIFFReadBufferSetup() also clears the raw cursor and current strile, so the
 next read reloads into the new buffer; mid-strile scanline reading may need to
-restart at the strile's first row. Flush pending output before replacing its
-buffer. The write size-minus-one
-convention forces an owned default allocation even when a pointer was supplied.
+restart at the strile's first row. TIFFReadBufferSetup() finishes any pending
+write first. TIFFWriteBufferSetup() returns zero and keeps the old buffer while
+the current strip has output pending: the codec has not finished it, or encoded
+bytes are buffered. After TIFFFlushData() the buffer can be replaced. The write size-minus-one convention forces an owned default
+allocation even when a pointer was supplied.
 
 Private allocate-and-decode helpers allocate only when the caller's output
 pointer is NULL. They retain that allocation if a later decode fails; the

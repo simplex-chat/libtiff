@@ -312,7 +312,8 @@ void _TIFFSetDefaultCompressionState(TIFF *tif)
     tif->tif_defstripsize = _TIFFDefaultStripSize;
     tif->tif_deftilesize = _TIFFDefaultTileSize;
     tif->tif_getmaxcompressionratio = _TIFFDefaultGetMaxCompressionRatio;
-    tif->tif_flags &= ~(TIFF_NOBITREV | TIFF_NOREADRAW | TIFF_UPSAMPLED);
+    tif->tif_flags &= ~(TIFF_NOBITREV | TIFF_NOREADRAW | TIFF_UPSAMPLED |
+                        TIFF_RESUMABLEENCODE);
 }
 
 void _TIFFSetNoCompressionScheme(TIFF *tif)
@@ -320,11 +321,13 @@ void _TIFFSetNoCompressionScheme(TIFF *tif)
     _TIFFSetDefaultCompressionState(tif);
     tif->tif_getmaxcompressionratio = _TIFFGetMaxCompressionRatioOne;
     (void)TIFFInitDumpMode(tif, COMPRESSION_NONE);
+    tif->tif_flags |= TIFF_RESUMABLEENCODE;
 }
 
 int TIFFSetCompressionScheme(TIFF *tif, int scheme)
 {
     const TIFFCodec *c = TIFFFindCODEC((uint16_t)scheme);
+    int status;
 
     _TIFFSetDefaultCompressionState(tif);
     if (scheme == COMPRESSION_NONE)
@@ -337,7 +340,15 @@ int TIFFSetCompressionScheme(TIFF *tif, int scheme)
      * the library does not have builtin support for, but which
      * may still be meaningful.
      */
-    return (c ? (*c->init)(tif, scheme) : 1);
+    status = c ? (*c->init)(tif, scheme) : 1;
+    /* A codec that kept the default post-encode step does not end the
+     * strip's stream there; others set TIFF_RESUMABLEENCODE themselves if
+     * theirs does not. */
+    if (tif->tif_postencode == _TIFFtrue)
+    {
+        tif->tif_flags |= TIFF_RESUMABLEENCODE;
+    }
+    return status;
 }
 
 uint64_t TIFFGetMaxCompressionRatio(TIFF *tif)

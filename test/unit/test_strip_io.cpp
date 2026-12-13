@@ -1620,8 +1620,10 @@ TEST(AppendToStrip, RawWritesAppendToTheOpenStrip)
  *
  * Write scanlines of a strip, read that strip back, then write to it
  * again on the same handle.  Reading tears down the encoder state of the
- * WebP, ZSTD, Deflate, LZMA and LERC codecs; the second write must fail
- * cleanly instead of using it (it used to crash or hit an assertion). */
+ * WebP, ZSTD, Deflate, LZMA and LERC codecs.  The second write used to
+ * crash or hit an assertion, and then failed cleanly; since #955,
+ * TIFFWriteScanline() starts the strip again after a read, so rewriting
+ * the strip works and the new rows read back. */
 struct WarsCodec
 {
     uint16_t compression;
@@ -1634,7 +1636,7 @@ class WriteAfterReadSameStrip : public ::testing::TestWithParam<WarsCodec>
 {
 };
 
-TEST_P(WriteAfterReadSameStrip, SecondWriteFailsCleanly)
+TEST_P(WriteAfterReadSameStrip, SecondWriteRestartsTheStrip)
 {
     constexpr int kW = 16;
     constexpr int kH = 16;
@@ -1660,6 +1662,11 @@ TEST_P(WriteAfterReadSameStrip, SecondWriteFailsCleanly)
     ASSERT_EQ(TIFFSetField(t, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG), 1);
     ASSERT_EQ(TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, kRps), 1);
     ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, c.compression), 1);
+    if (c.compression == COMPRESSION_WEBP)
+    {
+        /* Lossless, so that the rows read back exactly. */
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_WEBP_LOSSLESS, 1), 1);
+    }
     memset(line, 0xAB, sizeof(line));
     /* Strip 0, then strip 1 in full: starting strip 1 flushes strip
      * 0, and the read below flushes strip 1 (LERC can only encode a
@@ -1672,8 +1679,23 @@ TEST_P(WriteAfterReadSameStrip, SecondWriteFailsCleanly)
     ASSERT_EQ(TIFFReadEncodedStrip(t, 0, strip, sizeof(strip)),
               (tmsize_t)sizeof(strip));
     /* Used to crash (NULL buffer) or hit an assertion. */
-    EXPECT_NE(TIFFWriteScanline(t, line, 0, 0), 1)
-        << "a write after reading the same strip should fail";
+    for (int row = 0; row < kRps; row++)
+    {
+        memset(line, 0x10 + row, sizeof(line));
+        ASSERT_EQ(TIFFWriteScanline(t, line, (uint32_t)row, 0), 1)
+            << "row " << row;
+    }
+    tif.reset();
+    EXPECT_TRUE(cap.errors().empty()) << cap.errors()[0];
+    tif = adopt(mem.open("r", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    for (int row = 0; row < kRps; row++)
+    {
+        ASSERT_EQ(TIFFReadScanline(tif.get(), line, (uint32_t)row, 0), 1)
+            << "row " << row;
+        EXPECT_EQ(line[0], 0x10 + row) << "row " << row;
+        EXPECT_EQ(line[sizeof(line) - 1], 0x10 + row) << "row " << row;
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(Codecs, WriteAfterReadSameStrip,
@@ -3419,3 +3441,230 @@ TEST(StripRead, OversizedRawBufferRoundupRejected)
 }
 
 } // namespace
+
+/* ===================================================================
+ * TIFFWriteBufferSetup while a strip is open (libtiff issue 1110)
+ * =================================================================== */
+
+/*
+ * While a strip is open the encoder can keep pointers into the raw data
+ * buffer, and some bytes may not have reached the file.  A replacement
+ * buffer is then refused with an error, and the image written afterwards must
+ * be identical to one written without the call.
+ */
+namespace
+{
+
+class WriteBufferMidStrip : public ::testing::TestWithParam<uint16_t>
+{
+};
+
+constexpr uint32_t kMidWidth = 64;
+constexpr uint32_t kMidRows = 8;
+
+uint8_t midPixel(uint32_t row, uint32_t col)
+{
+    return static_cast<uint8_t>(row * 31u + col * 7u + 3u);
+}
+
+void setMidImage(TIFF *t, uint16_t compression)
+{
+    TIFFSetField(t, TIFFTAG_IMAGEWIDTH, kMidWidth);
+    TIFFSetField(t, TIFFTAG_IMAGELENGTH, kMidRows);
+    TIFFSetField(t, TIFFTAG_BITSPERSAMPLE, (uint16_t)8);
+    TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, (uint16_t)1);
+    TIFFSetField(t, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK);
+    TIFFSetField(t, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
+    TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, kMidRows);
+    TIFFSetField(t, TIFFTAG_COMPRESSION, compression);
+}
+
+bool writeMidRow(TIFF *t, uint32_t row)
+{
+    std::vector<uint8_t> line(kMidWidth);
+    for (uint32_t c = 0; c < kMidWidth; c++)
+    {
+        line[c] = midPixel(row, c);
+    }
+    return TIFFWriteScanline(t, line.data(), row, 0) == 1;
+}
+
+} // namespace
+
+TEST_P(WriteBufferMidStrip, RefusedReplacementLeavesImageUnchanged)
+{
+    const uint16_t compression = GetParam();
+    if (!TIFFIsCODECConfigured(compression))
+    {
+        GTEST_SKIP() << "codec not configured";
+    }
+
+    /* Reference: the image written with no buffer call at all. */
+    std::vector<uint8_t> reference;
+    {
+        MemoryTiff mt;
+        ErrorCapture cap;
+        auto tif = adopt(mt.open("w", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        setMidImage(tif.get(), compression);
+        for (uint32_t r = 0; r < kMidRows; r++)
+        {
+            ASSERT_TRUE(writeMidRow(tif.get(), r)) << "row " << r;
+        }
+        tif.reset();
+        EXPECT_TRUE(cap.errors().empty());
+        reference = mt.data();
+    }
+
+    /* The same image, with the buffer replaced while the strip is open. */
+    std::vector<uint8_t> interrupted;
+    {
+        MemoryTiff mt;
+        ErrorCapture cap;
+        auto tif = adopt(mt.open("w", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        setMidImage(tif.get(), compression);
+        for (uint32_t r = 0; r < kMidRows / 2; r++)
+        {
+            ASSERT_TRUE(writeMidRow(tif.get(), r)) << "row " << r;
+        }
+        EXPECT_EQ(TIFFWriteBufferSetup(tif.get(), nullptr, 8192), 0);
+        EXPECT_TRUE(cap.errorsContain("is open"));
+        for (uint32_t r = kMidRows / 2; r < kMidRows; r++)
+        {
+            ASSERT_TRUE(writeMidRow(tif.get(), r)) << "row " << r;
+        }
+        tif.reset();
+        interrupted = mt.data();
+    }
+    EXPECT_EQ(interrupted, reference);
+
+    /* The file reads back exactly. */
+    MemoryTiff mt;
+    mt.data() = interrupted;
+    ErrorCapture cap;
+    auto tif = adopt(mt.open("r", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint8_t> line(kMidWidth);
+    for (uint32_t r = 0; r < kMidRows; r++)
+    {
+        ASSERT_EQ(TIFFReadScanline(tif.get(), line.data(), r, 0), 1)
+            << "row " << r;
+        for (uint32_t c = 0; c < kMidWidth; c++)
+        {
+            ASSERT_EQ(line[c], midPixel(r, c)) << "row " << r << " col " << c;
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(StripIO, WriteBufferMidStrip,
+                         ::testing::Values<uint16_t>(COMPRESSION_NONE,
+                                                     COMPRESSION_LZW,
+                                                     COMPRESSION_ADOBE_DEFLATE,
+                                                     COMPRESSION_PACKBITS));
+
+/* ===================================================================
+ * Encoder sample for a contiguous image that grows by strips (#955)
+ * =================================================================== */
+
+/*
+ * A contiguous image can grow by strips, so that the strip index passes
+ * td_stripsperimage.  TIFFWriteEncodedStrip() computed the sample passed
+ * to the encoder as strip / td_stripsperimage, which is then not 0, and
+ * the SGILog encoder failed its assert(s == 0).  The sample only has a
+ * meaning for separate planes.
+ */
+TEST(StripWriteGrowing, ContiguousImageGrowingByStripsPassesSampleZero)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_SGILOG))
+    {
+        GTEST_SKIP() << "SGILog codec not configured";
+    }
+    constexpr uint32_t kWidth = 16;
+    MemoryTiff mt;
+    ErrorCapture cap;
+    {
+        auto tif = adopt(mt.open("wl", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, COMPRESSION_SGILOG), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGEWIDTH, kWidth), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGELENGTH, 1u), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_ROWSPERSTRIP, 1u), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_BITSPERSAMPLE, 16), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_SAMPLEFORMAT, SAMPLEFORMAT_INT), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, 1), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_LOGL), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_SGILOGDATAFMT, SGILOGDATAFMT_16BIT),
+                  1);
+        std::vector<int16_t> pixels(kWidth, 0);
+        const auto size = static_cast<tmsize_t>(pixels.size()) *
+                          static_cast<tmsize_t>(sizeof(int16_t));
+        for (uint32_t strip = 0; strip < 3; strip++)
+        {
+            ASSERT_EQ(TIFFWriteEncodedStrip(t, strip, pixels.data(), size),
+                      size)
+                << "strip " << strip;
+        }
+    }
+    EXPECT_TRUE(cap.errors().empty()) << cap.errors()[0];
+}
+
+/* ===================================================================
+ * Rewriting a strip in update mode, then the directory (#949)
+ * =================================================================== */
+
+/*
+ * A directory that ends at the end of the file may be rewritten in place
+ * at any size.  Rewriting a strip with data that compresses worse moves
+ * the strip to the end of the file, directly after the directory; the
+ * directory, grown by a new tag, was then rewritten in place over the
+ * start of the strip.  Every call succeeded, and the strip could no longer
+ * be decoded.
+ */
+TEST(StripRewriteUpdate, DirectoryDoesNotOverwriteAppendedStrip)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        GTEST_SKIP() << "LZW codec not configured";
+    }
+    std::vector<uint8_t> flat(256, 0);
+    std::vector<uint8_t> ramp(256);
+    for (size_t i = 0; i < ramp.size(); i++)
+    {
+        ramp[i] = static_cast<uint8_t>(i);
+    }
+    const auto size = static_cast<tmsize_t>(ramp.size());
+    MemoryTiff mt;
+    ErrorCapture cap;
+    {
+        auto tif = adopt(mt.open("wl", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGEWIDTH, 256u), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGELENGTH, 1u), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_BITSPERSAMPLE, 8), 1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK),
+                  1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, COMPRESSION_LZW), 1);
+        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, flat.data(), size), size);
+    }
+    {
+        auto tif = adopt(mt.open("r+", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        /* Larger once compressed: moved to the end of the file. */
+        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, ramp.data(), size), size);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COPYRIGHT,
+                               "a new tag, so that the directory grows"),
+                  1);
+        ASSERT_EQ(TIFFWriteDirectory(t), 1);
+    }
+    ASSERT_TRUE(cap.errors().empty()) << cap.errors()[0];
+    auto tif = adopt(mt.open("r", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    std::vector<uint8_t> back(ramp.size());
+    EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, back.data(), size), size);
+    EXPECT_EQ(back, ramp);
+    EXPECT_TRUE(cap.errors().empty()) << cap.errors()[0];
+}

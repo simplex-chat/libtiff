@@ -2531,6 +2531,9 @@ static int InitCCITTFax3(TIFF *tif)
     tif->tif_setupencode = Fax3SetupState;
     tif->tif_preencode = Fax3PreEncode;
     tif->tif_postencode = Fax3PostEncode;
+    /* Fax3PostEncode() only flushes the pending bits: rows can still be
+     * encoded after it. */
+    tif->tif_flags |= TIFF_RESUMABLEENCODE;
     tif->tif_encoderow = Fax3Encode;
     tif->tif_encodestrip = Fax3Encode;
     tif->tif_encodetile = Fax3Encode;
@@ -2834,6 +2837,8 @@ int TIFFInitCCITTFax4(TIFF *tif, int scheme)
         tif->tif_encodestrip = Fax4Encode;
         tif->tif_encodetile = Fax4Encode;
         tif->tif_postencode = Fax4PostEncode;
+        /* Fax4PostEncode() ends the strip with EOFB. */
+        tif->tif_flags &= ~TIFF_RESUMABLEENCODE;
         tif->tif_getmaxcompressionratio = Fax4GetMaxCompressionRatio;
         /*
          * Suppress RTC at the end of each strip.

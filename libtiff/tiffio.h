@@ -2870,7 +2870,10 @@ extern "C"
      * destructive, with no rollback on allocation failure. Minus one forces
      * owned allocation, ignoring bp, using a geometry estimate plus margin and
      * at least 8192 bytes. Initialises raw cursor/count and buffer-setup flag
-     * on success; does not flush pending encoded bytes before replacement.
+     * on success; does not flush pending encoded bytes before replacement,
+     * and refuses (returning zero, keeping the buffer) while the current
+     * strip has output pending: the codec has not finished it, or encoded
+     * bytes are buffered. After TIFFFlushData() replacement is allowed.
      * Allocation failure dispatches a diagnostic. No caller allocation
      * ownership transfers merely by attaching bp.
      *
@@ -2882,8 +2885,9 @@ extern "C"
      * @param[in] size Buffer capacity in bytes, or minus one to allocate owned
      * storage sized from the current geometry (bp is then ignored).
      * @return One when the buffer is attached or allocated; zero for an
-     * invalid size, with the old buffer kept, or if allocating owned storage
-     * fails, by which time any previously owned buffer has been freed.
+     * invalid size or while output is pending, with the old buffer kept, or
+     * if allocating owned storage fails, by which time any previously owned
+     * buffer has been freed.
      */
     extern int TIFFWriteBufferSetup(TIFF *tif, void *bp, tmsize_t size);
     /**
