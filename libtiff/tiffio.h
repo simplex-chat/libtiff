@@ -5916,11 +5916,19 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * each non-NULL field_name until field-table/handle cleanup; keep names
      * live and unchanged. Input records may be released after the call.
      * Existing tag definitions win; this does not replace a definition or
-     * install tag values. Count validation/allocation/merge failures dispatch
-     * diagnostics and may leave partial compatibility storage or altered field-
-     * table state; there is no rollback. Zero-length input is not a successful
-     * no-op. Call during image-directory extension before values are read. This
-     * legacy interface cannot express every private set/get representation; see
+     * install tag values. A FIELD_CUSTOM definition of a numeric type (not
+     * TIFF_ASCII or TIFF_NOTYPE) with a fixed write count above one and no
+     * passed count must have an equal read count, or the call fails, unless
+     * it is ignored because its tag is already defined: such a tag could not
+     * be read back correctly. The count range checks (no value below
+     * TIFF_VARIABLE2, zero only for FIELD_IGNORE) apply to every record,
+     * duplicates included. Count validation, allocation and merge failures
+     * dispatch diagnostics; the definitions of a failed call are then
+     * discarded and none of them stays registered, although table capacity
+     * grown for them may be kept. Zero-length input is not a successful
+     * no-op. Call during
+     * image-directory extension before values are read. This legacy interface
+     * cannot express every private set/get representation; see
      * @ref tag_arguments.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
