@@ -101,7 +101,9 @@ void TIFFCleanup(TIFF *tif)
         _TIFFfreeExt(tif, (void *)tif->tif_fields);
     }
 
-    if (tif->tif_nfieldscompat > 0)
+    /* Freed even without entries: TIFFMergeFieldInfo() can leave spare,
+     * reserved capacity. */
+    if (tif->tif_fieldscompat != NULL)
     {
         uint32_t i;
 

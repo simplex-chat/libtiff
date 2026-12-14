@@ -25,6 +25,7 @@
  */
 
 #include <cmath>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -34,6 +35,7 @@
 
 #include <gtest/gtest.h>
 
+#include "raw_tiff.h"
 #include "tiff_test_support.h"
 
 #include "tiffio.h"
@@ -46,6 +48,7 @@ namespace
 
 using tifftest::ErrorCapture;
 using tifftest::MemoryTiff;
+using tifftest::RawTiff;
 
 /* Owns a TIFF handle so that a failed ASSERT cannot leak it. */
 using TiffPtr = std::unique_ptr<TIFF, decltype(&TIFFClose)>;
@@ -2362,6 +2365,723 @@ TEST_F(RationalPrecision, BigTiffAllCustomRationalTags)
 {
     ExtenderGuard guard(rationalFieldsExtender, &g_rationalParent);
     run("w8", true);
+}
+
+/* ===================================================================== */
+/* Consistency of custom field definitions at registration               */
+/* ===================================================================== */
+
+/*
+ * A custom definition whose set/get storage is narrower than its field type
+ * is refused when it is merged: the value was stored at the set/get width
+ * and written at the field type's width, a heap over-read (#1158).
+ */
+TEST(CustomFieldDefinition, StorageNarrowerThanTypeIsRefused)
+{
+    static const TIFFField kMisfit[] = {
+        {65101, 1, 1, TIFF_LONG, 0, TIFF_SETGET_UINT16, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("Misfit"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kMisfit, 1), 0);
+    EXPECT_TRUE(cap.errorsContain(
+        "Definition of tag 65101 (\"Misfit\") stores 2-byte values, but its "
+        "field type 4 has 4-byte values"));
+    EXPECT_EQ(TIFFFindField(tif.get(), 65101, TIFF_ANY), nullptr);
+}
+
+/*
+ * A custom definition with an array (C0) set/get type and a fixed write count
+ * of one is refused: the directory reader passed its value as an array,
+ * which TIFFSetField() read as a single double (#1157).
+ */
+TEST(CustomFieldDefinition, ArraySetGetWithCountOneIsRefused)
+{
+    static const TIFFField kFixedOne[] = {
+        {65103, 1, 1, TIFF_RATIONAL, 0, TIFF_SETGET_C0_FLOAT, FIELD_CUSTOM, 1,
+         0, const_cast<char *>("FixedOneRat"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kFixedOne, 1), 0);
+    EXPECT_TRUE(cap.errorsContain("Definition of tag 65103 (\"FixedOneRat\") "
+                                  "has an array set/get type but a write "
+                                  "count of one"));
+    EXPECT_EQ(TIFFFindField(tif.get(), 65103, TIFF_ANY), nullptr);
+}
+
+/*
+ * TIFF_SETGET_OTHER names a value with dedicated handling, which a custom
+ * field does not have: the setter stored it at one byte, and the writer
+ * read a TIFF_LONG value at four.
+ */
+TEST(CustomFieldDefinition, SetGetOtherIsRefused)
+{
+    static const TIFFField kOther[] = {
+        {65104, 1, 1, TIFF_LONG, 0, TIFF_SETGET_OTHER, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("OtherLong"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kOther, 1), 0);
+    EXPECT_TRUE(cap.errorsContain("Definition of tag 65104 (\"OtherLong\") "
+                                  "has set/get type OTHER"));
+    EXPECT_EQ(TIFFFindField(tif.get(), 65104, TIFF_ANY), nullptr);
+}
+
+/*
+ * A C0 array passes no count, so its fixed read and write counts must be
+ * equal: with three to read and two to write, the tag was written with two
+ * values and dropped when the file was read back with the same definition.
+ */
+TEST(CustomFieldDefinition, ArrayWithDifferentCountsIsRefused)
+{
+    static const TIFFField kCounts[] = {
+        {65105, 3, 2, TIFF_SHORT, 0, TIFF_SETGET_C0_UINT16, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("ThreeTwo"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kCounts, 1), 0);
+    EXPECT_TRUE(cap.errorsContain(
+        "Definition of tag 65105 (\"ThreeTwo\") has an array set/get type "
+        "but different read and write counts (3 and 2)"));
+    EXPECT_EQ(TIFFFindField(tif.get(), 65105, TIFF_ANY), nullptr);
+}
+
+/*
+ * Only definitions the merge installs are checked: an inconsistent
+ * definition of a tag that is already registered, or of a tag defined
+ * earlier in the same set, is ignored as before, and the rest of the set is
+ * installed.
+ */
+TEST(CustomFieldDefinition, IgnoredDuplicatesAreNotChecked)
+{
+    static const TIFFField kFirst[] = {
+        {65130, 1, 1, TIFF_LONG, 0, TIFF_SETGET_UINT32, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("Registered"), nullptr},
+    };
+    static const TIFFField kSecond[] = {
+        {65130, 1, 1, TIFF_LONG, 0, TIFF_SETGET_UINT16, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("RegisteredAgain"), nullptr},
+        {65131, 1, 1, TIFF_LONG, 0, TIFF_SETGET_UINT32, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("New"), nullptr},
+        {65132, 1, 1, TIFF_SHORT, 0, TIFF_SETGET_UINT16, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("InBatch"), nullptr},
+        {65132, 1, 1, TIFF_SHORT, 0, TIFF_SETGET_UINT32, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("InBatchAgain"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(_TIFFMergeFields(tif.get(), kFirst, 1), 1);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kSecond, 4), 4);
+    EXPECT_TRUE(cap.errors().empty());
+
+    const TIFFField *fip = TIFFFindField(tif.get(), 65130, TIFF_ANY);
+    ASSERT_NE(fip, nullptr);
+    EXPECT_STREQ(TIFFFieldName(fip), "Registered");
+    EXPECT_NE(TIFFFindField(tif.get(), 65131, TIFF_ANY), nullptr);
+    fip = TIFFFindField(tif.get(), 65132, TIFF_ANY);
+    ASSERT_NE(fip, nullptr);
+    EXPECT_STREQ(TIFFFieldName(fip), "InBatch");
+    EXPECT_EQ(TIFFFieldWithName(tif.get(), "InBatchAgain"), nullptr);
+}
+
+/*
+ * A merge of more than 512 definitions finds its duplicates with a hash
+ * table on the heap rather than the stack. The first definition of a tag
+ * still wins, ignored duplicates are still not checked, and an inconsistent
+ * definition still refuses the whole set.
+ */
+TEST(CustomFieldDefinition, LargeMergeFindsDuplicates)
+{
+    constexpr uint32_t kUnique = 550;
+    constexpr uint32_t kDups = 50;
+    constexpr uint32_t kTotal = kUnique + kDups + 1;
+    constexpr uint32_t kBase = 61000;
+    constexpr uint32_t kRefusedBase = 62000;
+
+    /* Declared before the handle, which points into them until closed. */
+    std::vector<std::string> names;
+    names.reserve(2 * kTotal);
+    std::vector<TIFFField> batch;
+    std::vector<TIFFField> refused;
+
+    auto field = [&names](uint32_t tag, TIFFDataType type,
+                          TIFFSetGetFieldType sg, const std::string &name)
+    {
+        names.push_back(name);
+        return TIFFField{tag,
+                         1,
+                         1,
+                         type,
+                         0,
+                         sg,
+                         FIELD_CUSTOM,
+                         1,
+                         0,
+                         const_cast<char *>(names.back().c_str()),
+                         nullptr};
+    };
+
+    for (uint32_t i = 0; i < kUnique; i++)
+    {
+        batch.push_back(field(kBase + i, TIFF_LONG, TIFF_SETGET_UINT32,
+                              "Big" + std::to_string(i)));
+    }
+    /* Inconsistent duplicates, spread over the set: refused if checked. */
+    for (uint32_t k = 0; k < kDups; k++)
+    {
+        batch.push_back(field(kBase + k * 11, TIFF_LONG, TIFF_SETGET_UINT16,
+                              "Dup" + std::to_string(k)));
+    }
+    /* An inconsistent definition of a registered tag, also ignored. */
+    batch.push_back(
+        field(TIFFTAG_IMAGEWIDTH, TIFF_LONG, TIFF_SETGET_UINT16, "WidthAgain"));
+    ASSERT_EQ(batch.size(), kTotal);
+
+    /* A large set with one inconsistent definition, at the end. */
+    for (uint32_t i = 0; i + 1 < kTotal; i++)
+    {
+        refused.push_back(field(kRefusedBase + i, TIFF_LONG, TIFF_SETGET_UINT32,
+                                "Refused" + std::to_string(i)));
+    }
+    refused.push_back(field(kRefusedBase + kTotal, TIFF_LONG,
+                            TIFF_SETGET_UINT16, "RefusedMisfit"));
+
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    const size_t before = tif->tif_nfields;
+
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), batch.data(), kTotal),
+              static_cast<int>(kTotal));
+    EXPECT_TRUE(cap.errors().empty());
+    EXPECT_EQ(tif->tif_nfields, before + kUnique);
+    for (uint32_t i = 0; i < kUnique; i++)
+    {
+        const TIFFField *fip = TIFFFindField(tif.get(), kBase + i, TIFF_ANY);
+        ASSERT_NE(fip, nullptr) << i;
+        EXPECT_STREQ(TIFFFieldName(fip), names[i].c_str());
+    }
+    EXPECT_EQ(TIFFFieldWithName(tif.get(), "Dup0"), nullptr);
+    EXPECT_EQ(TIFFFieldWithName(tif.get(), "Dup49"), nullptr);
+    const TIFFField *width =
+        TIFFFindField(tif.get(), TIFFTAG_IMAGEWIDTH, TIFF_ANY);
+    ASSERT_NE(width, nullptr);
+    EXPECT_STREQ(TIFFFieldName(width), "ImageWidth");
+
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), refused.data(), kTotal), 0);
+    EXPECT_TRUE(
+        cap.errorsContain("Definition of tag 62601 (\"RefusedMisfit\")"));
+    EXPECT_EQ(tif->tif_nfields, before + kUnique);
+    EXPECT_EQ(TIFFFindField(tif.get(), kRefusedBase, TIFF_ANY), nullptr);
+}
+
+/*
+ * TIFFMergeFieldInfo() chooses an array (C0) set/get type for a fixed write
+ * count above one, whatever the read count, so it can make a definition
+ * whose read count differs. Such a tag was read as the read count of
+ * elements and copied as the write count: truncated, or a heap over-read
+ * when the read count was the smaller. The public API now refuses it too.
+ */
+TEST(CustomFieldDefinition, LegacyDifferentCountsAreRefused)
+{
+    static const TIFFFieldInfo kLegacy[] = {
+        {65133, 3, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("LegacyThreeTwo")},
+        {65134, 2, 3, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("LegacyTwoThree")},
+        {65135, TIFF_VARIABLE, 3, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("LegacyVariableThree")},
+    };
+    for (const TIFFFieldInfo &info : kLegacy)
+    {
+        SCOPED_TRACE(info.field_name);
+        MemoryTiff mem;
+        ErrorCapture cap;
+        TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+        ASSERT_NE(tif, nullptr);
+        EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), &info, 1), -1);
+        EXPECT_TRUE(cap.errorsContain("different read and write counts"));
+        EXPECT_EQ(TIFFFindField(tif.get(), info.field_tag, TIFF_ANY), nullptr);
+    }
+}
+
+/*
+ * A numeric C0 value is read as exactly the read count of elements and
+ * passed without a count, so a private definition that passes a count, or
+ * has a variable read count, is refused: the directory reader asserted on
+ * both, and passed the array where a count was expected for the first.
+ */
+TEST(CustomFieldDefinition, ArrayWithoutFixedReadCountIsRefused)
+{
+    static const TIFFField kPassCount[] = {
+        {65106, -1, -1, TIFF_SHORT, 0, TIFF_SETGET_C0_UINT16, FIELD_CUSTOM, 1,
+         1, const_cast<char *>("C0PassCount"), nullptr},
+    };
+    static const TIFFField kVariableRead[] = {
+        {65107, -1, 3, TIFF_SHORT, 0, TIFF_SETGET_C0_UINT16, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("C0VariableRead"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kPassCount, 1), 0);
+    EXPECT_TRUE(cap.errorsContain("Definition of tag 65106 (\"C0PassCount\") "
+                                  "has an array set/get type but passes a "
+                                  "count"));
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kVariableRead, 1), 0);
+    EXPECT_TRUE(cap.errorsContain(
+        "Definition of tag 65107 (\"C0VariableRead\") has an array set/get "
+        "type but different read and write counts (-1 and 3)"));
+    EXPECT_EQ(TIFFFindField(tif.get(), 65106, TIFF_ANY), nullptr);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65107, TIFF_ANY), nullptr);
+}
+
+/* Whether any captured warning contains @p text. */
+bool warningsContain(ErrorCapture &cap, const char *text)
+{
+    for (const auto &w : cap.warnings())
+    {
+        if (w.find(text) != std::string::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A consistent definition whose counts the backstop test changes after
+ * registration; not const, as the merge borrows it. */
+TIFFField g_backstopField[] = {
+    {65136, 3, 3, TIFF_SHORT, 0, TIFF_SETGET_C0_UINT16, FIELD_CUSTOM, 1, 0,
+     const_cast<char *>("Backstop"), nullptr},
+};
+short g_backstopReadCount = 3;
+short g_backstopWriteCount = 3;
+TIFFExtendProc g_backstopParent = nullptr;
+
+void backstopExtender(TIFF *tif)
+{
+    g_backstopField[0].field_readcount = 3;
+    g_backstopField[0].field_writecount = 3;
+    if (_TIFFMergeFields(tif, g_backstopField, 1) == 1)
+    {
+        /* After the checks, as a buggy extender might. */
+        g_backstopField[0].field_readcount = g_backstopReadCount;
+        g_backstopField[0].field_writecount = g_backstopWriteCount;
+    }
+    if (g_backstopParent)
+    {
+        (*g_backstopParent)(tif);
+    }
+}
+
+/*
+ * The directory reader skips a numeric C0 tag whose definition does not
+ * have equal fixed read and write counts, with a warning: registration
+ * refuses such a definition, but should one be changed afterwards the
+ * reader must not pass the setter fewer elements than it copies (a heap
+ * over-read: read three, write four), or more (truncated: three, two). The
+ * file holds three values, so a read count of three passes the reader's
+ * own count check.
+ */
+TEST(CustomFieldDefinition, ReaderSkipsUnequalArrayCounts)
+{
+    ExtenderGuard guard(backstopExtender, &g_backstopParent);
+    static const struct
+    {
+        short read;
+        short write;
+    } kCounts[] = {{3, 4}, {3, 2}, {TIFF_VARIABLE, 3}};
+    for (const auto &counts : kCounts)
+    {
+        SCOPED_TRACE(::testing::Message() << "read count " << counts.read
+                                          << ", write count " << counts.write);
+        MemoryTiff mem;
+        g_backstopReadCount = 3;
+        g_backstopWriteCount = 3;
+        {
+            ErrorCapture cap;
+            TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+            ASSERT_NE(tif, nullptr);
+            ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_IMAGEWIDTH, uint32_t{1}),
+                      1);
+            ASSERT_EQ(TIFFSetField(tif.get(), TIFFTAG_IMAGELENGTH, uint32_t{1}),
+                      1);
+            ASSERT_EQ(
+                TIFFSetField(tif.get(), TIFFTAG_BITSPERSAMPLE, uint16_t{8}), 1);
+            const uint16_t values[3] = {7, 8, 9};
+            ASSERT_EQ(TIFFSetField(tif.get(), 65136, values), 1);
+            uint8_t pixel = 0;
+            ASSERT_EQ(TIFFWriteScanline(tif.get(), &pixel, 0, 0), 1);
+            tif.reset();
+            ASSERT_TRUE(cap.errors().empty());
+        }
+        g_backstopReadCount = counts.read;
+        g_backstopWriteCount = counts.write;
+        ErrorCapture cap;
+        TiffPtr tif(mem.open("r", cap.options()), &TIFFClose);
+        ASSERT_NE(tif, nullptr);
+        EXPECT_TRUE(warningsContain(cap, "Cannot read field \"Backstop\""));
+        const uint16_t *values = nullptr;
+        EXPECT_EQ(TIFFGetField(tif.get(), 65136, &values), 0);
+    }
+    g_backstopReadCount = 3;
+    g_backstopWriteCount = 3;
+    g_backstopField[0].field_readcount = 3;
+    g_backstopField[0].field_writecount = 3;
+}
+
+/*
+ * With both counts changed to one after registration, the reader would read
+ * a one-value array and pass it to TIFFSetField(), which takes a single
+ * value for a write count of one (#1157): it is skipped too. The file is
+ * built directly, to hold exactly one value.
+ */
+TEST(CustomFieldDefinition, ReaderSkipsArrayCountsOfOne)
+{
+    ExtenderGuard guard(backstopExtender, &g_backstopParent);
+    RawTiff raw(RawTiff::ByteOrder::little, RawTiff::Variant::classic);
+    const uint8_t pixel = 0;
+    const uint64_t data = raw.addData(&pixel, 1);
+    raw.addIfd({
+        raw.entryLong(TIFFTAG_IMAGEWIDTH, {1}),
+        raw.entryLong(TIFFTAG_IMAGELENGTH, {1}),
+        raw.entryShort(TIFFTAG_BITSPERSAMPLE, {8}),
+        raw.entryShort(TIFFTAG_PHOTOMETRIC, {PHOTOMETRIC_MINISBLACK}),
+        raw.entryLong(TIFFTAG_STRIPOFFSETS, {static_cast<uint32_t>(data)}),
+        raw.entryLong(TIFFTAG_ROWSPERSTRIP, {1}),
+        raw.entryLong(TIFFTAG_STRIPBYTECOUNTS, {1}),
+        raw.entryShort(65136, {7}),
+    });
+    MemoryTiff mem;
+    mem.data() = raw.bytes();
+
+    g_backstopReadCount = 1;
+    g_backstopWriteCount = 1;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("r", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_TRUE(warningsContain(cap, "Cannot read field \"Backstop\""));
+    const uint16_t *values = nullptr;
+    EXPECT_EQ(TIFFGetField(tif.get(), 65136, &values), 0);
+    tif.reset();
+    g_backstopReadCount = 3;
+    g_backstopWriteCount = 3;
+    g_backstopField[0].field_readcount = 3;
+    g_backstopField[0].field_writecount = 3;
+}
+
+const TIFFFieldInfo kReentrantGood[] = {
+    {65141, 2, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+     const_cast<char *>("RegisteredByHandler")},
+};
+int g_reentrantCalls = 0;
+
+/* An error handler that registers a valid batch on the same handle the
+ * first time it is called, as an application's handler might. */
+int reentrantErrorHandler(TIFF *tif, void *, const char *, const char *,
+                          va_list)
+{
+    if (g_reentrantCalls++ == 0)
+    {
+        EXPECT_EQ(TIFFMergeFieldInfo(tif, kReentrantGood, 1), 0);
+    }
+    return 1;
+}
+
+/*
+ * The failed call removes its own compatibility entry, found by its index:
+ * an error handler called during the failure may have registered another
+ * batch on the handle, which is kept, with its definitions still in place
+ * for the field table that points at them.
+ */
+TEST(CustomFieldDefinition, FailedLegacyMergeKeepsHandlerRegistrations)
+{
+    static const TIFFFieldInfo kRefused[] = {
+        {65142, 3, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("RefusedDuringHandler")},
+    };
+    TIFFOpenOptions *opts = TIFFOpenOptionsAlloc();
+    ASSERT_NE(opts, nullptr);
+    TIFFOpenOptionsSetErrorHandlerExtR(opts, reentrantErrorHandler, nullptr);
+    MemoryTiff mem;
+    TiffPtr tif(mem.open("w", opts), &TIFFClose);
+    TIFFOpenOptionsFree(opts);
+    ASSERT_NE(tif, nullptr);
+
+    g_reentrantCalls = 0;
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kRefused, 1), -1);
+    EXPECT_GE(g_reentrantCalls, 1);
+    EXPECT_EQ(tif->tif_nfieldscompat, 1u);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65142, TIFF_ANY), nullptr);
+    const TIFFField *fip = TIFFFindField(tif.get(), 65141, TIFF_ANY);
+    ASSERT_NE(fip, nullptr);
+    EXPECT_STREQ(TIFFFieldName(fip), "RegisteredByHandler");
+    EXPECT_EQ(TIFFFieldWriteCount(fip), 2);
+}
+
+int g_resetCalls = 0;
+
+/* An error handler that resets the directory of the same handle the first
+ * time it is called, which frees the compatibility table. */
+int resettingErrorHandler(TIFF *tif, void *, const char *, const char *,
+                          va_list)
+{
+    if (g_resetCalls++ == 0)
+    {
+        EXPECT_EQ(TIFFCreateDirectory(tif), 0);
+    }
+    return 1;
+}
+
+/*
+ * A failed call keeps its definitions private until they are merged, so an
+ * error handler that resets the directory, freeing the compatibility table,
+ * cannot leave the failed call pointing into freed or unrelated entries. The
+ * handle stays consistent and usable.
+ */
+TEST(CustomFieldDefinition, FailedLegacyMergeSurvivesDirectoryReset)
+{
+    static const TIFFFieldInfo kFirst[] = {
+        {65143, 2, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("BeforeReset")},
+    };
+    static const TIFFFieldInfo kRefused[] = {
+        {65144, 3, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("RefusedDuringReset")},
+    };
+    static const TIFFFieldInfo kAfter[] = {
+        {65145, 2, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("AfterReset")},
+    };
+    TIFFOpenOptions *opts = TIFFOpenOptionsAlloc();
+    ASSERT_NE(opts, nullptr);
+    TIFFOpenOptionsSetErrorHandlerExtR(opts, resettingErrorHandler, nullptr);
+    MemoryTiff mem;
+    TiffPtr tif(mem.open("w", opts), &TIFFClose);
+    TIFFOpenOptionsFree(opts);
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(TIFFMergeFieldInfo(tif.get(), kFirst, 1), 0);
+    ASSERT_EQ(tif->tif_nfieldscompat, 1u);
+
+    g_resetCalls = 0;
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kRefused, 1), -1);
+    EXPECT_GE(g_resetCalls, 1);
+    /* The reset dropped the earlier batch with the rest of the table. */
+    EXPECT_EQ(tif->tif_nfieldscompat, 0u);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65143, TIFF_ANY), nullptr);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65144, TIFF_ANY), nullptr);
+
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kAfter, 1), 0);
+    EXPECT_EQ(tif->tif_nfieldscompat, 1u);
+    const TIFFField *fip = TIFFFindField(tif.get(), 65145, TIFF_ANY);
+    ASSERT_NE(fip, nullptr);
+    EXPECT_STREQ(TIFFFieldName(fip), "AfterReset");
+}
+
+TIFF *g_visibilityHandle = nullptr;
+int g_visibleDuringError = 0;
+int g_visibilityErrors = 0;
+
+/* An error handler that records whether the batch being registered is
+ * already visible to tag lookups while it reports an error. */
+int visibilityErrorHandler(TIFF *, void *, const char *, const char *, va_list)
+{
+    g_visibilityErrors++;
+    if (g_visibilityHandle != nullptr &&
+        TIFFFindField(g_visibilityHandle, 65146, TIFF_ANY) != nullptr)
+    {
+        g_visibleDuringError++;
+    }
+    return 1;
+}
+
+/*
+ * The compatibility entry is reserved before the definitions are merged, so
+ * when that allocation fails no handler can see definitions that are then
+ * freed: an application handler setting one of those tags would otherwise
+ * leave a directory value pointing at a freed definition. The allocation
+ * limit is lowered so that the call's own copy of the batch and the field
+ * table's growth fit, but the compatibility entry does not.
+ */
+TEST(CustomFieldDefinition, FailedReservationPublishesNothing)
+{
+    static const TIFFFieldInfo kBatch[] = {
+        {65146, 2, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("NotYetVisible")},
+    };
+    TIFFOpenOptions *opts = TIFFOpenOptionsAlloc();
+    ASSERT_NE(opts, nullptr);
+    TIFFOpenOptionsSetErrorHandlerExtR(opts, visibilityErrorHandler, nullptr);
+    /* Track allocations from the start, so the limit can be lowered later. */
+    TIFFOpenOptionsSetMaxCumulatedMemAlloc(opts, 1 << 24);
+    MemoryTiff mem;
+    TiffPtr tif(mem.open("w", opts), &TIFFClose);
+    TIFFOpenOptionsFree(opts);
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(tif->tif_nfieldscompat, 0u);
+
+    const tmsize_t saved = tif->tif_max_cumulated_mem_alloc;
+    /* Room for the batch and for one more field table pointer, which the
+     * merge adds, but not for a compatibility entry. */
+    static_assert(sizeof(TIFFFieldArray) > sizeof(TIFFField *),
+                  "the entry must not fit where the pointer does");
+    tif->tif_max_cumulated_mem_alloc =
+        tif->tif_cur_cumulated_mem_alloc +
+        static_cast<tmsize_t>(sizeof(TIFFField) + sizeof(TIFFField *));
+    g_visibilityHandle = tif.get();
+    g_visibleDuringError = 0;
+    g_visibilityErrors = 0;
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kBatch, 1), -1);
+    g_visibilityHandle = nullptr;
+    tif->tif_max_cumulated_mem_alloc = saved;
+    EXPECT_GE(g_visibilityErrors, 1);
+    EXPECT_EQ(g_visibleDuringError, 0);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65146, TIFF_ANY), nullptr);
+    EXPECT_EQ(tif->tif_nfieldscompat, 0u);
+
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kBatch, 1), 0);
+    EXPECT_NE(TIFFFindField(tif.get(), 65146, TIFF_ANY), nullptr);
+    EXPECT_EQ(tif->tif_nfieldscompat, 1u);
+}
+
+/*
+ * A failed TIFFMergeFieldInfo() call keeps nothing: no compatibility entry
+ * holding its converted definitions remains, whether the merge refused
+ * them or their counts were invalid, so repeated failures do not use up the
+ * handle's allocation budget. A later valid call still registers.
+ */
+TEST(CustomFieldDefinition, FailedLegacyMergeKeepsNothing)
+{
+    static const TIFFFieldInfo kRefused[] = {
+        {65137, 3, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("RefusedThreeTwo")},
+    };
+    static const TIFFFieldInfo kBadCount[] = {
+        {65138, -4, 1, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("BadCount")},
+    };
+    static const TIFFFieldInfo kGood[] = {
+        {65139, 2, 2, TIFF_SHORT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("GoodPair")},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kRefused, 1), -1);
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kRefused, 1), -1);
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kBadCount, 1), -1);
+    /* No entries remain; spare capacity may. */
+    EXPECT_EQ(tif->tif_nfieldscompat, 0u);
+
+    EXPECT_EQ(TIFFMergeFieldInfo(tif.get(), kGood, 1), 0);
+    EXPECT_EQ(tif->tif_nfieldscompat, 1u);
+    EXPECT_NE(TIFFFindField(tif.get(), 65139, TIFF_ANY), nullptr);
+}
+
+/*
+ * One inconsistent definition refuses the whole set, so a codec or an
+ * extender never ends up with half of its fields. Consistent definitions
+ * of the shapes the library uses are accepted: rationals stored as float or
+ * double, 64-bit IFD storage and a C0 array of a fixed count above one.
+ */
+TEST(CustomFieldDefinition, ConsistentDefinitionsAreAccepted)
+{
+    static const TIFFField kGood[] = {
+        {65110, 1, 1, TIFF_RATIONAL, 0, TIFF_SETGET_DOUBLE, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("GoodRatDouble"), nullptr},
+        {65111, 1, 1, TIFF_SRATIONAL, 0, TIFF_SETGET_FLOAT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("GoodSRatFloat"), nullptr},
+        {65112, 1, 1, TIFF_IFD, 0, TIFF_SETGET_IFD8, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("GoodIfd8"), nullptr},
+        {65113, 2, 2, TIFF_FLOAT, 0, TIFF_SETGET_C0_FLOAT, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("GoodPair"), nullptr},
+        {65114, 1, 1, TIFF_LONG, 0, TIFF_SETGET_UINT32, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("GoodLong"), nullptr},
+    };
+    static const TIFFField kMixed[] = {
+        {65120, 1, 1, TIFF_LONG, 0, TIFF_SETGET_UINT32, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("MixedGood"), nullptr},
+        {65121, 1, 1, TIFF_SHORT, 0, TIFF_SETGET_UINT32, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("MixedBad"), nullptr},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kGood, 5), 5);
+    for (const TIFFField &f : kGood)
+    {
+        EXPECT_NE(TIFFFindField(tif.get(), f.field_tag, TIFF_ANY), nullptr)
+            << f.field_name;
+    }
+    EXPECT_TRUE(cap.errors().empty());
+
+    EXPECT_EQ(_TIFFMergeFields(tif.get(), kMixed, 2), 0);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65120, TIFF_ANY), nullptr);
+    EXPECT_EQ(TIFFFindField(tif.get(), 65121, TIFF_ANY), nullptr);
+}
+
+/*
+ * Every field the handle has registered satisfies the numeric C0 count rule
+ * that the directory reader applies to all fields, built-in ones included.
+ */
+void expectC0CountsValid(TIFF *tif, const char *stage)
+{
+    for (size_t i = 0; i < tif->tif_nfields; i++)
+    {
+        const TIFFField *fip = tif->tif_fields[i];
+        EXPECT_TRUE(_TIFFFieldC0CountsAreValid(fip))
+            << stage << ": " << fip->field_name;
+    }
+}
+
+/*
+ * Every built-in field table passes the check: the core table on open, every
+ * configured codec's table, and the EXIF and GPS tables, and every field
+ * registered at each stage meets the reader's numeric C0 count rule.
+ */
+TEST(CustomFieldDefinition, BuiltInTablesAreConsistent)
+{
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    expectC0CountsValid(tif.get(), "core");
+    TIFFCodec *codecs = TIFFGetConfiguredCODECs();
+    ASSERT_NE(codecs, nullptr);
+    for (const TIFFCodec *c = codecs; c->name != nullptr; c++)
+    {
+        EXPECT_EQ(TIFFSetField(tif.get(), TIFFTAG_COMPRESSION, c->scheme), 1)
+            << c->name;
+        expectC0CountsValid(tif.get(), c->name);
+    }
+    _TIFFfree(codecs);
+    EXPECT_EQ(TIFFCreateEXIFDirectory(tif.get()), 0);
+    expectC0CountsValid(tif.get(), "EXIF");
+    EXPECT_EQ(TIFFCreateGPSDirectory(tif.get()), 0);
+    expectC0CountsValid(tif.get(), "GPS");
+    for (const auto &e : cap.errors())
+    {
+        ADD_FAILURE() << e;
+    }
 }
 
 } // namespace

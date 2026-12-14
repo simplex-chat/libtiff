@@ -706,7 +706,8 @@ static void ReleaseCompressionScheme(TIFF *tif)
  * returns zero silently; registration and mutability
  * are diagnosed by OkToChangeTag() in TIFFVSetField(), not here. Codec
  * selection may clean up and
- * reinitialise codec state. Core setters copy arrays/strings without taking
+ * reinitialise codec state; if the new codec's init fails, the handle falls
+ * back to no compression. Core setters copy arrays/strings without taking
  * ownership, but ExtraSamples may repair a caller element in place.
  * Replacement copies the new value before releasing the old one, so input
  * may alias the stored value it replaces. Failure can discard old values or
@@ -885,14 +886,29 @@ static int _TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
             /*
              * Setup new compression routine state.
              */
-            status = TIFFSetCompressionScheme(tif, (int)v);
-            if (status != 0)
             {
-                td->td_compression = (uint16_t)v;
-            }
-            else
-            {
-                status = 0;
+                const TIFFTagMethods tagmethods = tif->tif_tagmethods;
+
+                status = TIFFSetCompressionScheme(tif, (int)v);
+                if (status != 0)
+                {
+                    td->td_compression = (uint16_t)v;
+                }
+                else
+                {
+                    /*
+                     * The previous codec is gone, so fall back to no
+                     * compression, as TIFFUnsetField() does, rather than
+                     * keep a Compression value with no codec behind it.
+                     * Release what the failed init left (its cleanup, if
+                     * it installed one, and its tag methods, if it did
+                     * not) so that a later change starts afresh.
+                     */
+                    ReleaseCompressionScheme(tif);
+                    tif->tif_tagmethods = tagmethods;
+                    _TIFFSetNoCompressionScheme(tif);
+                    td->td_compression = COMPRESSION_NONE;
+                }
             }
             break;
         case TIFFTAG_PHOTOMETRIC:
@@ -2793,7 +2809,9 @@ int TIFFDefaultDirectory(TIFF *tif)
      *  but do some prior cleanup first.
      * (http://trac.osgeo.org/gdal/ticket/5054)
      */
-    if (tif->tif_nfieldscompat > 0)
+    /* Freed even without entries: TIFFMergeFieldInfo() can leave spare,
+     * reserved capacity. */
+    if (tif->tif_fieldscompat != NULL)
     {
         uint32_t i;
 
