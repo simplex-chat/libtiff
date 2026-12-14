@@ -1137,10 +1137,19 @@ extern "C"
      *
      * Clears the lookup cache and grows/sorts the owned pointer table. Stores
      * descriptor pointers, not copies; names and records must remain live and
-     * stable while registered. Existing tag numbers win regardless of type.
+     * stable while registered. Existing tag numbers win regardless of type,
+     * and within @p info the first definition of a tag wins.
      * Allocation failure is diagnosed and leaves the existing table and
      * tif_nfields unchanged, so no fields are added. No directory values are
-     * created.
+     * created. A custom definition that would be installed is refused with
+     * an error, before anything is added, if its set/get type stores values
+     * of a different width from its field type (rationals may be stored as
+     * float or double, IFD offsets as 32 or 64 bits; UNDEFINED is stored at
+     * the field type's width), if its set/get type is OTHER, or if its set/get
+     * type is a numeric C0 array and it passes a count, has a write count
+     * below two, or has a read count different from its write count (#1157,
+     * #1158). Only custom (FIELD_CUSTOM) definitions are checked, and not
+     * those ignored as duplicates. TIFFMergeFieldInfo() uses the same merge.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
      * locking.
@@ -1148,9 +1157,27 @@ extern "C"
      * @param[in] n Positive descriptor count; allocation product and int result
      * must be representable.
      * @return Requested n cast to int on success, not the number actually
-     * added; zero on allocation failure (also the ambiguous zero-count result).
+     * added; zero on allocation failure or an inconsistent custom definition
+     * (also the ambiguous zero-count result).
      */
     extern int _TIFFMergeFields(TIFF *tif, const TIFFField info[], uint32_t n);
+    /**
+     * @brief Check the counts of a numeric array definition without a count.
+     * @ingroup libtiff_private_fields
+     *
+     * A value of a numeric C0 set/get type is passed without a count: the
+     * directory reader passes an array of exactly the read count, and
+     * TIFFSetField() copies the write count, or takes a single value for a
+     * write count of one. Such a definition needs the pass-count flag clear,
+     * a write count of at least two and an equal read count. The one rule
+     * for _TIFFMergeFields() (custom definitions) and the directory reader
+     * (all definitions; every built-in one meets it).
+     *
+     * @param[in] fip Definition to check.
+     * @return One if the definition is not a numeric C0 one or its counts are
+     * valid, zero otherwise.
+     */
+    extern int _TIFFFieldC0CountsAreValid(const TIFFField *fip);
 
     /**
      * @brief Allocate a counted anonymous field descriptor.

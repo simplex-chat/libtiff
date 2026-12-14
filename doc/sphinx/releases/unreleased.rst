@@ -266,6 +266,29 @@ Bug fixes:
   does: with SampleFormat unset it gives DATATYPE_UINT (2) rather than
   DATATYPE_VOID (0)
 
+* _TIFFMergeFields(): refuse a custom field definition whose set/get type
+  stores values narrower or wider than its field type, which the directory
+  writer read past (:issue:`1158`), or is OTHER; or whose numeric array (C0)
+  set/get type has a write count of one, which the directory reader passed as
+  an array to a setter expecting a single value (:issue:`1157`), passes a
+  count, or does not have equal fixed read and write counts.  A definition
+  ignored as a duplicate is not subject to these checks, and within one set
+  the first definition of a tag now always wins.  The directory reader also skips, with
+  a warning, a numeric array tag whose definition does not have equal fixed
+  read and write counts of at least two
+
+* TIFFMergeFieldInfo(): **behaviour change**: a FIELD_CUSTOM definition of a
+  numeric type (not TIFF_ASCII or TIFF_NOTYPE) with a fixed write count above
+  one and no passed count now needs an equal read count, or the call fails
+  (returns -1), where it was accepted before, also for a tag that is only
+  written.  A definition ignored because its tag is already defined is not
+  subject to this check, but TIFFMergeFieldInfo()'s existing checks of the
+  read and write counts (no value below -3, zero only for ignored tags) still
+  apply to every record.  A failed call no longer keeps its definitions until
+  the handle is closed.  Such a tag was read back as the read count of values
+  and copied as the write count: truncated, or a heap over-read when the read
+  count was the smaller
+
 * JPEG: replace JPEGTables shorter than 8 bytes, from a file opened for update
   or set by the application, with the tables built by the encoder, instead of
   reading past them (:issue:`892`, :issue:`927`)

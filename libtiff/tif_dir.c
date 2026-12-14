@@ -2793,7 +2793,9 @@ int TIFFDefaultDirectory(TIFF *tif)
      *  but do some prior cleanup first.
      * (http://trac.osgeo.org/gdal/ticket/5054)
      */
-    if (tif->tif_nfieldscompat > 0)
+    /* Freed even without entries: TIFFMergeFieldInfo() can leave spare,
+     * reserved capacity. */
+    if (tif->tif_fieldscompat != NULL)
     {
         uint32_t i;
 

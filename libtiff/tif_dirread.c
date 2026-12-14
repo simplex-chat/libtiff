@@ -9192,6 +9192,22 @@ static int TIFFFetchNormalTag(TIFF *tif, TIFFDirEntry *dp, int recover)
     assert(fip->set_get_field_type !=
            TIFF_SETGET_INT); /* if so, we shouldn't arrive here as this is only
                                 the case for pseudo-tags */
+    /* A numeric C0 value is read as exactly field_readcount elements and
+     * passed without a count to a setter that copies field_writecount
+     * elements, or takes a single value for a write count of one.
+     * _TIFFMergeFields() refuses other counts, with the same rule; should a
+     * definition be changed after registration, skip the tag rather than
+     * pass a short array (a heap over-read), an array for a single value,
+     * or reach the asserts below. */
+    if (!_TIFFFieldC0CountsAreValid(fip))
+    {
+        TIFFWarningExtR(tif, module,
+                        "Cannot read field \"%s\": its definition does not "
+                        "have equal fixed read and write counts of at least "
+                        "two for its array set/get type",
+                        fip->field_name);
+        return 0;
+    }
     err = TIFFReadDirEntryErrOk;
     switch (fip->set_get_field_type)
     {
