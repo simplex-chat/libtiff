@@ -10,6 +10,9 @@ and build the TIFF software distribution. The software is most
 easily built on a UNIX system, but with a little bit of work it can
 easily be built and used on other non-UNIX platforms.
 
+The platforms, toolchains, tools and libraries that the project tests
+with are listed in the :doc:`project/support-policy`.
+
 .. _build-codecs:
 
 Compression Codecs
