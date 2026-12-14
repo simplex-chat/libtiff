@@ -381,6 +381,12 @@ Return values
 1 is returned if the operation was successful.
 Otherwise, 0 is returned if an error was detected.
 
+If setting :c:macro:`TIFFTAG_COMPRESSION` fails because the new codec cannot
+be initialised, the previous codec has already been released and its
+codec-specific tags discarded: no compression is then in effect, as after
+:c:func:`TIFFUnsetField`, and any scheme, the previous one included, can be
+set again.
+
 Diagnostics
 -----------
 

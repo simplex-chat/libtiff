@@ -675,9 +675,11 @@ struct _TIFFRGBAImage
  * Invoked synchronously after default methods have been installed. The
  * initialiser may allocate handle-owned state and chain tag methods; keep
  * code live for the lifetime of all installed callbacks. Cleanup must
- * release that state and restore method chains. Failure can leave partial
- * state for the handle lifecycle; no caller-buffer ownership transfers. Do
- * not close or recursively reconfigure the active handle.
+ * release that state and restore method chains. On failure, TIFFSetField()
+ * calls the cleanup method if the initialiser installed one, so it must
+ * cope with partial state; it then restores the tag methods and installs
+ * no compression. No caller-buffer ownership transfers. Do not close or
+ * recursively reconfigure the active handle.
  *
  * @param[in,out] tif Non-NULL live handle whose codec state can be changed;
  * caller serialises handle and registry access.

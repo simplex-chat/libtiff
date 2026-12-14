@@ -555,6 +555,14 @@ Bug fixes:
   Fax3 files) or reports "not supported by codec" errors; TIFFGetField() reports
   a codec tag of another compression scheme as not set (:issue:`992`)
 
+* TIFFSetField(Compression): when the new codec fails to initialise, fall back
+  to no compression, as TIFFUnsetField() does, and release what the failed
+  initialisation left behind.  The previous codec had already been released,
+  but Compression still named it, so setting it again was taken as no change
+  and left the handle without a working codec; a codec whose initialisation
+  failed part-way, such as JPEG under an allocation limit, also kept its tag
+  methods and state (:issue:`1163`)
+
 * TIFFFillTile(): report a read error when a memory-mapped tile runs past the
   end of the file, as TIFFFillStrip() does for strips, instead of failing
   silently; both now report 0 bytes rather than a wrapped count when the data

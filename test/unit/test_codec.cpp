@@ -25,7 +25,8 @@
  * installs encode and decode methods in the TIFF structure, which is
  * internal (tiffiop.h) and outside the scope of black-box tests; so the
  * registered codecs are exercised only as far as TIFFSetField(COMPRESSION)
- * invoking their init.
+ * invoking their init, and the tag methods an init can chain through the
+ * public TIFFAccessTagMethods().
  *
  * Not tested, because neither tiffio.h nor the manual pages document the
  * behaviour: a NULL name or init passed to TIFFRegisterCODEC(), and
@@ -33,6 +34,7 @@
  */
 
 #include <algorithm>
+#include <cstdarg>
 #include <cstdint>
 #include <fstream>
 #include <initializer_list>
@@ -642,7 +644,7 @@ TEST_F(CodecTest, SetFieldCompressionFailsWhenInitFails)
         EXPECT_EQ(TIFFSetField(tif.get(), TIFFTAG_COMPRESSION, kCustomScheme),
                   0);
         EXPECT_EQ(g_failingInitCalls, 1);
-        /* The previous compression value is kept. */
+        /* No compression is left in effect (#1163). */
         EXPECT_EQ(compressionOf(tif.get()), COMPRESSION_NONE);
     }
     /* The library itself adds no diagnostic for the failed init. */
@@ -1434,6 +1436,219 @@ TEST(CodecUnset, UnsetDoesNotUseRegisteredNoneCodec)
                                    static_cast<tmsize_t>(back.size())),
               static_cast<tmsize_t>(back.size()));
     EXPECT_EQ(back, strip);
+}
+
+/* ------------------------------------------------------------------ */
+/* TIFFSetField(TIFFTAG_COMPRESSION) when the codec's init fails       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Changing Compression releases the previous codec before the new one's
+ * init runs. When the init failed, Compression still named the released
+ * codec, and setting it again was taken as no change, so the codec was
+ * never reinstalled (#1163). A failed change now falls back to no
+ * compression, as TIFFUnsetField() does.
+ */
+
+/* The maximum compression ratio of a fresh handle with the given scheme. */
+uint64_t ratioOf(uint16_t scheme)
+{
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif = adopt(mem.open("w", cap.options()));
+    EXPECT_NE(tif, nullptr);
+    if (tif == nullptr)
+    {
+        return 0;
+    }
+    EXPECT_EQ(TIFFSetField(tif.get(), TIFFTAG_COMPRESSION, scheme), 1);
+    return TIFFGetMaxCompressionRatio(tif.get());
+}
+
+/* After a failed change, the handle has no compression, and the previous
+ * codec can be set again and used. */
+TEST(CodecInitFailure, FallsBackToNoneAndPreviousCodecCanBeSetAgain)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        GTEST_SKIP() << "LZW codec not configured";
+    }
+    const uint64_t lzwRatio = ratioOf(COMPRESSION_LZW);
+    ASSERT_NE(lzwRatio, 1u);
+    std::vector<uint8_t> strip(16 * 16);
+    for (size_t i = 0; i < strip.size(); i++)
+    {
+        strip[i] = static_cast<uint8_t>(i);
+    }
+    CodecRegistration reg(kCustomScheme, "UnitTestFailing", failingInit);
+    ASSERT_NE(reg.get(), nullptr);
+    MemoryTiff mem;
+    ErrorCapture cap;
+    {
+        TiffPtr tif = adopt(mem.open("w", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        ASSERT_NO_FATAL_FAILURE(setImage(t));
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION,
+                               static_cast<uint16_t>(COMPRESSION_LZW)),
+                  1);
+
+        EXPECT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, kCustomScheme), 0);
+        EXPECT_EQ(compressionOf(t), COMPRESSION_NONE);
+        EXPECT_EQ(TIFFGetMaxCompressionRatio(t), 1u);
+
+        /* Setting LZW again installs it. */
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION,
+                               static_cast<uint16_t>(COMPRESSION_LZW)),
+                  1);
+        EXPECT_EQ(compressionOf(t), COMPRESSION_LZW);
+        EXPECT_EQ(TIFFGetMaxCompressionRatio(t), lzwRatio);
+        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, strip.data(),
+                                        static_cast<tmsize_t>(strip.size())),
+                  static_cast<tmsize_t>(strip.size()));
+    }
+    ASSERT_TRUE(cap.errors().empty())
+        << "first error: " << cap.errors().front();
+    reg.reset();
+
+    TiffPtr tif = adopt(mem.open("r", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(compressionOf(tif.get()), COMPRESSION_LZW);
+    std::vector<uint8_t> back(strip.size());
+    ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, back.data(),
+                                   static_cast<tmsize_t>(back.size())),
+              static_cast<tmsize_t>(back.size()));
+    EXPECT_EQ(back, strip);
+}
+
+/* Data written after a failed change is stored uncompressed. */
+TEST(CodecInitFailure, DataAfterFailedChangeIsUncompressed)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        GTEST_SKIP() << "LZW codec not configured";
+    }
+    std::vector<uint8_t> strip(16 * 16);
+    for (size_t i = 0; i < strip.size(); i++)
+    {
+        strip[i] = static_cast<uint8_t>(i);
+    }
+    CodecRegistration reg(kCustomScheme, "UnitTestFailing", failingInit);
+    ASSERT_NE(reg.get(), nullptr);
+    MemoryTiff mem;
+    ErrorCapture cap;
+    {
+        TiffPtr tif = adopt(mem.open("w", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        ASSERT_NO_FATAL_FAILURE(setImage(t));
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION,
+                               static_cast<uint16_t>(COMPRESSION_LZW)),
+                  1);
+        ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, kCustomScheme), 0);
+        ASSERT_EQ(TIFFWriteEncodedStrip(t, 0, strip.data(),
+                                        static_cast<tmsize_t>(strip.size())),
+                  static_cast<tmsize_t>(strip.size()));
+    }
+    ASSERT_TRUE(cap.errors().empty())
+        << "first error: " << cap.errors().front();
+    reg.reset();
+
+    TiffPtr tif = adopt(mem.open("r", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    EXPECT_EQ(compressionOf(tif.get()), COMPRESSION_NONE);
+    std::vector<uint8_t> back(strip.size());
+    ASSERT_EQ(TIFFReadEncodedStrip(tif.get(), 0, back.data(),
+                                   static_cast<tmsize_t>(back.size())),
+              static_cast<tmsize_t>(back.size()));
+    EXPECT_EQ(back, strip);
+}
+
+/*
+ * An init that installs tag methods and then fails, with no cleanup to
+ * restore them: the handle's own tag methods are put back.
+ */
+int g_overrideSetCalls = 0;
+TIFFVSetMethod g_overrideParent = nullptr;
+
+int overrideVSetField(TIFF *tif, uint32_t tag, va_list ap)
+{
+    ++g_overrideSetCalls;
+    return g_overrideParent(tif, tag, ap);
+}
+
+int overrideThenFailInit(TIFF *tif, int)
+{
+    TIFFTagMethods *m = TIFFAccessTagMethods(tif);
+    g_overrideParent = m->vsetfield;
+    m->vsetfield = overrideVSetField;
+    return 0;
+}
+
+TEST(CodecInitFailure, TagMethodsOfFailedInitAreRemoved)
+{
+    CodecRegistration reg(kCustomScheme, "UnitTestOverride",
+                          overrideThenFailInit);
+    ASSERT_NE(reg.get(), nullptr);
+    g_overrideSetCalls = 0;
+    MemoryTiff mem;
+    ErrorCapture cap;
+    {
+        TiffPtr tif = adopt(mem.open("w", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        TIFF *t = tif.get();
+        const TIFFTagMethods before = *TIFFAccessTagMethods(t);
+
+        EXPECT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION, kCustomScheme), 0);
+        EXPECT_EQ(TIFFAccessTagMethods(t)->vsetfield, before.vsetfield);
+        EXPECT_EQ(TIFFAccessTagMethods(t)->vgetfield, before.vgetfield);
+        EXPECT_EQ(TIFFAccessTagMethods(t)->printdir, before.printdir);
+        ASSERT_NO_FATAL_FAILURE(setImage(t));
+        EXPECT_EQ(g_overrideSetCalls, 0);
+    }
+    EXPECT_TRUE(cap.errors().empty())
+        << "first error: " << cap.errors().front();
+}
+
+/*
+ * A built-in codec whose init fails part-way: JPEG installs its methods and
+ * state before allocating the JPEGTables placeholder, which fails under
+ * this limit. Its state is released at once, and its methods do not stay
+ * behind (they reported JPEG's compression ratio under another scheme).
+ */
+TEST(CodecInitFailure, PartialBuiltinInitIsReleased)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_JPEG) ||
+        !TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        GTEST_SKIP() << "JPEG or LZW codec not configured";
+    }
+    const uint64_t lzwRatio = ratioOf(COMPRESSION_LZW);
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TIFFOpenOptionsSetMaxSingleMemAlloc(cap.options(), 1600);
+    TiffPtr tif = adopt(mem.open("w", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    TIFF *t = tif.get();
+    const TIFFTagMethods before = *TIFFAccessTagMethods(t);
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION,
+                           static_cast<uint16_t>(COMPRESSION_LZW)),
+              1);
+
+    EXPECT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION,
+                           static_cast<uint16_t>(COMPRESSION_JPEG)),
+              0);
+    EXPECT_TRUE(cap.errorsContain("Failed to allocate memory for JPEG tables"));
+    EXPECT_EQ(compressionOf(t), COMPRESSION_NONE);
+    EXPECT_EQ(TIFFGetMaxCompressionRatio(t), 1u);
+    EXPECT_EQ(TIFFAccessTagMethods(t)->vsetfield, before.vsetfield);
+    EXPECT_EQ(TIFFAccessTagMethods(t)->vgetfield, before.vgetfield);
+    EXPECT_EQ(TIFFAccessTagMethods(t)->printdir, before.printdir);
+
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_COMPRESSION,
+                           static_cast<uint16_t>(COMPRESSION_LZW)),
+              1);
+    EXPECT_EQ(TIFFGetMaxCompressionRatio(t), lzwRatio);
 }
 
 /*
