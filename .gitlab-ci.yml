@@ -18,18 +18,17 @@ stages:
 # covers both the Debug and the Release configuration.  Ninja is the
 # default generator; job names only mention the exceptions.
 
-# Doxygen warnings log, saved for the jobs that build with -Ddoxygen=ON.
-# Later-stage jobs receive the artifacts of earlier stages, so keep the log
-# outside cmake-build: those jobs create cmake-build themselves.
+# Save Doxygen warnings even if a documentation build fails. On master,
+# basic-build includes the installed website in this artifact for Pages.
 .doxygen-log:
   after_script:
-    - mkdir -p doxygen-warnings
-    - cp cmake-build/doc/doxygen/warnings.log "doxygen-warnings/$CI_JOB_NAME.log" || true
+    - mkdir -p documentation
+    - cp cmake-build/doc/doxygen/warnings.log "documentation/$CI_JOB_NAME.log" || true
   artifacts:
     name: $CI_PROJECT_NAME-$CI_JOB_NAME
     when: always
     paths:
-    - doxygen-warnings/
+    - documentation/
 
 # Basic build that runs on all repositories (including forks).  This acts
 # as a gate: if it fails, the other jobs do not run.  It builds the
@@ -55,6 +54,13 @@ basic-build:
   extends: .basic-build
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  script:
+    - !reference [.basic-build, script]
+    - |
+      if [ "$CI_COMMIT_BRANCH" = master ]; then
+        mkdir -p documentation
+        mv cmake-install/share/doc/tiff/manual/html documentation/html
+      fi
 
 # Check that the sources are formatted with the clang-format version in the
 # CI image, which must match the version pinned for pre-commit. Like the
@@ -85,10 +91,11 @@ clang-format-check:
 
 # All jobs below only run on the main libtiff/libtiff repository
 # Forks will only run the basic-build-fork and clang-format-check-fork jobs
-# above
+# above. Jobs opt in to downloading the artifacts they consume.
 
 linux-ac:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -100,10 +107,34 @@ linux-ac:
     paths:
     - distribution
 
+# Exercise the older Autotools toolchain on master, tags and changes to its
+# build inputs. Other upstream merge requests can run it on demand.
 linux-ac-old:
   stage: build
+  dependencies: []
   rules:
-    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+    - if: '$CI_PROJECT_PATH != "libtiff/libtiff"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - autogen.sh
+        - configure.ac
+        - "**/Makefile.am"
+        - m4/**/*
+        - VERSION
+        - RELEASE-DATE
+        - libtiff-4.pc.in
+        - libtiff/*.h.in
+        - port/*.h.in
+        - build/gitlab-ci
+        - build/test_pkgconfig/**/*
+        - build/test_cmake_codecs/**/*
+        - scripts/check-alloc-arith.py
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
   image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
   script:
     - sh build/gitlab-ci autoconf-minimal
@@ -112,6 +143,7 @@ linux-ac-old:
 
 linux-cmake-static:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -119,6 +151,7 @@ linux-cmake-static:
 
 linux-cmake-c-only:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -129,6 +162,7 @@ linux-cmake-c-only:
 # remaining 32-bit warnings in #1002 are being fixed.
 linux-cmake-i386:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   variables:
@@ -144,7 +178,7 @@ linux-cmake-i386:
       -DCMAKE_LIBRARY_ARCHITECTURE=i386-linux-gnu
       '-DCMAKE_IGNORE_PREFIX_PATH=/usr/lib/x86_64-linux-gnu;/lib/x86_64-linux-gnu'
       -Dlerc=OFF -Dtiff-opengl=OFF -Dunit-tests=ON
-      -Dfatal-warnings=OFF -Dextra-warnings=ON -DCMAKE_UNITY_BUILD=OFF
+      -Dfatal-warnings=OFF -Dextra-warnings=ON -DCMAKE_UNITY_BUILD=ON
     - grep -qx '#define SIZEOF_SIZE_T 4' cmake-build/libtiff/tif_config.h
     - cmake --build cmake-build
     - ctest --test-dir cmake-build --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
@@ -154,6 +188,7 @@ linux-cmake-i386:
 linux-cmake-old:
   extends: .doxygen-log
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   image: registry.gitlab.com/libtiff/libtiff-ci-ubuntu24.04:latest
@@ -164,6 +199,7 @@ linux-cmake-old:
 # the coverage percentage; the Cobertura report annotates merge request diffs.
 coverage:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -182,6 +218,7 @@ coverage:
 # so that a broken harness fails here instead of breaking OSS-Fuzz.
 linux-fuzzers:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -203,6 +240,7 @@ linux-fuzzers:
 # job (see the "sanitize" variant in build/gitlab-ci).
 linux-sanitizers:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   variables:
@@ -218,6 +256,7 @@ linux-sanitizers:
 # the tiffcrop tests take over 15 minutes.
 linux-msan:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   variables:
@@ -231,6 +270,7 @@ linux-msan:
 # (see the "analyzer" variant in build/gitlab-ci).
 linux-gcc-analyzer:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -238,6 +278,7 @@ linux-gcc-analyzer:
 
 gcc-cpp-compat:
   stage: compat
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -258,28 +299,59 @@ gcc-cpp-compat:
 freebsd15:
   extends: .freebsd15-clang23
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
     - sh build/gitlab-ci cmake "Ninja Multi-Config" Debug,Release tidy
+    # Archive the shared library with its SONAME symlink intact.
+    - >-
+      (cd cmake-build &&
+      tar -cf ../freebsd-corpus-debug.tar
+      test/system/Debug/system_tiff_corpus libtiff/Debug/libtiff.so*)
+  artifacts:
+    paths:
+      - freebsd-corpus-debug.tar
 
 # Select corpus runners by tag. Each runner supplies TIFF_CORPUS_CACHE
 # to the job at runtime through its own config.toml.
 freebsd-tiff-corpus:
-  extends: .freebsd15-clang23
   tags: [freebsd15, tiff-corpus]
   stage: build
+  needs:
+    - job: freebsd15
+      artifacts: true
   resource_group: freebsd-tiff-corpus
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff" && ($CI_COMMIT_REF_PROTECTED == "true" || $CI_PIPELINE_SOURCE == "merge_request_event")'
   script:
-    - cmake -S . -B cmake-corpus-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dunit-tests=ON -Dfatal-warnings=ON -Dextra-warnings=ON -Dhardening=ON -Dhardening-auto-var-init=pattern
-    - cmake --build cmake-corpus-build --target system_tiff_corpus
-    - sh test/system/run-extended.sh cmake-corpus-build/test/system/system_tiff_corpus
+    - mkdir freebsd-corpus-debug
+    - tar -xf freebsd-corpus-debug.tar -C freebsd-corpus-debug
+    - |
+      corpus_executable=freebsd-corpus-debug/test/system/Debug/system_tiff_corpus
+      corpus_libdir=$(cd freebsd-corpus-debug/libtiff/Debug && pwd -P)
+      export LD_LIBRARY_PATH="$corpus_libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      # Prefer the artifact even if the binary carries the build runner's RPATH.
+      export LD_LIBRARY_PATH_RPATH=yes
+      linked_libraries=$(ldd -f '%o\t%p\n' "$corpus_executable")
+      printf '%s\n' "$linked_libraries"
+      if ! printf '%s\n' "$linked_libraries" | awk -F '\t' -v directory="$corpus_libdir/" '
+        $1 ~ /^libtiff[.]so[.]/ {
+          if (index($2, directory) != 1)
+            exit 1
+          found = 1
+        }
+        END { if (!found) exit 1 }
+      '; then
+        echo "The corpus executable did not load libtiff from $corpus_libdir" >&2
+        exit 1
+      fi
+      sh test/system/run-extended.sh "$corpus_executable"
 
 clang-cpp-compat:
   extends: .freebsd15-clang23
   stage: compat
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   script:
@@ -287,6 +359,7 @@ clang-cpp-compat:
 
 macos26:
   stage: build
+  dependencies: []
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
   tags: [macos26]
@@ -317,7 +390,11 @@ macos26:
 
 .windows-common:
   stage: build
-  needs: [basic-build, clang-format-check]
+  needs:
+    - job: basic-build
+      artifacts: false
+    - job: clang-format-check
+      artifacts: false
 
 .windows-rules:
   rules:
@@ -406,6 +483,7 @@ windows-mingw:
 
 coverity:
   stage: static-analysis
+  dependencies: []
   # Do not cancel a running Coverity submission or Pages deployment when
   # the default branch is updated.
   interruptible: false
@@ -418,14 +496,13 @@ coverity:
 pages:
   stage: pages
   interruptible: false
+  dependencies: [basic-build]
   rules:
     - if: '$CI_PROJECT_PATH == "libtiff/libtiff" && $CI_COMMIT_BRANCH == "master"'
   script:
-    # Build the Sphinx manual together with the Doxygen library reference,
-    # which is installed into the manual's api/ subdirectory and linked from
-    # its index, so that both are published as one site.
-    - sh build/gitlab-ci cmake "Ninja" Debug doxygen
-    - cp -r cmake-install/share/doc/tiff/manual/html public
+    - mv documentation/html public
+    - test -s public/index.html
+    - test -s public/api/index.html
   artifacts:
     name: $CI_PROJECT_NAME-$CI_JOB_NAME
     paths:

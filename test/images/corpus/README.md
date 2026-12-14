@@ -44,7 +44,10 @@ environment = ["TIFF_CORPUS_CACHE=/images"]
 ```
 
 The job runs on protected refs and merge request pipelines in the upstream
-libtiff project. Stage a hydrated `libtiff-pics/` checkout and the
+libtiff project. It uses the Debug executable and shared libtiff from the
+`freebsd15` build, so the corpus runner must have compatible system and codec
+libraries. The job checks which libtiff the loader resolves before running the
+tests. Stage a hydrated `libtiff-pics/` checkout and the
 `openslide/` archive under that root, alongside the `libtiff-test-data/`
 reference repository. The job verifies fixture checksums and reads the mounted
 archive directly. It needs writable scratch space for selected ZIP members.
