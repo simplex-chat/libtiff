@@ -245,6 +245,27 @@ Bug fixes:
   one below it.  These errors now go to the handle's error handler.  XPosition
   and YPosition still fail the directory write for NaN, as before
 
+* TIFFGetFieldDefaulted(): give TIFFGetField() its own copy of the argument
+  list, so that the default is written through the caller's pointer when a
+  tag method consumed arguments before failing; and TIFFSetField(): do not end
+  the argument list a second time (:issue:`1161`)
+
+* TIFFGetFieldDefaulted(Predictor): fail, as with no codec, when the codec
+  does not use a predictor, instead of returning a field of that codec's
+  state (:issue:`1160`)
+
+* TIFFGetFieldDefaulted(TransferFunction): build the default again when
+  BitsPerSample or the number of colour samples has changed since it was
+  built, instead of returning a curve too short for the current
+  BitsPerSample (:issue:`1156`)
+
+* TIFFGetField(DataType), TIFFGetFieldDefaulted(DataType): fail for the
+  complex sample formats, which have no DataType value, instead of returning 1
+  without writing the output, or with a value that is not a DataType
+  (:issue:`1152`).  The defaulted get now maps SampleFormat as TIFFGetField()
+  does: with SampleFormat unset it gives DATATYPE_UINT (2) rather than
+  DATATYPE_VOID (0)
+
 * JPEG: replace JPEGTables shorter than 8 bytes, from a file opened for update
   or set by the application, with the tables built by the encoder, instead of
   reading past them (:issue:`892`, :issue:`927`)

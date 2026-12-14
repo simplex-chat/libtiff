@@ -703,7 +703,7 @@ static void ReleaseCompressionScheme(TIFF *tif)
  * See @ref tag_arguments for exact promoted values, counts, array lengths,
  * and exceptions. Changes update memory and dirty/field bits; file-
  * directory persistence requires a later write/flush. An unregistered tag
- * returns zero silently (and without va_end); registration and mutability
+ * returns zero silently; registration and mutability
  * are diagnosed by OkToChangeTag() in TIFFVSetField(), not here. Codec
  * selection may clean up and
  * reinitialise codec state. Core setters copy arrays/strings without taking
@@ -731,9 +731,9 @@ static void ReleaseCompressionScheme(TIFF *tif)
  * locking.
  * @param[in] tag Registered core/custom tag number.
  * @param[in,out] ap Borrowed promoted value list; see @ref tag_arguments.
- * The helper traverses the supplied list and calls va_end(ap) on its
- * normal and value-error exit paths, but not on the early unregistered-tag
- * return; pass a dedicated copy when retaining another traversal.
+ * The helper traverses the supplied list but never calls va_end(ap): the
+ * caller that started or copied the list ends it (#1161). Pass a dedicated
+ * copy when retaining another traversal.
  * @return One when accepted, zero on detected failure; unchecked copy
  * failures may still return one.
  */
@@ -1844,14 +1844,12 @@ end:
     {
         _TIFFfreeExt(tif, old_custom_value);
     }
-    va_end(ap);
     return (status);
 badvalue:
 {
     const TIFFField *fip2 = TIFFFieldWithTag(tif, tag);
     TIFFErrorExtR(tif, module, "%s: Bad value %" PRIu32 " for \"%s\" tag",
                   tif->tif_name, v, fip2 ? fip2->field_name : "Unknown");
-    va_end(ap);
 }
     return (0);
 badvalue32:
@@ -1859,7 +1857,6 @@ badvalue32:
     const TIFFField *fip2 = TIFFFieldWithTag(tif, tag);
     TIFFErrorExtR(tif, module, "%s: Bad value %" PRIu32 " for \"%s\" tag",
                   tif->tif_name, v32, fip2 ? fip2->field_name : "Unknown");
-    va_end(ap);
 }
     return (0);
 badvaluedouble:
@@ -1867,7 +1864,6 @@ badvaluedouble:
     const TIFFField *fip2 = TIFFFieldWithTag(tif, tag);
     TIFFErrorExtR(tif, module, "%s: Bad value %f for \"%s\" tag", tif->tif_name,
                   dblval, fip2 ? fip2->field_name : "Unknown");
-    va_end(ap);
 }
     return (0);
 badvalueifd8long8:
@@ -1890,7 +1886,6 @@ badvalueifd8long8:
     {
         _TIFFfreeExt(tif, old_custom_value);
     }
-    va_end(ap);
 }
     return (0);
 } /*-- _TIFFVSetField() --*/
@@ -2035,6 +2030,27 @@ int TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
     return OkToChangeTag(tif, tag)
                ? (*tif->tif_tagmethods.vsetfield)(tif, tag, ap)
                : 0;
+}
+
+int _TIFFSampleFormatToDataType(uint16_t sampleformat, uint16_t *datatype)
+{
+    switch (sampleformat)
+    {
+        case SAMPLEFORMAT_UINT:
+            *datatype = DATATYPE_UINT;
+            return 1;
+        case SAMPLEFORMAT_INT:
+            *datatype = DATATYPE_INT;
+            return 1;
+        case SAMPLEFORMAT_IEEEFP:
+            *datatype = DATATYPE_IEEEFP;
+            return 1;
+        case SAMPLEFORMAT_VOID:
+            *datatype = DATATYPE_VOID;
+            return 1;
+        default:
+            return 0;
+    }
 }
 
 /**
@@ -2235,24 +2251,18 @@ static int _TIFFVGetField(TIFF *tif, uint32_t tag, va_list ap)
             *va_arg(ap, uint32_t *) = td->td_tiledepth;
             break;
         case TIFFTAG_DATATYPE:
-            switch (td->td_sampleformat)
+        {
+            uint16_t datatype;
+            /* The complex sample formats have no DataType value: fail
+             * rather than succeed without writing the output (#1152). */
+            if (!_TIFFSampleFormatToDataType(td->td_sampleformat, &datatype))
             {
-                case SAMPLEFORMAT_UINT:
-                    *va_arg(ap, uint16_t *) = DATATYPE_UINT;
-                    break;
-                case SAMPLEFORMAT_INT:
-                    *va_arg(ap, uint16_t *) = DATATYPE_INT;
-                    break;
-                case SAMPLEFORMAT_IEEEFP:
-                    *va_arg(ap, uint16_t *) = DATATYPE_IEEEFP;
-                    break;
-                case SAMPLEFORMAT_VOID:
-                    *va_arg(ap, uint16_t *) = DATATYPE_VOID;
-                    break;
-                default:
-                    break;
+                ret_val = 0;
+                break;
             }
+            *va_arg(ap, uint16_t *) = datatype;
             break;
+        }
         case TIFFTAG_SAMPLEFORMAT:
             *va_arg(ap, uint16_t *) = td->td_sampleformat;
             break;

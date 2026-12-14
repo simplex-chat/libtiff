@@ -1848,8 +1848,9 @@ extern "C"
      * selected core defaults are supplied. TransferFunction and
      * ReferenceBlackWhite may be allocated/cached without setting tag presence;
      * unsupported defaults still return zero. Static default arrays also remain
-     * borrowed. Failed custom getters must not consume ap before returning zero
-     * if this fallback is to reuse it safely.
+     * borrowed. The fallback reads the caller's own argument list, so a custom
+     * getter that consumed arguments before returning zero does not affect
+     * it.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
      * locking.
@@ -1877,8 +1878,9 @@ extern "C"
      * selected core defaults are supplied. TransferFunction and
      * ReferenceBlackWhite may be allocated/cached without setting tag presence;
      * unsupported defaults still return zero. Static default arrays also remain
-     * borrowed. Failed custom getters must not consume ap before returning zero
-     * if this fallback is to reuse it safely.
+     * borrowed. The fallback reads the caller's own argument list, so a custom
+     * getter that consumed arguments before returning zero does not affect
+     * it.
      *
      * @param[in,out] tif Non-NULL live TIFF handle; accessed without internal
      * locking.

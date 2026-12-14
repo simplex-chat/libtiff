@@ -595,6 +595,16 @@ struct tiff
  * default fill function and by _TIFFSetDefaultCompressionState().
  */
 #define TIFF_NULLDECODEOK 0x40000000U
+/**
+ * @brief Mark a codec whose tif_data starts with a TIFFPredictorState.
+ * @ingroup libtiff_private_state
+ *
+ * Set by TIFFPredictorInit() and cleared by TIFFPredictorCleanup() and
+ * _TIFFSetDefaultCompressionState(). Lets _TIFFPredictorDefault() recognise
+ * a predictor codec without relying on the tag methods, which an application
+ * can replace through TIFFAccessTagMethods().
+ */
+#define TIFF_PREDICTORSTATE 0x80000000U
 
     /**
      * @brief Current directory byte offset, or zero for an unlinked in-memory
@@ -2014,6 +2024,22 @@ extern "C"
      * are overwritten; serialise access externally.
      */
     extern void _TIFFSetDefaultCompressionState(TIFF *tif);
+    /**
+     * @brief Map a SampleFormat value to the obsolete DataType value.
+     * @ingroup libtiff_private_tag_access
+     *
+     * Shared by TIFFGetField() and TIFFGetFieldDefaulted() for
+     * TIFFTAG_DATATYPE, so that both give the same value. The complex sample
+     * formats, and values that are not sample formats, have no DataType
+     * value.
+     *
+     * @param[in] sampleformat SAMPLEFORMAT_* value.
+     * @param[out] datatype Receives the DATATYPE_* value on success;
+     * unchanged otherwise.
+     * @return One when there is a DataType value, zero otherwise.
+     */
+    extern int _TIFFSampleFormatToDataType(uint16_t sampleformat,
+                                           uint16_t *datatype);
     /**
      * @brief Install the built-in no-compression codec.
      * @ingroup libtiff_private_codecs

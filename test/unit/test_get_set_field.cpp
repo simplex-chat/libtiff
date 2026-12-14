@@ -1989,4 +1989,272 @@ TEST(GetSetFieldLimits, SampleValueAllocationFailureLeavesTagUnset)
     EXPECT_EQ(stored[1], 4.0);
 }
 
+/*
+ * The complex sample formats have no DataType value: the get and the
+ * defaulted get fail, leaving the output untouched, rather than returning 1
+ * without writing it or with a value that is not a DataType (#1152). The
+ * defaulted get uses the same mapping as the get: with SampleFormat unset it
+ * gives DATATYPE_UINT for the default SampleFormat, not DATATYPE_VOID.
+ */
+TEST_F(GetSetField, DataTypeOfComplexSampleFormatFails)
+{
+    /* DATATYPE_* are defined only in tif_dir.c. */
+    constexpr uint16_t kDataTypeUint = 2;
+    constexpr uint16_t kDataTypeIeeefp = 3;
+    uint16_t v = kPoison16;
+    EXPECT_EQ(TIFFGetField(tif(), TIFFTAG_DATATYPE, &v), 0);
+    ASSERT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_DATATYPE, &v), 1);
+    EXPECT_EQ(v, kDataTypeUint);
+
+    for (const uint16_t format : {uint16_t{SAMPLEFORMAT_COMPLEXINT},
+                                  uint16_t{SAMPLEFORMAT_COMPLEXIEEEFP}})
+    {
+        SCOPED_TRACE(::testing::Message() << "SampleFormat " << format);
+        ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_SAMPLEFORMAT, format), 1);
+        v = kPoison16;
+        EXPECT_EQ(TIFFGetField(tif(), TIFFTAG_DATATYPE, &v), 0);
+        EXPECT_EQ(v, kPoison16);
+        EXPECT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_DATATYPE, &v), 0);
+        EXPECT_EQ(v, kPoison16);
+    }
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_SAMPLEFORMAT,
+                           uint16_t{SAMPLEFORMAT_IEEEFP}),
+              1);
+    v = kPoison16;
+    ASSERT_EQ(TIFFGetField(tif(), TIFFTAG_DATATYPE, &v), 1);
+    EXPECT_EQ(v, kDataTypeIeeefp);
+    EXPECT_TRUE(cap_.errors().empty());
+}
+
+/*
+ * The default TransferFunction follows the current BitsPerSample: a default
+ * built for an earlier value is built again, so a caller reading
+ * 1 << BitsPerSample entries stays inside it (#1156). For one colour sample
+ * the default writes only the first output, as documented, so a caller may
+ * pass a single pointer.
+ */
+TEST_F(GetSetField, DefaultTransferFunctionFollowsBitsPerSample)
+{
+    const uint16_t *poison = &kPoison16;
+    const uint16_t *t0 = nullptr;
+    const uint16_t *t1 = poison;
+    const uint16_t *t2 = poison;
+    /* BitsPerSample defaults to 1: a two-entry curve. */
+    ASSERT_EQ(
+        TIFFGetFieldDefaulted(tif(), TIFFTAG_TRANSFERFUNCTION, &t0, &t1, &t2),
+        1);
+    ASSERT_NE(t0, nullptr);
+    EXPECT_EQ(t0[1], 65535);
+    EXPECT_EQ(t1, poison);
+    EXPECT_EQ(t2, poison);
+
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_BITSPERSAMPLE, uint16_t{8}), 1);
+    t1 = t2 = poison;
+    ASSERT_EQ(
+        TIFFGetFieldDefaulted(tif(), TIFFTAG_TRANSFERFUNCTION, &t0, &t1, &t2),
+        1);
+    ASSERT_NE(t0, nullptr);
+    EXPECT_EQ(t0[0], 0);
+    EXPECT_EQ(t0[255], 65535); /* out of bounds on the old curve */
+    EXPECT_EQ(t1, poison);
+    EXPECT_EQ(t2, poison);
+
+    /* A single output for a single curve. */
+    const uint16_t *only = nullptr;
+    ASSERT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_TRANSFERFUNCTION, &only), 1);
+    EXPECT_EQ(only, t0);
+
+    /* Three colour samples: three curves of the current length. */
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_SAMPLESPERPIXEL, uint16_t{3}), 1);
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_BITSPERSAMPLE, uint16_t{4}), 1);
+    ASSERT_EQ(
+        TIFFGetFieldDefaulted(tif(), TIFFTAG_TRANSFERFUNCTION, &t0, &t1, &t2),
+        1);
+    ASSERT_NE(t1, nullptr);
+    ASSERT_NE(t2, nullptr);
+    EXPECT_EQ(t0[15], 65535);
+    EXPECT_EQ(t1[15], 65535);
+    EXPECT_EQ(t2[15], 65535);
+    EXPECT_TRUE(cap_.errors().empty());
+}
+
+TIFFVGetMethod g_declinedVGet = nullptr;
+
+/* A vgetfield override that declines TransferFunction. */
+int decliningVGet(TIFF *tif, uint32_t tag, va_list ap)
+{
+    if (tag == TIFFTAG_TRANSFERFUNCTION)
+    {
+        return 0;
+    }
+    return (*g_declinedVGet)(tif, tag, ap);
+}
+
+/*
+ * A TransferFunction the application set is not treated as a stale default
+ * when a tag method declines it and the defaulted get falls back: it is
+ * returned as stored. A curve set above 24 bits per sample, beyond what the
+ * default generator builds, was freed instead, leaving the tag set with no
+ * curve. The curve has 2^25 entries (64 MiB).
+ */
+TEST_F(GetSetField, StoredTransferFunctionIsNotRebuilt)
+{
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_BITSPERSAMPLE, uint16_t{25}), 1);
+    std::vector<uint16_t> curve(size_t{1} << 25, 1234);
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_TRANSFERFUNCTION, curve.data()), 1);
+
+    TIFFTagMethods *methods = TIFFAccessTagMethods(tif());
+    ASSERT_NE(methods, nullptr);
+    g_declinedVGet = methods->vgetfield;
+    methods->vgetfield = &decliningVGet;
+    /* Three outputs, as the contract requires while a curve may be stored.
+     * The fallback writes only the first for one colour sample, so the
+     * other two keeping their poison shows that it ran. */
+    const uint16_t *poison = &kPoison16;
+    const uint16_t *t0 = nullptr;
+    const uint16_t *t1 = poison;
+    const uint16_t *t2 = poison;
+    EXPECT_EQ(
+        TIFFGetFieldDefaulted(tif(), TIFFTAG_TRANSFERFUNCTION, &t0, &t1, &t2),
+        1);
+    methods->vgetfield = g_declinedVGet;
+    g_declinedVGet = nullptr;
+    ASSERT_NE(t0, nullptr);
+    EXPECT_EQ(t0[curve.size() - 1], 1234);
+    EXPECT_EQ(t1, poison);
+    EXPECT_EQ(t2, poison);
+
+    t0 = nullptr;
+    ASSERT_EQ(TIFFGetField(tif(), TIFFTAG_TRANSFERFUNCTION, &t0, &t1, &t2), 1);
+    ASSERT_NE(t0, nullptr);
+    EXPECT_EQ(t0[0], 1234);
+    EXPECT_TRUE(cap_.errors().empty());
+}
+
+/*
+ * The Predictor default comes from the codec state only for a codec that
+ * uses the predictor. With another codec, whose state is not predictor
+ * state, the defaulted get fails as with no codec state, instead of
+ * returning a field of that codec's state (#1160).
+ */
+TEST_F(GetSetField, DefaultPredictorNeedsAPredictorCodec)
+{
+    uint16_t p = kPoison16;
+    if (TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        ASSERT_EQ(
+            TIFFSetField(tif(), TIFFTAG_COMPRESSION, uint16_t{COMPRESSION_LZW}),
+            1);
+        ASSERT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_PREDICTOR, &p), 1);
+        EXPECT_EQ(p, PREDICTOR_NONE);
+    }
+
+    std::vector<uint16_t> others;
+    for (const uint16_t c :
+         {uint16_t{COMPRESSION_CCITTFAX4}, uint16_t{COMPRESSION_JPEG}})
+    {
+        if (TIFFIsCODECConfigured(c))
+        {
+            others.push_back(c);
+        }
+    }
+    if (others.empty())
+    {
+        GTEST_SKIP() << "neither CCITT nor JPEG is configured";
+    }
+    for (const uint16_t compression : others)
+    {
+        SCOPED_TRACE(::testing::Message() << "Compression " << compression);
+        ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_COMPRESSION, compression), 1);
+        p = kPoison16;
+        EXPECT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_PREDICTOR, &p), 0);
+        EXPECT_EQ(p, 0);
+        EXPECT_TRUE(cap_.errorsContain(
+            "Cannot get \"Predictor\" tag as plugin is not configured"));
+    }
+}
+
+TIFFVGetMethod g_forwardedVGet = nullptr;
+
+/* A vgetfield override that forwards every tag to the saved getter. */
+int forwardingVGet(TIFF *tif, uint32_t tag, va_list ap)
+{
+    return (*g_forwardedVGet)(tif, tag, ap);
+}
+
+/*
+ * A predictor codec is still recognised when an application has replaced
+ * the tag getter with one that forwards to it, so the default is still
+ * supplied.
+ */
+TEST_F(GetSetField, DefaultPredictorWithAForwardingGetter)
+{
+    if (!TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        GTEST_SKIP() << "LZW not configured";
+    }
+    ASSERT_EQ(
+        TIFFSetField(tif(), TIFFTAG_COMPRESSION, uint16_t{COMPRESSION_LZW}), 1);
+    TIFFTagMethods *methods = TIFFAccessTagMethods(tif());
+    ASSERT_NE(methods, nullptr);
+    g_forwardedVGet = methods->vgetfield;
+    methods->vgetfield = &forwardingVGet;
+
+    uint16_t p = kPoison16;
+    EXPECT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_PREDICTOR, &p), 1);
+    EXPECT_EQ(p, PREDICTOR_NONE);
+
+    methods->vgetfield = g_forwardedVGet;
+    g_forwardedVGet = nullptr;
+    EXPECT_TRUE(cap_.errors().empty());
+}
+
+TIFFVGetMethod g_parentVGet = nullptr;
+int g_consumedResolutionUnit = 0;
+
+/*
+ * A vgetfield override that consumes the output pointer for ResolutionUnit
+ * and then reports the tag as unset, delegating every other tag.
+ */
+int consumingVGet(TIFF *tif, uint32_t tag, va_list ap)
+{
+    if (tag == TIFFTAG_RESOLUTIONUNIT)
+    {
+        (void)va_arg(ap, uint16_t *);
+        ++g_consumedResolutionUnit;
+        return 0;
+    }
+    return (*g_parentVGet)(tif, tag, ap);
+}
+
+/*
+ * TIFFVGetFieldDefaulted() gives TIFFVGetField() its own copy of the
+ * argument list, so the defaults read the caller's output pointer even when
+ * a tag method consumed arguments before failing (#1161). TIFFVGetField()
+ * calls the method only for a set tag, so the tag is set first. This can
+ * fail only where va_list is an array type (such as x86-64 SysV); on AArch64
+ * the method works on a copy and the test passes either way.
+ */
+TEST_F(GetSetField, DefaultsReadTheCallersSlotAfterAConsumingOverride)
+{
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_RESOLUTIONUNIT,
+                           uint16_t{RESUNIT_CENTIMETER}),
+              1);
+    TIFFTagMethods *methods = TIFFAccessTagMethods(tif());
+    ASSERT_NE(methods, nullptr);
+    g_parentVGet = methods->vgetfield;
+    g_consumedResolutionUnit = 0;
+    methods->vgetfield = &consumingVGet;
+
+    uint16_t unit = kPoison16;
+    EXPECT_EQ(TIFFGetFieldDefaulted(tif(), TIFFTAG_RESOLUTIONUNIT, &unit), 1);
+    /* The fallback returns the directory's stored value. */
+    EXPECT_EQ(unit, RESUNIT_CENTIMETER);
+    EXPECT_EQ(g_consumedResolutionUnit, 1);
+
+    methods->vgetfield = g_parentVGet;
+    g_parentVGet = nullptr;
+    EXPECT_TRUE(cap_.errors().empty());
+}
+
 } // namespace
