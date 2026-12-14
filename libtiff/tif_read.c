@@ -40,6 +40,7 @@ static int TIFFStartTile(TIFF *tif, uint32_t tile);
 static int TIFFCheckRead(TIFF *, int);
 static int TIFFCheckDecode(TIFF *, int);
 static int TIFFCheckDecodeGeometry(TIFF *, const char *);
+static int TIFFCheckOutputBuffer(TIFF *, const void *, const char *);
 static tmsize_t TIFFReadRawStrip1(TIFF *tif, uint32_t strip, void *buf,
                                   tmsize_t size, const char *module);
 static tmsize_t TIFFReadRawTile1(TIFF *tif, uint32_t tile, void *buf,
@@ -650,7 +651,8 @@ int TIFFReadScanline(TIFF *tif, void *buf, uint32_t row, uint16_t sample)
 {
     int e;
 
-    if (!TIFFCheckDecode(tif, 0))
+    if (!TIFFCheckDecode(tif, 0) ||
+        !TIFFCheckOutputBuffer(tif, buf, "TIFFReadScanline"))
     {
         return (-1);
     }
@@ -780,6 +782,10 @@ tmsize_t TIFFReadEncodedStrip(TIFF *tif, uint32_t strip, void *buf,
     if ((size < 0) && (size != (tmsize_t)(-1)))
     {
         TIFFErrorExtR(tif, module, "Invalid size %" TIFF_SSIZE_FORMAT, size);
+        return ((tmsize_t)(-1));
+    }
+    if (!TIFFCheckOutputBuffer(tif, buf, module))
+    {
         return ((tmsize_t)(-1));
     }
     stripsize = TIFFReadEncodedStripGetStripSize(tif, strip, &plane);
@@ -1415,7 +1421,7 @@ tmsize_t TIFFReadEncodedTile(TIFF *tif, uint32_t tile, void *buf, tmsize_t size)
         TIFFErrorExtR(tif, module, "Invalid size %" TIFF_SSIZE_FORMAT, size);
         return ((tmsize_t)(-1));
     }
-    if (!TIFFCheckDecode(tif, 1))
+    if (!TIFFCheckDecode(tif, 1) || !TIFFCheckOutputBuffer(tif, buf, module))
     {
         return ((tmsize_t)(-1));
     }
@@ -2401,6 +2407,32 @@ static int TIFFCheckDecode(TIFF *tif, int tiles)
     return TIFFCheckRead(tif, tiles) && TIFFCheckDecodeGeometry(tif, module);
 }
 
+/**
+ * @brief Refuse a NULL decode output buffer unless the codec accepts one.
+ * @ingroup libtiff_private_image_transfers
+ *
+ * Decoders write the decoded data to the caller's buffer, so a NULL buffer
+ * is only valid when TIFF_NULLDECODEOK is set: a CCITT codec whose custom
+ * TIFFTAG_FAXFILLFUNC renders the rows elsewhere. Diagnoses the refusal.
+ *
+ * @param[in] tif Non-NULL live handle; serialise access externally.
+ * @param[in] buf Caller's output buffer, possibly NULL; not accessed.
+ * @param[in] module Function name for the diagnostic.
+ * @return One when decoding into @p buf can go ahead, zero otherwise.
+ */
+static int TIFFCheckOutputBuffer(TIFF *tif, const void *buf, const char *module)
+{
+    if (buf == NULL && (tif->tif_flags & TIFF_NULLDECODEOK) == 0)
+    {
+        TIFFErrorExtR(tif, module,
+                      "%s: Output buffer is NULL; only a custom "
+                      "TIFFTAG_FAXFILLFUNC can decode without one",
+                      tif->tif_name);
+        return 0;
+    }
+    return 1;
+}
+
 /* Use the provided input buffer (inbuf, insize) and decompress it into
  * (outbuf, outsize).
  * This function replaces the use of
@@ -2442,6 +2474,15 @@ int TIFFReadFromUserBuffer(TIFF *tif, uint32_t strile, void *inbuf,
     if (insize <= 0)
     {
         TIFFErrorExtR(tif, module, "Invalid input buffer size");
+        return 0;
+    }
+    if (inbuf == NULL)
+    {
+        TIFFErrorExtR(tif, module, "Input buffer is NULL");
+        return 0;
+    }
+    if (!TIFFCheckOutputBuffer(tif, outbuf, module))
+    {
         return 0;
     }
 

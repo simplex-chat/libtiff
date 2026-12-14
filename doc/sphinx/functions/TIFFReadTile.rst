@@ -29,6 +29,12 @@ parameter is used only if data are organized in separate planes (
 Notes
 -----
 
+The buffer must not be ``NULL``: a ``NULL`` buffer is refused with an error,
+because the data are decoded into it.  The one exception is CCITT-compressed
+data (``Compression`` 2, 3, 4 or 32771) when a custom fill function set with
+the ``TIFFTAG_FAXFILLFUNC`` pseudo-tag renders the decoded rows elsewhere, as
+:program:`fax2ps` does; the fill function is then passed ``NULL``.
+
 The library attempts to hide bit- and byte-ordering differences between
 the image and the native machine by converting data to the native machine
 order.  Bit reversal is done if the ``FillOrder`` tag is opposite to the

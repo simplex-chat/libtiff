@@ -3446,7 +3446,8 @@ extern void TIFFPrintDirectory(TIFF *tif, FILE *fd, long flags);
  * @param[in,out] tif Non-NULL live handle with matching current geometry
  * and codec methods; serialise access externally.
  * @param[out] buf Caller-owned writable output of at least
- * TIFFScanlineSize() bytes.
+ * TIFFScanlineSize() bytes. NULL is refused with an error unless a custom
+ * TIFFTAG_FAXFILLFUNC renders the rows elsewhere.
  * @param[in] row Zero-based row below ImageLength.
  * @param[in] sample Separate sample plane; ordinary contiguous access uses
  * zero.
@@ -4516,7 +4517,8 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * @param[in,out] tif Non-NULL live handle with matching current geometry
      * and codec methods; serialise access externally.
      * @param[out] buf Caller-owned writable output of at least TIFFTileSize()
-     * bytes.
+     * bytes. NULL is refused with an error unless a custom
+     * TIFFTAG_FAXFILLFUNC renders the rows elsewhere.
      * @param[in] x Pixel column inside the image.
      * @param[in] y Pixel row inside the image.
      * @param[in] z Depth slice inside the image.
@@ -4624,7 +4626,9 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * @param[in] strip Zero-based strile index including separate sample
      * planes.
      * @param[out] buf Caller-owned writable output with capacity for the
-     * effective byte count; do not alias mutable handle raw storage.
+     * effective byte count; do not alias mutable handle raw storage. NULL is
+     * refused with an error unless a custom TIFFTAG_FAXFILLFUNC renders the
+     * rows elsewhere.
      * @param[in] size Minus one for full extent, otherwise a nonnegative
      * decoded limit.
      * @return Effective requested byte count on success, minus one on detected
@@ -4690,7 +4694,9 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * and codec methods; serialise access externally.
      * @param[in] tile Zero-based strile index including separate sample planes.
      * @param[out] buf Caller-owned writable output with capacity for the
-     * effective byte count; do not alias mutable handle raw storage.
+     * effective byte count; do not alias mutable handle raw storage. NULL is
+     * refused with an error unless a custom TIFFTAG_FAXFILLFUNC renders the
+     * rows elsewhere.
      * @param[in] size Minus one for full extent, otherwise a nonnegative
      * decoded limit.
      * @return Effective requested byte count on success, minus one on detected
@@ -4759,10 +4765,12 @@ extern int TIFFReadRGBAImageOriented(TIFF *tif, uint32_t rwidth,
      * @param[in] strile Valid zero-based strip/tile index under current
      * organisation.
      * @param[in,out] inbuf Borrowed mutable stored-byte buffer of insize bytes;
-     * separate from output and handle-owned storage.
+     * separate from output and handle-owned storage. NULL is refused with an
+     * error.
      * @param[in] insize Positive valid raw input extent.
-     * @param[out] outbuf Writable decoded destination of outsize bytes; NULL
-     * only with an explicitly compatible callback codec.
+     * @param[out] outbuf Writable decoded destination of outsize bytes. NULL
+     * is refused with an error unless a custom TIFFTAG_FAXFILLFUNC renders the
+     * rows elsewhere.
      * @param[in] outsize Nonnegative valid decoded extent accepted by the
      * codec.
      * @return One when startup/decoder paths accepted input, zero on detected

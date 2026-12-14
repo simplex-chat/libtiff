@@ -583,6 +583,18 @@ struct tiff
  * it sets this flag.
  */
 #define TIFF_RESUMABLEENCODE 0x20000000U
+/**
+ * @brief Mark a decoder that can run without a caller output buffer.
+ * @ingroup libtiff_private_state
+ *
+ * TIFFReadScanline(), TIFFReadEncodedStrip(), TIFFReadEncodedTile() and
+ * TIFFReadFromUserBuffer() refuse a NULL output buffer unless this flag is
+ * set. Set by the CCITT codecs while TIFFTAG_FAXFILLFUNC holds a fill
+ * function other than the default one, which can render the decoded rows
+ * elsewhere (as fax2ps does); cleared when that tag is set back to the
+ * default fill function and by _TIFFSetDefaultCompressionState().
+ */
+#define TIFF_NULLDECODEOK 0x40000000U
 
     /**
      * @brief Current directory byte offset, or zero for an unlinked in-memory

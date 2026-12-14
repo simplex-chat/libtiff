@@ -4344,9 +4344,26 @@ static int JPEGSetupEncode(TIFF *tif)
     if (sp->otherSettings.jpegtablesmode &
         (JPEGTABLESMODE_QUANT | JPEGTABLESMODE_HUFF))
     {
+        /*
+         * Build the tables when there are none, when they are still the
+         * zero-filled placeholder set up by TIFFInitJPEG(), or when they
+         * are too short to hold the quantisation or Huffman tables that
+         * the strips will omit (as when a file or the application gave a
+         * JPEGTables value of a few bytes). Such tables are replaced.
+         */
         if (sp->otherSettings.jpegtables == NULL ||
+            sp->otherSettings.jpegtables_length < 8 ||
             memcmp(sp->otherSettings.jpegtables, "\0\0\0\0\0\0\0\0\0", 8) == 0)
         {
+            if (sp->otherSettings.jpegtables != NULL &&
+                sp->otherSettings.jpegtables_length < 8)
+            {
+                TIFFWarningExtR(tif, module,
+                                "JPEGTables of %" PRIu32
+                                " bytes is too short to hold the JPEG "
+                                "tables; replacing it",
+                                sp->otherSettings.jpegtables_length);
+            }
 #if defined(JPEG_LIB_VERSION_MAJOR) &&                                         \
     (JPEG_LIB_VERSION_MAJOR > 9 ||                                             \
      (JPEG_LIB_VERSION_MAJOR == 9 && JPEG_LIB_VERSION_MINOR >= 4))

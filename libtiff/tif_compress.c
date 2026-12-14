@@ -313,7 +313,7 @@ void _TIFFSetDefaultCompressionState(TIFF *tif)
     tif->tif_deftilesize = _TIFFDefaultTileSize;
     tif->tif_getmaxcompressionratio = _TIFFDefaultGetMaxCompressionRatio;
     tif->tif_flags &= ~(TIFF_NOBITREV | TIFF_NOREADRAW | TIFF_UPSAMPLED |
-                        TIFF_RESUMABLEENCODE);
+                        TIFF_RESUMABLEENCODE | TIFF_NULLDECODEOK);
 }
 
 void _TIFFSetNoCompressionScheme(TIFF *tif)

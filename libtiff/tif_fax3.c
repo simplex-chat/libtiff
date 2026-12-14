@@ -2249,6 +2249,17 @@ static int Fax3VSetField(TIFF *tif, uint32_t tag, va_list ap)
             return 1; /* NB: pseudo tag */
         case TIFFTAG_FAXFILLFUNC:
             DecoderState(tif)->fill = va_arg(ap, TIFFFaxFillFunc);
+            /* The default fill function writes to the caller's buffer; a
+             * custom one may render the rows elsewhere, so the read
+             * functions then accept a NULL buffer. */
+            if (DecoderState(tif)->fill == _TIFFFax3fillruns)
+            {
+                tif->tif_flags &= ~TIFF_NULLDECODEOK;
+            }
+            else
+            {
+                tif->tif_flags |= TIFF_NULLDECODEOK;
+            }
             return 1; /* NB: pseudo tag */
         case TIFFTAG_GROUP3OPTIONS:
             /* XXX: avoid reading options if compression mismatches. */

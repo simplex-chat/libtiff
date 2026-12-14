@@ -217,6 +217,16 @@ Bug fixes:
 * TIFFWriteDirectory(): in update mode, do not rewrite a directory in place over
   a strip that was appended after it (:issue:`949`)
 
+* TIFFReadScanline(), TIFFReadEncodedStrip(), TIFFReadEncodedTile(),
+  TIFFReadTile(), TIFFReadFromUserBuffer(): refuse a NULL output buffer with an
+  error instead of decoding through it, unless a custom TIFFTAG_FAXFILLFUNC
+  renders the rows elsewhere; and refuse a NULL input buffer in
+  TIFFReadFromUserBuffer() (:issue:`940`)
+
+* JPEG: replace JPEGTables shorter than 8 bytes, from a file opened for update
+  or set by the application, with the tables built by the encoder, instead of
+  reading past them (:issue:`892`, :issue:`927`)
+
 * PackBits: refuse encoding into a raw data buffer that is too small
 
 * SGILog: do not overrun a small raw data buffer in the encoders

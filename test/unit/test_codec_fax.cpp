@@ -1394,3 +1394,51 @@ TEST_F(Fax, FillFuncWithNullBufferSeesEveryRow)
         EXPECT_TRUE(cap.warnings().empty());
     }
 }
+
+/*
+ * The default fill function writes to the caller's buffer, so without a
+ * custom TIFFTAG_FAXFILLFUNC a NULL buffer is refused with an error
+ * (issue #940). Setting the default function back refuses it again, and a
+ * custom function also allows TIFFReadScanline() without a buffer.
+ */
+TEST_F(Fax, NullBufferNeedsACustomFillFunc)
+{
+    constexpr uint32_t kWidth = 31;
+    constexpr uint32_t kLength = 8;
+    const std::vector<uint8_t> pixels = patternRows(kWidth, kLength);
+    const size_t stride = rowBytes(kWidth);
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(writeFaxImage(mem, COMPRESSION_CCITTFAX4, kWidth,
+                                          kLength, kLength, pixels));
+
+    ErrorCapture cap;
+    TIFF *r = mem.open("r", cap.options());
+    ASSERT_NE(r, nullptr);
+    EXPECT_EQ(TIFFReadEncodedStrip(r, 0, nullptr, -1), -1);
+    ASSERT_EQ(cap.errors().size(), 1u);
+    EXPECT_TRUE(isDiag(cap.errors()[0], "TIFFReadEncodedStrip",
+                       {"Output buffer is NULL"}));
+
+    FaxFillFunc defaultFill = nullptr;
+    ASSERT_EQ(TIFFGetField(r, TIFFTAG_FAXFILLFUNC, &defaultFill), 1);
+    ASSERT_NE(defaultFill, nullptr);
+
+    ASSERT_EQ(TIFFSetField(r, TIFFTAG_FAXFILLFUNC, recordingFill), 1);
+    g_filledRows.clear();
+    g_fillSawBuffer = false;
+    EXPECT_EQ(TIFFReadScanline(r, nullptr, 0, 0), 1);
+    EXPECT_FALSE(g_fillSawBuffer);
+    ASSERT_EQ(g_filledRows.size(), 1u);
+    EXPECT_EQ(g_filledRows[0],
+              std::vector<uint8_t>(pixels.begin(), pixels.begin() + stride));
+
+    ASSERT_EQ(TIFFSetField(r, TIFFTAG_FAXFILLFUNC, defaultFill), 1);
+    EXPECT_EQ(TIFFReadEncodedStrip(r, 0, nullptr, -1), -1);
+    EXPECT_EQ(cap.errors().size(), 2u);
+    std::vector<uint8_t> out(stride * kLength);
+    EXPECT_EQ(TIFFReadEncodedStrip(r, 0, out.data(), -1),
+              static_cast<tmsize_t>(out.size()));
+    EXPECT_EQ(out, pixels);
+    TIFFClose(r);
+    EXPECT_TRUE(cap.warnings().empty());
+}

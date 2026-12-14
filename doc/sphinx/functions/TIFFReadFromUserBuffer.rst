@@ -24,6 +24,11 @@ he wants to avoid ``libtiff`` to read the strile offset/count values from the
 ``TileByteCounts`` arrays. `inbuf` content must be writable
 (if bit reversal is needed).
 
+Neither buffer may be ``NULL``; a ``NULL`` buffer is refused with an error.
+The one exception is a ``NULL`` *outbuf* for CCITT-compressed data when a
+custom fill function set with the ``TIFFTAG_FAXFILLFUNC`` pseudo-tag renders
+the decoded rows elsewhere.
+
 
 Return values
 -------------

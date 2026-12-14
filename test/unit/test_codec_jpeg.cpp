@@ -3420,3 +3420,152 @@ TEST(OJpegShortScanlines, PaddedYcbcrTileWritesPaddingAsZero)
     ASSERT_NO_FATAL_FAILURE(
         checkOjpegPaddedTile(kOjpegPaddedYcbcr, sizeof(kOjpegPaddedYcbcr)));
 }
+
+/*
+ * JPEG decoding refuses a NULL output buffer rather than writing through
+ * it: in the raw YCbCr path (libtiff's own memset and copy) and when
+ * libjpeg converts to RGB (issue #940).
+ */
+TEST_F(Jpeg, NullDecodeBufferIsRefused)
+{
+    constexpr uint32_t kDim = 16;
+    MemoryTiff mem;
+    ASSERT_NO_FATAL_FAILURE(
+        writeSubsampledRgb(mem, kDim, kDim, rgbRamp(kDim, kDim)));
+
+    for (const int colorMode : {JPEGCOLORMODE_RAW, JPEGCOLORMODE_RGB})
+    {
+        SCOPED_TRACE(::testing::Message() << "colour mode " << colorMode);
+        ErrorCapture capture;
+        TIFF *tif = mem.open("r", capture.options());
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGCOLORMODE, colorMode), 1);
+        EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, nullptr, -1), -1);
+        ASSERT_EQ(capture.errors().size(), 1u);
+        EXPECT_TRUE(isDiag(capture.errors()[0], "TIFFReadEncodedStrip",
+                           {"Output buffer is NULL"}));
+        std::vector<uint8_t> out(static_cast<size_t>(TIFFStripSize(tif)));
+        EXPECT_EQ(TIFFReadEncodedStrip(tif, 0, out.data(), -1),
+                  static_cast<tmsize_t>(out.size()));
+        EXPECT_EQ(capture.errors().size(), 1u);
+        TIFFClose(tif);
+    }
+}
+
+namespace
+{
+
+/*
+ * Expect exactly one warning that JPEGSetupEncode() replaced short
+ * JPEGTables. The only other warning allowed is the one JPEGSetupEncode()
+ * gives with MozJPEG, whose default progressive configuration makes it
+ * stop writing the Huffman tables to JPEGTables.
+ */
+void expectOneShortTablesWarning(ErrorCapture &capture)
+{
+    size_t shortTables = 0;
+    for (const auto &w : capture.warnings())
+    {
+        if (isDiag(w, "JPEGSetupEncode", {"JPEGTables", "too short"}))
+        {
+            shortTables++;
+        }
+        else if (!isDiag(w, "JPEGSetupEncode",
+                         {"mozjpeg library likely detected"}))
+        {
+            ADD_FAILURE() << "unexpected warning: " << w;
+        }
+    }
+    EXPECT_EQ(shortTables, 1u);
+}
+
+} // namespace
+
+/*
+ * An application-supplied JPEGTables value too short to hold any tables
+ * (here 1 to 7 bytes) is replaced by the tables the encoder builds, with
+ * a warning, instead of being read past (issue #927). The file then
+ * decodes.
+ */
+TEST_F(Jpeg, ShortJpegTablesAreReplaced)
+{
+    constexpr uint32_t kDim = 16;
+    const std::vector<uint8_t> pixels = greyRamp(kDim, kDim);
+    for (uint32_t length = 1; length < 8; length++)
+    {
+        SCOPED_TRACE(::testing::Message() << "length " << length);
+        MemoryTiff mem;
+        {
+            ErrorCapture capture;
+            TIFF *tif = mem.open("w", capture.options());
+            ASSERT_NE(tif, nullptr);
+            setGreyFields(tif, kDim, kDim, kDim);
+            /* Exactly `length` bytes, so ASan catches a longer read. */
+            std::vector<uint8_t> shortTables(length, 0xFF);
+            ASSERT_EQ(TIFFSetField(tif, TIFFTAG_JPEGTABLES, length,
+                                   shortTables.data()),
+                      1);
+            for (uint32_t y = 0; y < kDim; y++)
+            {
+                ASSERT_EQ(TIFFWriteScanline(
+                              tif,
+                              const_cast<uint8_t *>(
+                                  &pixels[static_cast<size_t>(y) * kDim]),
+                              y, 0),
+                          1)
+                    << y;
+            }
+            TIFFClose(tif);
+            EXPECT_TRUE(capture.errors().empty());
+            expectOneShortTablesWarning(capture);
+        }
+
+        TIFF *tif = mem.open("r");
+        ASSERT_NE(tif, nullptr);
+        uint32_t count = 0;
+        void *tables = nullptr;
+        ASSERT_EQ(TIFFGetField(tif, TIFFTAG_JPEGTABLES, &count, &tables), 1);
+        ASSERT_GT(count, 8u);
+        const uint8_t *bytes = static_cast<const uint8_t *>(tables);
+        EXPECT_EQ(bytes[0], 0xFF); /* SOI */
+        EXPECT_EQ(bytes[1], 0xD8);
+        TIFFClose(tif);
+        const std::vector<uint8_t> out = readGreyScanlines(mem, kDim, kDim);
+        EXPECT_LE(maxAbsDiff(out, pixels), kGreyTolerance);
+    }
+}
+
+/*
+ * The same through a file: a one-byte JPEGTables entry read from a file
+ * opened for update, then a strip rewritten (issue #892).
+ */
+TEST_F(Jpeg, ShortJpegTablesFromAFileAreReplacedOnRewrite)
+{
+    constexpr uint32_t kDim = 16;
+    const std::vector<uint8_t> pixels = greyRamp(kDim, kDim);
+    const std::vector<uint8_t> strip(64, 0);
+    const std::vector<uint8_t> oneByteTables = {0xFF};
+    MemoryTiff mem;
+    buildJpegFile(mem, strip, kDim, kDim, 1, PHOTOMETRIC_MINISBLACK,
+                  static_cast<uint32_t>(strip.size()), &oneByteTables);
+
+    {
+        ErrorCapture capture;
+        TIFF *tif = mem.open("r+", capture.options());
+        ASSERT_NE(tif, nullptr);
+        uint32_t count = 0;
+        void *tables = nullptr;
+        ASSERT_EQ(TIFFGetField(tif, TIFFTAG_JPEGTABLES, &count, &tables), 1);
+        ASSERT_EQ(count, 1u);
+        EXPECT_EQ(TIFFWriteEncodedStrip(tif, 0,
+                                        const_cast<uint8_t *>(pixels.data()),
+                                        static_cast<tmsize_t>(pixels.size())),
+                  static_cast<tmsize_t>(pixels.size()));
+        TIFFClose(tif);
+        EXPECT_TRUE(capture.errors().empty());
+        expectOneShortTablesWarning(capture);
+    }
+
+    const std::vector<uint8_t> out = readGreyScanlines(mem, kDim, kDim);
+    EXPECT_LE(maxAbsDiff(out, pixels), kGreyTolerance);
+}

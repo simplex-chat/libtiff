@@ -3668,3 +3668,79 @@ TEST(StripRewriteUpdate, DirectoryDoesNotOverwriteAppendedStrip)
     EXPECT_EQ(back, ramp);
     EXPECT_TRUE(cap.errors().empty()) << cap.errors()[0];
 }
+
+/*
+ * Decoding writes to the caller's buffer, so a NULL buffer is refused
+ * with an error rather than dereferenced (issue #940). Only a CCITT codec
+ * with a custom TIFFTAG_FAXFILLFUNC accepts one (see test_codec_fax.cpp).
+ * Uncompressed data is checked both through the direct-read shortcut
+ * (size at least the strip size) and through the decoder (size -1).
+ */
+TEST(StripIONullBuffer, DecodeFunctionsRefuseIt)
+{
+    std::vector<uint16_t> schemes = {COMPRESSION_NONE};
+    if (TIFFIsCODECConfigured(COMPRESSION_LZW))
+    {
+        schemes.push_back(COMPRESSION_LZW);
+    }
+    if (TIFFIsCODECConfigured(COMPRESSION_ADOBE_DEFLATE))
+    {
+        schemes.push_back(COMPRESSION_ADOBE_DEFLATE);
+    }
+    const Config c = kGrey;
+    for (const uint16_t scheme : schemes)
+    {
+        SCOPED_TRACE(::testing::Message() << "compression " << scheme);
+        MemoryTiff mt;
+        ASSERT_NO_FATAL_FAILURE(writeImage(mt, "wl", c, scheme));
+
+        ErrorCapture cap;
+        auto tif = adopt(mt.open("r", cap.options()));
+        ASSERT_NE(tif, nullptr);
+        const tmsize_t stripSize = TIFFStripSize(tif.get());
+
+        Mark m = mark(cap);
+        EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, nullptr, -1), -1);
+        EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+        m = mark(cap);
+        EXPECT_EQ(TIFFReadEncodedStrip(tif.get(), 0, nullptr, stripSize), -1);
+        EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+        auto raw = readRaw(tif.get(), 0);
+        ASSERT_FALSE(raw.empty());
+        std::vector<uint8_t> out(static_cast<size_t>(stripSize));
+        m = mark(cap);
+        EXPECT_EQ(TIFFReadFromUserBuffer(tif.get(), 0, raw.data(),
+                                         static_cast<tmsize_t>(raw.size()),
+                                         nullptr, stripSize),
+                  0);
+        EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+        m = mark(cap);
+        EXPECT_EQ(TIFFReadFromUserBuffer(tif.get(), 0, nullptr,
+                                         static_cast<tmsize_t>(raw.size()),
+                                         out.data(), stripSize),
+                  0);
+        EXPECT_TRUE(anyContains(errorsSince(cap, m), "Input buffer is NULL"));
+
+        /* The handle is still usable afterwards. */
+        ASSERT_NO_FATAL_FAILURE(expectStrip(tif.get(), c, 0));
+        EXPECT_EQ(TIFFReadFromUserBuffer(tif.get(), 0, raw.data(),
+                                         static_cast<tmsize_t>(raw.size()),
+                                         out.data(), stripSize),
+                  1);
+        EXPECT_EQ(out, expectedStrip(c, 0));
+        EXPECT_TRUE(cap.warnings().empty());
+
+        auto scan = adopt(mt.open("r", cap.options()));
+        ASSERT_NE(scan, nullptr);
+        m = mark(cap);
+        EXPECT_EQ(TIFFReadScanline(scan.get(), nullptr, 0, 0), -1);
+        EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+        std::vector<uint8_t> row(rowBytes(c));
+        EXPECT_EQ(TIFFReadScanline(scan.get(), row.data(), 0, 0), 1);
+        const auto strip0 = expectedStrip(c, 0);
+        EXPECT_TRUE(std::equal(row.begin(), row.end(), strip0.begin()));
+    }
+}

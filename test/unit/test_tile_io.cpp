@@ -1736,3 +1736,43 @@ TEST(TileIOGeometry, ZeroTileDimensionIsReported)
 }
 
 } // namespace
+
+/*
+ * The tile read functions refuse a NULL output buffer, through both the
+ * direct-read shortcut and the decoder, rather than writing through it
+ * (issue #940).
+ */
+TEST(TileIONullBuffer, DecodeFunctionsRefuseIt)
+{
+    const Config c = kGrey16;
+    MemoryTiff mt;
+    ASSERT_NO_FATAL_FAILURE(writeImage(mt, "wl", c));
+
+    ErrorCapture cap;
+    auto tif = adopt(mt.open("r", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    const tmsize_t tileSize = TIFFTileSize(tif.get());
+
+    Mark m = mark(cap);
+    EXPECT_EQ(TIFFReadEncodedTile(tif.get(), 0, nullptr, kWholeTile), -1);
+    EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+    m = mark(cap);
+    EXPECT_EQ(TIFFReadEncodedTile(tif.get(), 0, nullptr, tileSize), -1);
+    EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+    m = mark(cap);
+    EXPECT_EQ(TIFFReadTile(tif.get(), nullptr, 0, 0, 0, 0), -1);
+    EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+    auto raw = readRaw(tif.get(), 0);
+    m = mark(cap);
+    EXPECT_EQ(TIFFReadFromUserBuffer(tif.get(), 0, raw.data(),
+                                     static_cast<tmsize_t>(raw.size()), nullptr,
+                                     tileSize),
+              0);
+    EXPECT_TRUE(anyContains(errorsSince(cap, m), "Output buffer is NULL"));
+
+    ASSERT_NO_FATAL_FAILURE(expectTile(tif.get(), c, 0));
+    EXPECT_TRUE(cap.warnings().empty());
+}
