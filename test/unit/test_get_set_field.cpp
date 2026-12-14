@@ -23,6 +23,7 @@
 
 #include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -1877,6 +1878,115 @@ TEST_F(ColorMapBitsPerSample, ColorMapRoundTrip)
     }
     EXPECT_TRUE(cap_.errors().empty());
     EXPECT_TRUE(cap_.warnings().empty());
+}
+
+/*
+ * InkNames given as a NULL string with a non-zero length is refused with an
+ * error instead of being scanned (#1154), and the previous value is kept.
+ */
+TEST_F(GetSetField, InkNamesNullStringIsRejected)
+{
+    static const char kNames[] = "cyan\0magenta";
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_INKNAMES,
+                           static_cast<uint16_t>(sizeof kNames), kNames),
+              1);
+    EXPECT_EQ(TIFFSetField(tif(), TIFFTAG_INKNAMES, uint16_t{4},
+                           static_cast<const char *>(nullptr)),
+              0);
+    EXPECT_TRUE(cap_.errorsContain("Invalid InkNames value; NULL string"));
+    const char *names = kPoisonString;
+    ASSERT_EQ(TIFFGetField(tif(), TIFFTAG_INKNAMES, &names), 1);
+    ASSERT_NE(names, nullptr);
+    EXPECT_EQ(std::memcmp(names, kNames, sizeof kNames), 0);
+    uint16_t inks = kPoison16;
+    ASSERT_EQ(TIFFGetField(tif(), TIFFTAG_NUMBEROFINKS, &inks), 1);
+    EXPECT_EQ(inks, 2u);
+}
+
+/*
+ * A NULL ReferenceBlackWhite is refused with an error (#1155): it was
+ * accepted, then the getter returned NULL and writing or printing the
+ * directory dereferenced it. A previous value is kept, and the directory
+ * can then be written and printed.
+ */
+TEST_F(GetSetField, ReferenceBlackWhiteNullIsRejected)
+{
+    EXPECT_EQ(TIFFSetField(tif(), TIFFTAG_REFERENCEBLACKWHITE,
+                           static_cast<float *>(nullptr)),
+              0);
+    EXPECT_TRUE(
+        cap_.errorsContain("NULL value for \"ReferenceBlackWhite\" tag"));
+    float *rbw = nullptr;
+    EXPECT_EQ(TIFFGetField(tif(), TIFFTAG_REFERENCEBLACKWHITE, &rbw), 0);
+
+    float values[6] = {0, 255, 128, 255, 128, 255};
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_REFERENCEBLACKWHITE, values), 1);
+    EXPECT_EQ(TIFFSetField(tif(), TIFFTAG_REFERENCEBLACKWHITE,
+                           static_cast<float *>(nullptr)),
+              0);
+    ASSERT_EQ(TIFFGetField(tif(), TIFFTAG_REFERENCEBLACKWHITE, &rbw), 1);
+    ASSERT_NE(rbw, nullptr);
+    for (int i = 0; i < 6; i++)
+    {
+        EXPECT_EQ(rbw[i], values[i]) << i;
+    }
+
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_IMAGEWIDTH, uint32_t{1}), 1);
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_IMAGELENGTH, uint32_t{1}), 1);
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_BITSPERSAMPLE, uint16_t{8}), 1);
+    ASSERT_EQ(TIFFSetField(tif(), TIFFTAG_PHOTOMETRIC,
+                           static_cast<uint16_t>(PHOTOMETRIC_MINISBLACK)),
+              1);
+    uint8_t pixel = 0x7F;
+    ASSERT_EQ(TIFFWriteScanline(tif(), &pixel, 0, 0), 1);
+    FILE *out = std::tmpfile();
+    ASSERT_NE(out, nullptr);
+    TIFFPrintDirectory(tif(), out, 0);
+    std::fclose(out);
+    ASSERT_EQ(TIFFWriteDirectory(tif()), 1);
+}
+
+/*
+ * When the SMinSampleValue or SMaxSampleValue array cannot be allocated, the
+ * set fails and the tag reads as unset, instead of the getter dereferencing
+ * a NULL array (#895, case 5). A NULL per-sample array is refused and the
+ * previous value kept.
+ */
+TEST(GetSetFieldLimits, SampleValueAllocationFailureLeavesTagUnset)
+{
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TIFFOpenOptionsSetMaxSingleMemAlloc(cap.options(), 2000);
+    TiffPtr tif(mem.open("w", cap.options()), &TIFFClose);
+    ASSERT_NE(tif, nullptr);
+    TIFF *t = tif.get();
+
+    /* One double per sample: 1000 samples need 8000 bytes. */
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, uint16_t{2}), 1);
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_SMINSAMPLEVALUE, 1.0), 1);
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, uint16_t{1000}), 1);
+    for (const ttag_t tag : {TIFFTAG_SMINSAMPLEVALUE, TIFFTAG_SMAXSAMPLEVALUE})
+    {
+        SCOPED_TRACE(::testing::Message() << "tag " << tag);
+        EXPECT_EQ(TIFFSetField(t, tag, 1.0), 0);
+        double v = -1.0;
+        EXPECT_EQ(TIFFGetField(t, tag, &v), 0);
+        EXPECT_EQ(v, -1.0);
+    }
+
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_SAMPLESPERPIXEL, uint16_t{2}), 1);
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_PERSAMPLE, PERSAMPLE_MULTI), 1);
+    double values[2] = {3.0, 4.0};
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_SMINSAMPLEVALUE, values), 1);
+    EXPECT_EQ(TIFFSetField(t, TIFFTAG_SMINSAMPLEVALUE,
+                           static_cast<double *>(nullptr)),
+              0);
+    EXPECT_TRUE(cap.errorsContain("NULL value for \"SMinSampleValue\" tag"));
+    double *stored = nullptr;
+    ASSERT_EQ(TIFFGetField(t, TIFFTAG_SMINSAMPLEVALUE, &stored), 1);
+    ASSERT_NE(stored, nullptr);
+    EXPECT_EQ(stored[0], 3.0);
+    EXPECT_EQ(stored[1], 4.0);
 }
 
 } // namespace

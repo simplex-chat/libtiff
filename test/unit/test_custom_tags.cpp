@@ -1472,11 +1472,12 @@ TEST_F(SignedTags, BigTiffRoundTrip)
     EXPECT_TRUE(cap_.warnings().empty());
 }
 
-TEST_F(SignedTags, RejectedReplacementRemovesOnlyThatTag)
+TEST_F(SignedTags, RejectedReplacementKeepsThePreviousValue)
 {
     /* Replacing a stored IFD8 tag, which is not the last custom value, with
-     * a value that ClassicTIFF cannot hold removes that tag and keeps the
-     * later ones, for a single value and for an array. */
+     * a value that ClassicTIFF cannot hold fails and leaves the tag with the
+     * value it held before, for a single value and for an array, and the
+     * later tags unchanged (#1162). */
     ExtenderGuard guard(signedTagsExtender, &g_signedParent);
     TiffPtr tif = adopt(mem_.open("w", cap_.options()));
     ASSERT_NE(tif, nullptr);
@@ -1491,15 +1492,115 @@ TEST_F(SignedTags, RejectedReplacementRemovesOnlyThatTag)
     EXPECT_EQ(TIFFSetField(t, C16_IFD8_Max64, countOf(kU64), &kU64), 0);
 
     uint64_t u64 = 0;
-    EXPECT_EQ(TIFFGetField(t, IFD8_Max64, &u64), 0);
+    ASSERT_EQ(TIFFGetField(t, IFD8_Max64, &u64), 1);
+    EXPECT_EQ(u64, (uint64_t)UINT32_MAX);
     uint16_t count = 0;
     const uint64_t *u64p = nullptr;
-    EXPECT_EQ(TIFFGetField(t, C16_IFD8_Max64, &count, &u64p), 0);
+    ASSERT_EQ(TIFFGetField(t, C16_IFD8_Max64, &count, &u64p), 1);
+    ASSERT_EQ(count, countOf(kU64_32));
+    ASSERT_NE(u64p, nullptr);
+    for (uint16_t i = 0; i < count; i++)
+    {
+        EXPECT_EQ(u64p[i], kU64_32[i]) << i;
+    }
     ASSERT_EQ(TIFFGetField(t, UINT64_Max32, &u64), 1);
     EXPECT_EQ(u64, 5u);
     int32_t s32 = 0;
     ASSERT_EQ(TIFFGetField(t, SINT32, &s32), 1);
     EXPECT_EQ(s32, kS32[0]);
+}
+
+TEST_F(SignedTags, RejectedFirstValueLeavesTheTagUnset)
+{
+    /* A tag with no value before a rejected set stays unset, and the tags
+     * before and after it are kept. */
+    ExtenderGuard guard(signedTagsExtender, &g_signedParent);
+    TiffPtr tif = adopt(mem_.open("w", cap_.options()));
+    ASSERT_NE(tif, nullptr);
+    TIFF *t = tif.get();
+
+    ASSERT_EQ(TIFFSetField(t, UINT64_Max32, (uint64_t)5), 1);
+    EXPECT_EQ(TIFFSetField(t, IFD8_Max64, kU64MaxIfdTest), 0);
+    ASSERT_EQ(TIFFSetField(t, SINT32, kS32[0]), 1);
+
+    uint64_t u64 = 0;
+    EXPECT_EQ(TIFFGetField(t, IFD8_Max64, &u64), 0);
+    ASSERT_EQ(TIFFGetField(t, UINT64_Max32, &u64), 1);
+    EXPECT_EQ(u64, 5u);
+    int32_t s32 = 0;
+    ASSERT_EQ(TIFFGetField(t, SINT32, &s32), 1);
+    EXPECT_EQ(s32, kS32[0]);
+}
+
+TEST(CustomTagReplacement, FailedReplacementKeepsAnEmptyValue)
+{
+    /* A counted tag set with a count of zero is stored with no value. A
+     * replacement that cannot be allocated leaves it set with a count of
+     * zero, rather than removing it (#1162). */
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TIFFOpenOptionsSetMaxSingleMemAlloc(cap.options(), 4000);
+    TiffPtr tif = adopt(mem.open("w", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    TIFF *t = tif.get();
+    std::vector<uint8_t> packet(5000, 'x');
+
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_XMLPACKET, uint32_t{0}, packet.data()),
+              1);
+    uint32_t count = 99;
+    void *value = nullptr;
+    ASSERT_EQ(TIFFGetField(t, TIFFTAG_XMLPACKET, &count, &value), 1);
+    EXPECT_EQ(count, 0u);
+
+    EXPECT_EQ(TIFFSetField(t, TIFFTAG_XMLPACKET,
+                           static_cast<uint32_t>(packet.size()), packet.data()),
+              0);
+    EXPECT_TRUE(cap.errorsContain("custom tag binary object"));
+    count = 99;
+    ASSERT_EQ(TIFFGetField(t, TIFFTAG_XMLPACKET, &count, &value), 1);
+    EXPECT_EQ(count, 0u);
+}
+
+TEST(CustomTagReplacement, UnsupportedTypeAddsNoEntry)
+{
+    /* A custom field of a type that cannot be stored is refused without
+     * leaving an entry, which the directory writer would then fail on
+     * ("unhandled field type"): for a single value, a fixed-count array and
+     * a counted array. */
+    static const TIFFFieldInfo info[] = {
+        {65110, 1, 1, TIFF_NOTYPE, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("NoTypeScalar")},
+        {65111, 2, 2, TIFF_NOTYPE, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("NoTypePair")},
+        {65112, TIFF_VARIABLE2, TIFF_VARIABLE2, TIFF_NOTYPE, FIELD_CUSTOM, 1, 1,
+         const_cast<char *>("NoTypeCounted")},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TiffPtr tif = adopt(mem.open("w", cap.options()));
+    ASSERT_NE(tif, nullptr);
+    TIFF *t = tif.get();
+    ASSERT_EQ(TIFFMergeFieldInfo(t, info, 3), 0);
+    ASSERT_EQ(TIFFGetTagListCount(t), 0);
+
+    const uint32_t values[2] = {7, 8};
+    EXPECT_EQ(TIFFSetField(t, 65110, uint32_t{7}), 0);
+    EXPECT_TRUE(
+        cap.errorsContain("Unsupported field type 0 for \"NoTypeScalar\""));
+    EXPECT_EQ(TIFFSetField(t, 65111, values), 0);
+    EXPECT_TRUE(
+        cap.errorsContain("Unsupported field type 0 for \"NoTypePair\""));
+    EXPECT_EQ(TIFFSetField(t, 65112, uint32_t{2}, values), 0);
+    EXPECT_TRUE(
+        cap.errorsContain("Unsupported field type 0 for \"NoTypeCounted\""));
+    EXPECT_EQ(TIFFGetTagListCount(t), 0);
+
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGEWIDTH, uint32_t{1}), 1);
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_IMAGELENGTH, uint32_t{1}), 1);
+    ASSERT_EQ(TIFFSetField(t, TIFFTAG_BITSPERSAMPLE, uint16_t{8}), 1);
+    uint8_t pixel = 0;
+    ASSERT_EQ(TIFFWriteScanline(t, &pixel, 0, 0), 1);
+    EXPECT_EQ(TIFFWriteDirectory(t), 1);
 }
 
 TEST_F(SignedTags, IgnoredTagsAreNotRead)

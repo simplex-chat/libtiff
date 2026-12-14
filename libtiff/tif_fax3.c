@@ -2221,9 +2221,9 @@ static const TIFFField fax4Fields[] = {
  * consumed only for matching compression. CLEANFAXDATA consumes uint16_vap.
  * Persistent tags mark field bits and directory dirty after assignment;
  * lookup failure can leave changed cached values. If the compression does
- * not match GROUP3OPTIONS/GROUP4OPTIONS, the value is not read and
- * groupoptions is unchanged, but FIELD_OPTIONS and TIFF_DIRTYDIRECT are
- * still set and 1 is returned. Other tags delegate to parent contracts. No
+ * not match GROUP3OPTIONS/GROUP4OPTIONS, the value is not read, an error is
+ * reported and 0 is returned, leaving groupoptions and the field bits
+ * unchanged. Other tags delegate to parent contracts. No
  * ownership transfer; callbacks/diagnostics can run.
  *
  * @param[in,out] tif Non-NULL live fax handle with matching geometry/state;
@@ -2231,8 +2231,8 @@ static const TIFFField fax4Fields[] = {
  * @param[in] tag Fax or delegated tag identifier.
  * @param[in,out] ap Live tag-specific va_list, consumed synchronously
  * without retention.
- * @return One after accepted assignment, zero on field lookup failure,
- * otherwise parent status.
+ * @return One after accepted assignment, zero on field lookup failure or an
+ * options tag of the other group, otherwise parent status.
  */
 static int Fax3VSetField(TIFF *tif, uint32_t tag, va_list ap)
 {
@@ -2262,18 +2262,30 @@ static int Fax3VSetField(TIFF *tif, uint32_t tag, va_list ap)
             }
             return 1; /* NB: pseudo tag */
         case TIFFTAG_GROUP3OPTIONS:
-            /* XXX: avoid reading options if compression mismatches. */
-            if (tif->tif_dir.td_compression == COMPRESSION_CCITTFAX3)
+            /* Both tags share FIELD_OPTIONS and groupoptions, so the other
+             * group's tag must not be accepted (#1153). */
+            if (tif->tif_dir.td_compression != COMPRESSION_CCITTFAX3)
             {
-                sp->groupoptions = (uint32_t)va_arg(ap, uint32_t);
+                TIFFErrorExtR(tif, "Fax3VSetField",
+                              "%s: Group3Options is not valid for "
+                              "Compression %" PRIu16,
+                              tif->tif_name, tif->tif_dir.td_compression);
+                return 0;
             }
+            sp->groupoptions = (uint32_t)va_arg(ap, uint32_t);
             break;
         case TIFFTAG_GROUP4OPTIONS:
-            /* XXX: avoid reading options if compression mismatches. */
-            if (tif->tif_dir.td_compression == COMPRESSION_CCITTFAX4)
+            /* Both tags share FIELD_OPTIONS and groupoptions, so the other
+             * group's tag must not be accepted (#1153). */
+            if (tif->tif_dir.td_compression != COMPRESSION_CCITTFAX4)
             {
-                sp->groupoptions = (uint32_t)va_arg(ap, uint32_t);
+                TIFFErrorExtR(tif, "Fax3VSetField",
+                              "%s: Group4Options is not valid for "
+                              "Compression %" PRIu16,
+                              tif->tif_name, tif->tif_dir.td_compression);
+                return 0;
             }
+            sp->groupoptions = (uint32_t)va_arg(ap, uint32_t);
             break;
         case TIFFTAG_BADFAXLINES:
             sp->badfaxlines = (uint32_t)va_arg(ap, uint32_t);

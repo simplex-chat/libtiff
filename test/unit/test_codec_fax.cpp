@@ -1442,3 +1442,46 @@ TEST_F(Fax, NullBufferNeedsACustomFillFunc)
     TIFFClose(r);
     EXPECT_TRUE(cap.warnings().empty());
 }
+
+/*
+ * Group3Options and Group4Options share one field bit and one stored word,
+ * so the options tag of the other group is refused with an error instead of
+ * being reported as set while storing nothing (#1153). Both tags become
+ * known to the handle once both schemes have been selected.
+ */
+TEST_F(Fax, OptionsTagOfTheOtherGroupIsRefused)
+{
+    MemoryTiff mem;
+    ErrorCapture cap;
+    TIFF *tif = mem.open("w", cap.options());
+    ASSERT_NE(tif, nullptr);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_CCITTFAX4), 1);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_CCITTFAX3), 1);
+
+    /* Group 3: Group4Options is refused, Group3Options is kept. */
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_GROUP3OPTIONS, GROUP3OPT_FILLBITS), 1);
+    EXPECT_EQ(TIFFSetField(tif, TIFFTAG_GROUP4OPTIONS, GROUP4OPT_UNCOMPRESSED),
+              0);
+    ASSERT_EQ(cap.errors().size(), 1u);
+    EXPECT_TRUE(isDiag(cap.errors()[0], "Fax3VSetField",
+                       {"Group4Options is not valid for Compression 3"}));
+    uint32_t options = 0;
+    ASSERT_EQ(TIFFGetField(tif, TIFFTAG_GROUP3OPTIONS, &options), 1);
+    EXPECT_EQ(options, static_cast<uint32_t>(GROUP3OPT_FILLBITS));
+
+    /* Group 4 on a fresh codec state: Group3Options is refused and does not
+     * make Group4Options read as set. */
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_COMPRESSION, COMPRESSION_CCITTFAX4), 1);
+    EXPECT_EQ(TIFFGetField(tif, TIFFTAG_GROUP4OPTIONS, &options), 0);
+    EXPECT_EQ(TIFFSetField(tif, TIFFTAG_GROUP3OPTIONS, GROUP3OPT_2DENCODING),
+              0);
+    ASSERT_EQ(cap.errors().size(), 2u);
+    EXPECT_TRUE(isDiag(cap.errors()[1], "Fax3VSetField",
+                       {"Group3Options is not valid for Compression 4"}));
+    EXPECT_EQ(TIFFGetField(tif, TIFFTAG_GROUP4OPTIONS, &options), 0);
+    ASSERT_EQ(TIFFSetField(tif, TIFFTAG_GROUP4OPTIONS, GROUP4OPT_UNCOMPRESSED),
+              1);
+    ASSERT_EQ(TIFFGetField(tif, TIFFTAG_GROUP4OPTIONS, &options), 1);
+    EXPECT_EQ(options, static_cast<uint32_t>(GROUP4OPT_UNCOMPRESSED));
+    TIFFClose(tif);
+}

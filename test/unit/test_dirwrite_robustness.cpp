@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1158,6 +1159,101 @@ TEST(RationalClamp, LargeSrationalSaturates)
     }
     EXPECT_TRUE(
         firstIfdRationalIs(mem.data(), 65001, TIFF_SRATIONAL, 0x7FFFFFFFU, 0));
+}
+
+TEST(RationalClamp, LargeNegativeSrationalKeepsItsSign)
+{
+    /* value < INT32_MIN saturates to the most negative numerator over a zero
+     * denominator; the sign was lost before. */
+    static const TIFFFieldInfo srfi = {
+        65001,        1, 1, TIFF_SRATIONAL,
+        FIELD_CUSTOM, 1, 0, const_cast<char *>("TestSRat")};
+    MemoryTiff mem;
+    ErrorCapture cap;
+    {
+        TiffPtr tif = makeRationalTiff(mem, cap);
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFMergeFieldInfo(tif.get(), &srfi, 1), 0);
+        ASSERT_EQ(TIFFSetField(tif.get(), (uint32_t)65001, (double)-3e9), 1);
+        ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
+    }
+    EXPECT_TRUE(firstIfdRationalIs(mem.data(), 65001, TIFF_SRATIONAL,
+                                   static_cast<uint32_t>(-INT32_MAX), 0));
+}
+
+TEST(RationalClamp, NanIsWrittenAsZeroOverZero)
+{
+    /* NaN has no rational form: it is written as 0/0 with an error through
+     * the handle, for signed and unsigned rationals, instead of being
+     * converted to an integer, which is undefined behaviour (#1159). */
+    static const TIFFFieldInfo fi[] = {
+        {65001, 1, 1, TIFF_SRATIONAL, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("TestSRat")},
+        {65002, 1, 1, TIFF_RATIONAL, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("TestRat")},
+    };
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    MemoryTiff mem;
+    ErrorCapture cap;
+    {
+        TiffPtr tif = makeRationalTiff(mem, cap);
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFMergeFieldInfo(tif.get(), fi, 2), 0);
+        ASSERT_EQ(TIFFSetField(tif.get(), (uint32_t)65001, nan), 1);
+        ASSERT_EQ(TIFFSetField(tif.get(), (uint32_t)65002, nan), 1);
+        ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
+    }
+    EXPECT_TRUE(firstIfdRationalIs(mem.data(), 65001, TIFF_SRATIONAL, 0, 0));
+    EXPECT_TRUE(firstIfdRationalIs(mem.data(), 65002, TIFF_RATIONAL, 0, 0));
+    EXPECT_TRUE(cap.errorsContain("NaN given for Signed Rational"));
+    EXPECT_TRUE(cap.errorsContain("NaN given for Unsigned Rational"));
+}
+
+TEST(RationalClamp, SrationalInt32Boundaries)
+{
+    /* INT32_MIN is exact and is written as INT32_MIN/1; it was treated as an
+     * overflow. These tags store a float, so the neighbouring values are the
+     * nearest floats: the next one below INT32_MIN saturates to -INT32_MAX/0,
+     * and the largest one below 2^31 is exact. */
+    static const struct
+    {
+        uint32_t tag;
+        double value;
+        int32_t num;
+        int32_t denom;
+    } kCases[] = {
+        {65001, -2147483648.0, INT32_MIN, 1},
+        {65002, -2147483904.0, -INT32_MAX, 0},
+        {65003, 2147483520.0, 2147483520, 1},
+    };
+    static const TIFFFieldInfo fi[] = {
+        {65001, 1, 1, TIFF_SRATIONAL, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("TestSRat1")},
+        {65002, 1, 1, TIFF_SRATIONAL, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("TestSRat2")},
+        {65003, 1, 1, TIFF_SRATIONAL, FIELD_CUSTOM, 1, 0,
+         const_cast<char *>("TestSRat3")},
+    };
+    MemoryTiff mem;
+    ErrorCapture cap;
+    {
+        TiffPtr tif = makeRationalTiff(mem, cap);
+        ASSERT_NE(tif, nullptr);
+        ASSERT_EQ(TIFFMergeFieldInfo(tif.get(), fi, 3), 0);
+        for (const auto &c : kCases)
+        {
+            ASSERT_EQ(TIFFSetField(tif.get(), c.tag, c.value), 1) << c.tag;
+        }
+        ASSERT_EQ(TIFFWriteDirectory(tif.get()), 1);
+    }
+    for (const auto &c : kCases)
+    {
+        EXPECT_TRUE(firstIfdRationalIs(mem.data(), c.tag, TIFF_SRATIONAL,
+                                       static_cast<uint32_t>(c.num),
+                                       static_cast<uint32_t>(c.denom)))
+            << c.tag;
+    }
+    EXPECT_TRUE(cap.errors().empty());
 }
 
 TEST(RationalClamp, CustomTypeNotypeRejected)
