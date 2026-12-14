@@ -10,6 +10,7 @@ stages:
   - pre-build
   - compat
   - build
+  - downstream-test
   - static-analysis
   - pages
 
@@ -309,9 +310,29 @@ freebsd15:
       (cd cmake-build &&
       tar -cf ../freebsd-corpus-debug.tar
       test/system/Debug/system_tiff_corpus libtiff/Debug/libtiff.so*)
+    # build/gitlab-ci installs Release last. Preserve library symlinks.
+    - tar -cf freebsd-install.tar cmake-install
   artifacts:
     paths:
       - freebsd-corpus-debug.tar
+      - freebsd-install.tar
+
+freebsd-graphicsmagick:
+  extends: .freebsd15-clang23
+  stage: downstream-test
+  needs:
+    - job: freebsd15
+      artifacts: true
+  rules:
+    - if: '$CI_PROJECT_PATH == "libtiff/libtiff"'
+  script:
+    - tar -xf freebsd-install.tar
+    - sh build/test-graphicsmagick cmake-install
+  artifacts:
+    when: always
+    paths:
+      - graphicsmagick-build/config.log
+      - graphicsmagick-build/test-suite.log
 
 # Select corpus runners by tag. Each runner supplies TIFF_CORPUS_CACHE
 # to the job at runtime through its own config.toml.

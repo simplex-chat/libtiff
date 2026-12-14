@@ -1,0 +1,52 @@
+#!/bin/sh
+# Build and test a pinned GraphicsMagick release on FreeBSD.
+# Usage: sh build/test-graphicsmagick <libtiff install prefix>
+
+set -eu
+
+tiff_prefix=$(cd "${1:?libtiff install prefix required}" && pwd -P)
+tiff_libdir=$tiff_prefix/lib
+test -f "$tiff_prefix/include/tiffio.h"
+test -f "$tiff_libdir/libtiff.so"
+
+version=1.3.50
+archive=GraphicsMagick-$version.tar.xz
+sha256=86d0e17c428ca8fbd7a313879831a2d3cd8f62ff436ab906fdec0b9b83a13d8f
+url=https://downloads.sourceforge.net/project/graphicsmagick/graphicsmagick/$version/$archive
+
+mkdir graphicsmagick-build
+cd graphicsmagick-build
+fetch -T 60 -o "$archive" "$url"
+if ! sha256 -c "$sha256" "$archive"; then
+    echo "$archive failed SHA-256 verification" >&2
+    exit 1
+fi
+tar -xf "$archive"
+
+# The prefix may differ between the producer and consumer runners. Use
+# the extracted paths, including for GraphicsMagick's pkg-config probe.
+TIFF_CFLAGS="-I$tiff_prefix/include" TIFF_LIBS="-L$tiff_libdir -ltiff" \
+    CPPFLAGS="-I$tiff_prefix/include -I/usr/local/include ${CPPFLAGS:-}" \
+    LDFLAGS="-L$tiff_libdir -Wl,-rpath,$tiff_libdir -L/usr/local/lib ${LDFLAGS:-}" \
+    "./GraphicsMagick-$version/configure" --without-x --without-perl \
+    --without-gs --disable-openmp
+
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+gmake -j"$jobs"
+
+# Require TIFF support and verify where the runtime linker found it.
+linked_libraries=$(ldd -f '%o\t%p\n' utilities/gm)
+printf '%s\n' "$linked_libraries"
+printf '%s\n' "$linked_libraries" | awk -F '\t' -v directory="$tiff_libdir/" '
+    $1 ~ /^libtiff[.]so[.]/ {
+        if (index($2, directory) != 1)
+            exit 1
+        found = 1
+    }
+    END { if (!found) exit 1 }
+' || {
+    echo "GraphicsMagick did not load libtiff from $tiff_libdir" >&2
+    exit 1
+}
+
+gmake -j"$jobs" check
